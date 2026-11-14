@@ -4,7 +4,7 @@ import android.net.Uri
 
 /** Works out platform and kind (0 = video, 1 = reel, 2 = short) from a shared link. */
 object LinkParser {
-    data class Parsed(val url: String, val platform: String, val kind: Int, val title: String)
+    data class Parsed(val url: String, val platform: String, val kind: Int, val title: String, val thumb: String)
 
     private val urlRe = Regex("""https?://\S+""")
 
@@ -26,6 +26,15 @@ object LinkParser {
         var title = text.replace(url, "").replace(Regex("\\s+"), " ").trim()
         if (title.isEmpty()) title = subject?.trim().orEmpty()
         if (title.isEmpty()) title = pair.first + " " + listOf("video", "reel", "short")[pair.second]
-        return Parsed(url, pair.first, pair.second, title.take(120))
+        // YouTube thumbnails follow a fixed address, so they show up at once (other sites are looked up later)
+        val ytId = when {
+            host == "youtu.be" -> path.trim('/').substringBefore('/')
+            host.endsWith("youtube.com") ->
+                if (path.startsWith("/shorts/") || path.startsWith("/embed/") || path.startsWith("/live/")) path.split('/').getOrElse(2) { "" }
+                else uri.getQueryParameter("v") ?: ""
+            else -> ""
+        }
+        val thumb = if (ytId.matches(Regex("[A-Za-z0-9_-]{6,15}"))) "https://i.ytimg.com/vi/$ytId/hqdefault.jpg" else ""
+        return Parsed(url, pair.first, pair.second, title.take(120), thumb)
     }
 }

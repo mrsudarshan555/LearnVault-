@@ -19,7 +19,7 @@ import java.io.FileOutputStream
 
 /**
  * Turns one document model (built by the page) into PDF, Markdown, Artifact (HTML) or plain text.
- * Model: {title, sub, lang, foot, pageWord, ofWord, blocks:[{t: h2|h3|p|li|meta, s: text}]}
+ * Model: {title, sub, lang, foot, pageWord, ofWord, blocks:[{t: h2|h3|p|li|meta, s: text} or {t:"bars", legend:[3 names], rows:[{l:label, v:[good,medium,useless]}]}]}
  */
 object Exporter {
     class Out(val share: Intent, val msg: String)
@@ -91,6 +91,7 @@ object Exporter {
                 "h3" -> sb.append("\n### ").append(s).append("\n\n")
                 "li" -> sb.append("- ").append(s).append("\n")
                 "meta" -> sb.append("_").append(s).append("_\n\n")
+                "bars" -> sb.append(barsMd(x)).append("\n")
                 else -> sb.append(s).append("\n\n")
             }
             prevLi = t == "li"
@@ -114,10 +115,40 @@ object Exporter {
                 "h3" -> sb.append("\n").append(s).append("\n")
                 "li" -> sb.append("  * ").append(s).append("\n")
                 "meta" -> sb.append(s).append("\n")
+                "bars" -> sb.append(barsPlain(x)).append("\n")
                 else -> sb.append(s).append("\n\n")
             }
         }
         return sb.toString().trim() + "\n"
+    }
+
+    // ---------- day-by-day chart as text ----------
+    private fun legend(x: JSONObject): List<String> {
+        val l = x.optJSONArray("legend")
+        return (0 until 3).map { l?.optString(it) ?: listOf("Good", "Medium", "Useless")[it] }
+    }
+
+    private fun barsMd(x: JSONObject): String {
+        val lg = legend(x)
+        val sb = StringBuilder("| | ${lg[0]} | ${lg[1]} | ${lg[2]} |\n|---|---|---|---|\n")
+        val r = x.optJSONArray("rows") ?: JSONArray()
+        for (i in 0 until r.length()) {
+            val o = r.getJSONObject(i); val v = o.optJSONArray("v") ?: continue
+            sb.append("| ").append(o.optString("l")).append(" | ").append(v.optInt(0)).append(" | ").append(v.optInt(1)).append(" | ").append(v.optInt(2)).append(" |\n")
+        }
+        return sb.toString()
+    }
+
+    private fun barsPlain(x: JSONObject): String {
+        val lg = legend(x)
+        val sb = StringBuilder()
+        val r = x.optJSONArray("rows") ?: JSONArray()
+        for (i in 0 until r.length()) {
+            val o = r.getJSONObject(i); val v = o.optJSONArray("v") ?: continue
+            sb.append("  ").append(o.optString("l")).append("  ").append(lg[0]).append(" ").append(v.optInt(0)).append(", ")
+                .append(lg[1]).append(" ").append(v.optInt(1)).append(", ").append(lg[2]).append(" ").append(v.optInt(2)).append("\n")
+        }
+        return sb.toString()
     }
 
     // ---------- Artifact (a styled web page) ----------
@@ -148,6 +179,7 @@ object Exporter {
                 "h3" -> sb.append("<h3>").append(e(s)).append("</h3>")
                 "li" -> { if (!inList) { sb.append("<ul>"); inList = true }; sb.append("<li>").append(e(s)).append("</li>") }
                 "meta" -> sb.append("<div class=\"meta\">").append(e(s)).append("</div>")
+                "bars" -> sb.append(barsHtml(x))
                 else -> s.split("\n").filter { it.isNotBlank() }.forEach { sb.append("<p>").append(e(it)).append("</p>") }
             }
         }
@@ -156,8 +188,26 @@ object Exporter {
         return sb.toString()
     }
 
+    private fun barsHtml(x: JSONObject): String {
+        val lg = legend(x)
+        val r = x.optJSONArray("rows") ?: JSONArray()
+        var max = 1
+        for (i in 0 until r.length()) { val v = r.getJSONObject(i).optJSONArray("v") ?: continue; max = maxOf(max, v.optInt(0) + v.optInt(1) + v.optInt(2)) }
+        val col = listOf("#2E9E5B", "#F4B400", "#E5484D")
+        val sb = StringBuilder("<div style=\"margin:10px 0\"><div class=\"meta\">")
+        for (k in 0 until 3) sb.append("<span style=\"display:inline-block;width:10px;height:10px;border-radius:50%;background:").append(col[k]).append(";margin:0 5px 0 ").append(if (k == 0) 0 else 12).append("px\"></span>").append(e(lg[k]))
+        sb.append("</div>")
+        for (i in 0 until r.length()) {
+            val o = r.getJSONObject(i); val v = o.optJSONArray("v") ?: continue
+            sb.append("<div style=\"display:flex;align-items:center;gap:8px;margin:3px 0;font-size:13px\"><span style=\"width:74px;color:#6b6760\">").append(e(o.optString("l"))).append("</span><span style=\"display:flex;flex:1\">")
+            for (k in 0 until 3) { val n = v.optInt(k); if (n > 0) sb.append("<i style=\"display:block;height:12px;width:").append(n * 100 / max).append("%;background:").append(col[k]).append("\"></i>") }
+            sb.append("</span><span style=\"width:24px;text-align:right\">").append(v.optInt(0) + v.optInt(1) + v.optInt(2)).append("</span></div>")
+        }
+        return sb.append("</div>").toString()
+    }
+
     // ---------- PDF ----------
-    private class Item(val layout: StaticLayout?, val x: Float, val y: Float, val kind: Int) // kind 0 = text, 1 = rule, 2 = bullet dot
+    private class Item(val layout: StaticLayout?, val x: Float, val y: Float, val kind: Int, val vals: FloatArray? = null, val text: String? = null) // kind 0 = text, 1 = rule, 2 = bullet dot, 3 = chart row, 4 = chart legend
 
     private fun splitText(s: String): List<String> {
         val out = ArrayList<String>()
@@ -212,6 +262,21 @@ object Exporter {
             y = top + l.height + after
         }
         fun rule(gap: Float) { cur.add(Item(null, m, y + gap, 1)); y += gap + 8f }
+        fun bars(x: JSONObject) {
+            val lg = (0 until 3).map { i -> x.optJSONArray("legend")?.optString(i) ?: listOf("Good", "Medium", "Useless")[i] }
+            val r = x.optJSONArray("rows") ?: return
+            var max = 1f
+            for (i in 0 until r.length()) { val v = r.getJSONObject(i).optJSONArray("v") ?: continue; max = maxOf(max, (v.optInt(0) + v.optInt(1) + v.optInt(2)).toFloat()) }
+            if (y + 30f > bottom) newPage()
+            cur.add(Item(null, m, y + 4f, 4, null, lg.joinToString("|"))); y += 22f
+            for (i in 0 until r.length()) {
+                val o = r.getJSONObject(i); val v = o.optJSONArray("v") ?: continue
+                if (y + 15f > bottom) newPage()
+                cur.add(Item(null, m, y, 3, floatArrayOf(v.optInt(0).toFloat(), v.optInt(1).toFloat(), v.optInt(2).toFloat(), max), o.optString("l")))
+                y += 15f
+            }
+            y += 6f
+        }
 
         put(doc.optString("title"), titleP, m, cw, 18f, 4f, false)
         put(doc.optString("sub"), metaP, m, cw, 0f, 2f, false)
@@ -226,6 +291,7 @@ object Exporter {
                 "h3" -> put(s, h3P, m, cw, 14f, 2f, false)
                 "li" -> for (part in splitText(s)) put(part, bodyP, m + 16f, cw - 16f, 0f, 4f, true)
                 "meta" -> put(s, metaP, m, cw, 0f, 4f, false)
+                "bars" -> bars(x)
                 else -> for (part in splitText(s)) put(part, bodyP, m, cw, 0f, 7f, false)
             }
         }
@@ -234,6 +300,9 @@ object Exporter {
         val line = Paint(); line.color = 0x33000000; line.strokeWidth = 0.8f
         val dotP = Paint(Paint.ANTI_ALIAS_FLAG); dotP.color = accent
         val footP = paint(8.5f, false, soft)
+        val chartCols = intArrayOf(0xFF2E9E5B.toInt(), 0xFFF4B400.toInt(), 0xFFE5484D.toInt())
+        val chartP = Paint(Paint.ANTI_ALIAS_FLAG)
+        val labP = paint(8.5f, false, soft)
         val total = pages.size
         val pdf = PdfDocument()
         for (n in 0 until total) {
@@ -244,6 +313,27 @@ object Exporter {
                 when (p.kind) {
                     0 -> { c.save(); c.translate(p.x, p.y); p.layout?.draw(c); c.restore() }
                     1 -> c.drawLine(p.x, p.y, pw - m, p.y, line)
+                    3 -> {
+                        val v = p.vals!!
+                        c.drawText(p.text ?: "", p.x, p.y + 9f, labP)
+                        val x0 = p.x + 78f; val full = cw - 78f - 26f
+                        var xx = x0
+                        for (k in 0 until 3) {
+                            val w = v[k] / v[3] * full
+                            if (w > 0f) { chartP.color = chartCols[k]; c.drawRect(xx, p.y + 1f, xx + w, p.y + 11f, chartP); xx += w }
+                        }
+                        c.drawText((v[0] + v[1] + v[2]).toInt().toString(), pw - m - 20f, p.y + 9f, labP)
+                    }
+                    4 -> {
+                        val names = (p.text ?: "").split("|")
+                        var xx = p.x
+                        for (k in 0 until 3) {
+                            chartP.color = chartCols[k]; c.drawCircle(xx + 4f, p.y + 5f, 3.5f, chartP)
+                            val nm = names.getOrElse(k) { "" }
+                            c.drawText(nm, xx + 12f, p.y + 8.5f, labP)
+                            xx += 24f + labP.measureText(nm)
+                        }
+                    }
                     else -> c.drawCircle(p.x, p.y, 2f, dotP)
                 }
             }

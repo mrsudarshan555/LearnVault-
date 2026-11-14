@@ -9,8 +9,8 @@ android {
         applicationId = "app.learnvault"
         minSdk = 24            // Android 7+ (your Oppo A21 on Android 9 works)
         targetSdk = 34
-        versionCode = 3
-        versionName = "3.0-phase3"
+        versionCode = 5
+        versionName = "5.0-phase5"
     }
     buildTypes {
         release {

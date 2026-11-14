@@ -29,6 +29,16 @@ class Store(ctx: Context) {
         a.put(o); save(a); return true
     }
 
+    /** The item with this link that was counted today, if any. */
+    @Synchronized fun findToday(url: String): JSONObject? {
+        val a = all(); val day = startOfToday()
+        for (i in 0 until a.length()) {
+            val x = a.getJSONObject(i)
+            if (x.optString("url") == url && x.optLong("t") >= day) return x
+        }
+        return null
+    }
+
     @Synchronized fun get(id: String): JSONObject? {
         val a = all()
         for (i in 0 until a.length()) if (a.getJSONObject(i).optString("id") == id) return a.getJSONObject(i)
@@ -69,6 +79,18 @@ class Store(ctx: Context) {
     var lang: String
         get() = sp.getString("lang", "Auto") ?: "Auto"
         set(v) { sp.edit().putString("lang", v).apply() }
+    /** Auto / Student / Developer / Editor / Research / General */
+    var mode: String
+        get() = sp.getString("mode", "Auto") ?: "Auto"
+        set(v) { sp.edit().putString("mode", v).apply() }
+    /** Daily revision reminder time: Off, 8 AM, 1 PM, 6 PM or 9 PM */
+    var rtime: String
+        get() = sp.getString("rtime", "Off") ?: "Off"
+        set(v) { sp.edit().putString("rtime", v).apply() }
+    /** When each quiz question becomes due (JSON array of ms), so the reminder knows how many are ready */
+    var dues: String
+        get() = sp.getString("dues", "[]") ?: "[]"
+        set(v) { sp.edit().putString("dues", v).apply() }
     var wifiOnly: Boolean
         get() = sp.getBoolean("wifi", false)
         set(v) { sp.edit().putBoolean("wifi", v).apply() }

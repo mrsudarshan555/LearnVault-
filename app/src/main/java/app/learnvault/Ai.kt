@@ -23,6 +23,16 @@ object Ai {
         "5) Write like a careful friend, not a robot: no filler such as 'delve', 'in conclusion' or 'it is important to note', no hype. " +
         "6) Never invent facts. If you only know the title, say it is likely about that and keep the summary short."
 
+    /** What matters most for each kind of learner. "Auto" lets the AI work it out from the goal. */
+    fun modeHint(mode: String): String = when (mode) {
+        "Student" -> "The learner is a student. Stress definitions, formulas, dates, names, and points that could come in an exam."
+        "Developer" -> "The learner is a developer. Stress concepts, commands, APIs, small code ideas and common mistakes. Write short code or commands as plain text inside the points."
+        "Editor" -> "The learner is a video editor. Stress techniques, tools, settings, shortcuts and the steps of the workflow."
+        "Research" -> "The learner is a researcher. Stress claims, evidence, methods and findings, say who said what, and mark anything uncertain."
+        "General" -> "The learner is a general learner. Stress the main ideas and one thing worth trying."
+        else -> ""
+    }
+
     fun languageName(label: String): String = when (label) {
         "English" -> "English"
         "Hindi" -> "Hindi (Devanagari script)"
@@ -48,6 +58,78 @@ object Ai {
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
             return code to text
         } finally { c.disconnect() }
+    }
+
+    private fun unescapeHtml(s: String): String = s.replace("&amp;", "&").replace("&quot;", "\"")
+        .replace("&#39;", "'").replace("&#x27;", "'").replace("&lt;", "<").replace("&gt;", ">").trim()
+
+    /** Preview image and title of any web page (the same "og:" tags WhatsApp uses for link previews). No key needed. */
+    fun ogInfo(pageUrl: String): Pair<String, String>? = try {
+        val (code, html) = http("GET", pageUrl, mapOf("User-Agent" to UA, "Accept-Language" to "en-US,en;q=0.9"), null)
+        if (code != 200) null else {
+            fun meta(p: String): String {
+                val a = Regex("<meta[^>]+(?:property|name)=[\"']" + p + "[\"'][^>]*content=[\"']([^\"']*)[\"']", RegexOption.IGNORE_CASE).find(html)
+                val b = Regex("<meta[^>]+content=[\"']([^\"']*)[\"'][^>]*(?:property|name)=[\"']" + p + "[\"']", RegexOption.IGNORE_CASE).find(html)
+                return unescapeHtml((a ?: b)?.groupValues?.get(1) ?: "")
+            }
+            val img = meta("og:image").let { if (it.startsWith("http://")) "https://" + it.removePrefix("http://") else it }
+            val ttl = meta("og:title")
+            if (img.isBlank() && ttl.isBlank()) null else (if (img.startsWith("https://")) img else "") to ttl
+        }
+    } catch (e: Exception) { null }
+
+    /** Asks Claude for multiple-choice questions about one note. Reply: {"qs":[{"q","o":[4],"a":0-3,"e"}]}. */
+    fun quiz(key: String, goal: String, lang: String, title: String, material: String, mode: String = "Auto"): Result {
+        val language = if (lang == "Auto") "the same language as the material" else languageName(lang)
+        val sys = "You write quiz questions that help a learner remember what they studied. " +
+            "Reply with ONLY a JSON object, no other text: {\"qs\":[{\"q\":\"question\",\"o\":[\"A\",\"B\",\"C\",\"D\"],\"a\":0,\"e\":\"one short sentence on why the answer is right\"}]}. " +
+            "Write 5 multiple-choice questions. Each has exactly 4 options and exactly one correct option; the index of the correct option is a (0 to 3). " +
+            "Make the wrong options believable, and spread the correct answer across positions. " +
+            "Ask only about facts, definitions, formulas and examples that are really in the material. Never invent facts. " +
+            "Write questions, options and explanations in $language. ${modeHint(mode)}"
+        val user = "Learner's goal: " + (if (goal.isBlank()) "general learning" else goal) + "\nTitle: $title\n\nMaterial:\n" + material.take(9000)
+        val body = JSONObject()
+            .put("model", MODEL).put("max_tokens", 1800).put("system", sys)
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", user)))
+            .toString()
+        return try {
+            val (code, text) = http(
+                "POST", "https://api.anthropic.com/v1/messages",
+                mapOf("x-api-key" to key, "anthropic-version" to "2023-06-01", "content-type" to "application/json"), body
+            )
+            if (code == 401 || code == 403) return Result(null, "key")
+            if (code != 200) return Result(null, "http $code")
+            val out = JSONObject(text).getJSONArray("content").getJSONObject(0).getString("text")
+            val a = out.indexOf('{'); val b = out.lastIndexOf('}')
+            if (a < 0 || b <= a) Result(null, "format") else Result(JSONObject(out.substring(a, b + 1)), null)
+        } catch (e: org.json.JSONException) { Result(null, "format")
+        } catch (e: Exception) { Result(null, "network") }
+    }
+
+    /** Answers a question from the learner's own saved notes. Context is numbered sources. Reply: {"answer","used":[numbers]} */
+    fun ask(key: String, goal: String, mode: String, question: String, context: String): Result {
+        val sys = "You answer a learner's question using ONLY their own saved notes, which are given as numbered sources like [1], [2]. " +
+            "Reply with ONLY a JSON object, no other text: {\"answer\":\"text\",\"used\":[1,2]}. " +
+            "Write the answer in short paragraphs (blank line between them). After each claim put the number of the source it came from in brackets, like [2]. " +
+            "If the notes do not contain the answer, say so plainly, say what the notes do cover, and leave used empty. Never add facts that are not in the notes. " +
+            "Answer in the same language and script the learner used in the question (Hindi, Hinglish or English). ${modeHint(mode)}"
+        val user = "Learner's goal: " + (if (goal.isBlank()) "general learning" else goal) + "\n\nQuestion: " + question.take(500) + "\n\nNotes:\n" + context.take(14000)
+        val body = JSONObject()
+            .put("model", MODEL).put("max_tokens", 1500).put("system", sys)
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", user)))
+            .toString()
+        return try {
+            val (code, text) = http(
+                "POST", "https://api.anthropic.com/v1/messages",
+                mapOf("x-api-key" to key, "anthropic-version" to "2023-06-01", "content-type" to "application/json"), body
+            )
+            if (code == 401 || code == 403) return Result(null, "key")
+            if (code != 200) return Result(null, "http $code")
+            val out = JSONObject(text).getJSONArray("content").getJSONObject(0).getString("text")
+            val a = out.indexOf('{'); val b = out.lastIndexOf('}')
+            if (a < 0 || b <= a) Result(null, "format") else Result(JSONObject(out.substring(a, b + 1)), null)
+        } catch (e: org.json.JSONException) { Result(null, "format")
+        } catch (e: Exception) { Result(null, "network") }
     }
 
     /** YouTube title + channel (no key needed). Null for other sites or on failure. */
@@ -112,7 +194,7 @@ object Ai {
      */
     fun analyze(
         key: String, goal: String, lang: String, title: String, channel: String, platform: String, kind: String,
-        extra: String, extraKind: String, recent: String
+        extra: String, extraKind: String, recent: String, mode: String = "Auto"
     ): Result {
         val detail = if (extra.isBlank())
             "You only know the title, channel and platform, so write 4 to 6 sentences that say what the video is likely about."
@@ -123,7 +205,7 @@ object Ai {
             "{\"cls\":0|1|2,\"topic\":\"max 3 words\",\"summary\":\"text with \\n\\n between paragraphs\",\"points\":[\"...\"],\"terms\":[{\"w\":\"word\",\"m\":\"meaning\"}],\"why\":\"one short sentence on why you gave this rating\"}. " +
             "cls 0 = Good, 1 = Medium, 2 = Useless. Judge it for THIS learner: work out their role from the goal (student, developer, video editor, researcher, or a general learner). " +
             "Content that teaches craft for that role is Good even if it looks like entertainment (for example a film scene breakdown for an editor). Pure time-pass is Useless. " +
-            "$detail $STYLE Write topic, summary, points, terms and why in ${languageName(lang)}. If there is nothing to put in terms, use an empty list."
+            "$detail $STYLE ${modeHint(mode)} Write topic, summary, points, terms and why in ${languageName(lang)}. If there is nothing to put in terms, use an empty list."
         val user = "Learner's goal: " + (if (goal.isBlank()) "general learning" else goal) +
             (if (recent.isBlank()) "" else "\nThings this learner saved recently (mention a link to them only if truly related):\n$recent") +
             "\nPlatform: $platform ($kind)\nTitle: $title\nChannel: " + channel.ifBlank { "unknown" } +

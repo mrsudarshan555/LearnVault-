@@ -1,15 +1,18 @@
 package app.learnvault
 
 import android.annotation.SuppressLint
+import android.Manifest
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.speech.RecognizerIntent
 import android.os.Bundle
 import android.webkit.JavascriptInterface
 import android.webkit.JsPromptResult
@@ -21,8 +24,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewAssetLoader
@@ -38,6 +43,13 @@ class MainActivity : AppCompatActivity() {
     private var pageReady = false
     private var pending: Intent? = null
     private val io = Executors.newSingleThreadExecutor()
+
+    /** The phone's own voice-typing screen (needs no permission from us). */
+    private val speech = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val t = r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!t.isNullOrBlank()) js("window.lvVoice&&lvVoice(" + JSONObject.quote(t) + ")")
+    }
+    private val notifPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     @SuppressLint("SetJavaScriptEnabled")
     @Suppress("DEPRECATION")
@@ -99,6 +111,7 @@ class MainActivity : AppCompatActivity() {
                 return true
             }
         }
+        Reminder.schedule(applicationContext)
         web.addJavascriptInterface(Bridge(), "Android")
         web.loadUrl("https://appassets.androidplatform.net/assets/index.html")
 
@@ -123,17 +136,45 @@ class MainActivity : AppCompatActivity() {
 
     private fun js(code: String) { web.post { web.evaluateJavascript(code, null) } }
 
-    private fun addText(text: String, subject: String?): String {
-        val p = LinkParser.parse(text, subject) ?: return "bad"
+    /** Counts a shared / copied link. Gives {"r":"ok"|"dup"|"bad","id":...}. */
+    private fun addLinkJson(text: String, subject: String?): JSONObject {
+        val p = LinkParser.parse(text, subject) ?: return JSONObject().put("r", "bad")
+        store.findToday(p.url)?.let { return JSONObject().put("r", "dup").put("id", it.optString("id")) }
         val now = System.currentTimeMillis()
         val o = JSONObject()
             .put("id", "i$now").put("t", now).put("url", p.url)
             .put("platform", p.platform).put("kind", p.kind)
             .put("title", p.title).put("cls", 1)
-        if (!store.add(o)) return "dup"
+        if (p.thumb.isNotBlank()) o.put("thumb", p.thumb)
+        if (!store.add(o)) return JSONObject().put("r", "dup")
         val id = o.getString("id")
-        io.execute { enrich(id) }
-        return "ok"
+        io.execute { thumbFor(id); enrich(id) }
+        return JSONObject().put("r", "ok").put("id", id)
+    }
+
+    private fun addText(text: String, subject: String?): String = addLinkJson(text, subject).optString("r")
+
+    /** Real title / preview picture for a counted link (works without an AI key). */
+    private fun thumbFor(id: String) {
+        val cur = store.get(id) ?: return
+        val url = cur.optString("url")
+        val platform = cur.optString("platform")
+        val f = JSONObject()
+        val generic = cur.optString("title").let { t ->
+            t.isBlank() || t == platform || t.startsWith("$platform ") && t.length <= platform.length + 7
+        }
+        if (platform == "YouTube") {
+            Ai.youtubeInfo(url)?.let { (t, c) ->
+                if (t.isNotBlank()) f.put("title", t)
+                if (c.isNotBlank()) f.put("channel", c)
+            }
+        } else {
+            Ai.ogInfo(url)?.let { (img, t) ->
+                if (cur.optString("thumb").isBlank() && img.isNotBlank()) f.put("thumb", img)
+                if (generic && t.isNotBlank()) f.put("title", t.take(120))
+            }
+        }
+        if (f.length() > 0) { store.update(id, f); js("window.lvRefresh&&lvRefresh()") }
     }
 
     /** Share-to-Learn: a link shared from YouTube/Instagram/etc. is counted as one item. */
@@ -197,7 +238,7 @@ class MainActivity : AppCompatActivity() {
             Ai.youtubeText(url)?.let { (k, t) -> src = k; extra = t }
         }
         val kind = listOf("video", "reel", "short")[cur.optInt("kind").coerceIn(0, 2)]
-        val r = Ai.analyze(key, store.goal, store.lang, title, channel, cur.optString("platform"), kind, extra, src, recent(id))
+        val r = Ai.analyze(key, store.goal, store.lang, title, channel, cur.optString("platform"), kind, extra, src, recent(id), store.mode)
         val d = r.data
         if (d != null) {
             val topic = d.optString("topic").take(40)
@@ -262,6 +303,98 @@ class MainActivity : AppCompatActivity() {
             }
             latch.await(1, TimeUnit.SECONDS)
             return if (text.isBlank()) "empty" else addText(text, null)
+        }
+
+        /** Reads the copied link and describes it for the preview card (no counting yet). */
+        @JavascriptInterface fun peek(): String {
+            var text = ""
+            val latch = CountDownLatch(1)
+            runOnUiThread {
+                try {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    text = cm.primaryClip?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString() ?: ""
+                } catch (e: Exception) { }
+                latch.countDown()
+            }
+            latch.await(1, TimeUnit.SECONDS)
+            if (text.isBlank()) return JSONObject().put("ok", 0).put("err", "empty").toString()
+            val p = LinkParser.parse(text, null) ?: return JSONObject().put("ok", 0).put("err", "bad").toString()
+            return JSONObject().put("ok", 1).put("text", text).put("url", p.url).put("platform", p.platform)
+                .put("kind", p.kind).put("title", p.title).put("thumb", p.thumb)
+                .put("dup", if (store.findToday(p.url) != null) 1 else 0).toString()
+        }
+
+        /** Looks up the real title and picture of the copied link, then tells the preview card. */
+        @JavascriptInterface fun peekMore(url: String) {
+            Thread {
+                try {
+                    val o = JSONObject().put("url", url)
+                    val host = (Uri.parse(url).host ?: "").lowercase()
+                    if (host.contains("youtube.com") || host == "youtu.be") {
+                        Ai.youtubeInfo(url)?.let { (t, c) -> o.put("title", t).put("channel", c) }
+                    } else {
+                        Ai.ogInfo(url)?.let { (img, t) -> o.put("thumb", img).put("title", t) }
+                    }
+                    js("window.lvPeekMore&&lvPeekMore(" + JSONObject.quote(o.toString()) + ")")
+                } catch (e: Exception) { }
+            }.start()
+        }
+
+        /** Counts the link (from the preview card). Gives {"r","id"}. */
+        @JavascriptInterface fun addLink(text: String): String = addLinkJson(text, null).toString()
+
+        /** Asks Claude for quiz questions. Gives "ok" now, and the result later through lvQuizDone(id, json, err). */
+        @JavascriptInterface fun makeQuiz(id: String, title: String, text: String): String {
+            if (store.key.isBlank()) return "nokey"
+            if (!networkOk()) return "wifi"
+            Thread {
+                val r = Ai.quiz(store.key, store.goal, store.lang, title, text, store.mode)
+                val d = r.data
+                if (d != null) js("window.lvQuizDone&&lvQuizDone(" + JSONObject.quote(id) + "," + JSONObject.quote(d.toString()) + ",'')")
+                else js("window.lvQuizDone&&lvQuizDone(" + JSONObject.quote(id) + ",'',"+ JSONObject.quote(r.error ?: "error") + ")")
+            }.start()
+            return "ok"
+        }
+
+        /** Profile mode and reminder time. The reminder is (re)scheduled only when its time changes. */
+        @JavascriptInterface fun setPrefs(mode: String, rtime: String) {
+            store.mode = mode
+            if (rtime == store.rtime) return
+            store.rtime = rtime
+            runOnUiThread {
+                Reminder.schedule(applicationContext)
+                if (rtime != "Off" && android.os.Build.VERSION.SDK_INT >= 33 &&
+                    ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+
+        /** When each quiz question is due, for the reminder. */
+        @JavascriptInterface fun setDues(json: String) { store.dues = json.take(20000) }
+
+        /** Opens the phone's voice typing, answer comes back through lvVoice(text). */
+        @JavascriptInterface fun listen(lang: String) {
+            runOnUiThread {
+                try {
+                    val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (lang == "hi") "hi-IN" else "en-IN")
+                    speech.launch(i)
+                } catch (e: Exception) { js("toast('Voice typing is not available on this phone')") }
+            }
+        }
+
+        /** Asks Claude a question about the learner's saved notes. Gives "ok" now, the answer later through lvAskDone(qid, json, err). */
+        @JavascriptInterface fun askMemory(qid: String, question: String, context: String): String {
+            if (store.key.isBlank()) return "nokey"
+            if (!networkOk()) return "wifi"
+            Thread {
+                val r = Ai.ask(store.key, store.goal, store.mode, question, context)
+                val d = r.data
+                if (d != null) js("window.lvAskDone&&lvAskDone(" + JSONObject.quote(qid) + "," + JSONObject.quote(d.toString()) + ",'')")
+                else js("window.lvAskDone&&lvAskDone(" + JSONObject.quote(qid) + ",''," + JSONObject.quote(r.error ?: "error") + ")")
+            }.start()
+            return "ok"
         }
 
         @JavascriptInterface fun setClass(id: String, cls: Int) = store.setClass(id, cls)
