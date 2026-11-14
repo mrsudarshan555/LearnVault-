@@ -1,1 +1,49 @@
-# LearnVault-
+# LearnVault v3 (Phase 3)  →  नया क्या है: PHASE3.md देखो
+
+(नीचे Phase 2 तक का विवरण)
+
+आपका वही HTML UI, एक असली Android ऐप में (Kotlin + WebView)। Android 7 और ऊपर पर चलता है, यानी Oppo A21 (Android 9) पर भी।
+
+## Phase 2 में क्या काम करता है
+- आपका पूरा UI: Onboarding, Home, Notes, Settings, Profile, Privacy/Terms/Help, Dark mode
+- **Share-to-Learn:** YouTube / Instagram / Facebook / TikTok में Share दबाओ, LearnVault चुनो। हर लिंक एक असली वीडियो/रील/शॉर्ट गिना जाता है, और प्लेटफ़ॉर्म अपने-आप पहचाना जाता है
+- Copy किया हुआ लिंक: ✦ बटन, फिर लिंक आइकन (या Home पर "Add from link")
+- वही लिंक उसी दिन दोबारा नहीं गिना जाता
+- Good / Medium / Useless: Notes में रेटिंग पर टैप करने से बदलती है (AI वाला हिस्सा Phase 2 में)
+- 7 दिन की गिनती, Write note, Delete all data
+- लोगो का आइकन: Android का adaptive icon, इसलिए कोने हर फ़ोन में गोल रहते हैं (CapCut की तरह)
+
+## Phase 2 में नया
+- **AI से अपने-आप रेटिंग:** शेयर किया हुआ लिंक आपके goal के हिसाब से Good/Medium/Useless होता है। साथ में Topic और एक लाइन का सारांश भी मिलता है। YouTube का असली टाइटल अपने-आप आता है। AI सिर्फ टाइटल/चैनल देखता है, वीडियो नहीं, इसलिए सारांश में "likely" शब्द आता है।
+- **Notes पर "✦ Summarise with AI":** आपके लिखे नोट का सारांश और Key points।
+- **Settings → Claude API key:** अपनी key एक बार डालो। वह सिर्फ इस फ़ोन में रहती है।
+- **Community, Premium और Sign-in:** आपके HTML जैसे ही वापस हैं। Community के अवतार असली इंसानों के फोटो हैं (डेमो, इंटरनेट से आते हैं; इंटरनेट न हो तो पुराने चित्र दिखेंगे)।
+
+## अभी नहीं है
+Community की पोस्ट अभी सिर्फ आपके फ़ोन में रहती हैं; सबके बीच असली शेयरिंग के लिए सर्वर चाहिए। Premium और Sign-in टेस्ट मोड में हैं। Audio से अपने-आप ट्रैकिंग Phase 4 में आएगी।
+
+## (पुरानी सूची) Phase 1 में अभी नहीं था
+Audio से अपने-आप ट्रैकिंग, AI सारांश, Community, असली Sign-in और Premium (इन्हें छिपा दिया गया है ताकि नकली चीज़ें न दिखें)।
+
+## APK बनाने के तरीके
+
+### तरीका A: GitHub से (बिना कंप्यूटर के भी)
+1. github.com पर नया Repository बनाओ।
+2. इस ज़िप की सारी फाइलें अपलोड करो (`.github` फोल्डर समेत)।
+3. Repository में **Actions → Build APK → Run workflow** दबाओ।
+4. 5–10 मिनट बाद उसी रन के **Artifacts** में `LearnVault-APK` डाउनलोड करो, उसमें `app-debug.apk` है।
+5. फ़ोन में APK खोलो, "Install unknown apps" की अनुमति दो, और इंस्टॉल करो।
+
+### तरीका B: Android Studio से
+1. Android Studio में **Open** करके यह फोल्डर चुनो।
+2. Gradle sync पूरा होने दो।
+3. **Build → Build APK(s)** दबाओ।
+4. APK `app/build/outputs/apk/debug/app-debug.apk` में मिलेगा।
+
+## ज़रूरी नोट
+यह कोड मैंने यहाँ compile नहीं किया (यहाँ Android SDK और इंटरनेट नहीं है)। HTML का JavaScript मैंने जाँच लिया है। अगर Build में कोई error आए तो उसका टेक्स्ट भेज दो, मैं ठीक कर दूँगा।
+
+## आगे के Phases
+- Phase 2: AI सारांश + Good/Medium/Useless अपने-आप (आपके goal के हिसाब से)
+- Phase 3: Search, Edit, Folders/Tags, PDF/Markdown Export
+- Phase 4: Audio से अपने-आप ट्रैकिंग (Android 10+), Quiz और Revision
