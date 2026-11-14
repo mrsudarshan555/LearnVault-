@@ -1,4 +1,4 @@
-# LearnVault v5 (Phase 5)  →  नया क्या है: PHASE5.md देखो
+# LearnVault v6 (Phase 6)  →  नया क्या है: PHASE6.md देखो
 
 (नीचे Phase 2 तक का विवरण)
 

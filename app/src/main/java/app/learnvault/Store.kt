@@ -22,7 +22,7 @@ class Store(ctx: Context) {
     @Synchronized fun add(o: JSONObject): Boolean {
         val a = all()
         val day = startOfToday()
-        for (i in 0 until a.length()) {
+        if (o.optString("url").isNotBlank()) for (i in 0 until a.length()) {
             val x = a.getJSONObject(i)
             if (x.optString("url") == o.optString("url") && x.optLong("t") >= day) return false
         }
@@ -31,6 +31,7 @@ class Store(ctx: Context) {
 
     /** The item with this link that was counted today, if any. */
     @Synchronized fun findToday(url: String): JSONObject? {
+        if (url.isBlank()) return null
         val a = all(); val day = startOfToday()
         for (i in 0 until a.length()) {
             val x = a.getJSONObject(i)
@@ -71,8 +72,8 @@ class Store(ctx: Context) {
     @Synchronized fun clear() { sp.edit().remove("items").apply() }
 
     var key: String
-        get() = sp.getString("key", "") ?: ""
-        set(v) { sp.edit().putString("key", v).apply() }
+        get() = sp.getString("gkey", "") ?: ""   // Gemini key (the old "key" was a Claude key and is ignored)
+        set(v) { sp.edit().putString("gkey", v).apply() }
     var goal: String
         get() = sp.getString("goal", "") ?: ""
         set(v) { sp.edit().putString("goal", v).apply() }
@@ -91,6 +92,10 @@ class Store(ctx: Context) {
     var dues: String
         get() = sp.getString("dues", "[]") ?: "[]"
         set(v) { sp.edit().putString("dues", v).apply() }
+    /** Which speech model the audio tracking uses: "hi" (Hindi / Hinglish) or "en" (Indian English) */
+    var speechLang: String
+        get() = sp.getString("slang", "hi") ?: "hi"
+        set(v) { sp.edit().putString("slang", v).apply() }
     var wifiOnly: Boolean
         get() = sp.getBoolean("wifi", false)
         set(v) { sp.edit().putBoolean("wifi", v).apply() }

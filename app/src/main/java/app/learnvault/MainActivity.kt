@@ -6,13 +6,19 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient.FileChooserParams
 import android.os.Bundle
 import android.webkit.JavascriptInterface
 import android.webkit.JsPromptResult
@@ -50,6 +56,90 @@ class MainActivity : AppCompatActivity() {
         if (!t.isNullOrBlank()) js("window.lvVoice&&lvVoice(" + JSONObject.quote(t) + ")")
     }
     private val notifPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    /** Audio tracking: microphone permission, then the screen-capture consent (this is how Android lets an app hear what the phone plays). */
+    private val micPermTrack = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) askProjection() else js("window.lvTrackState&&lvTrackState(false,'Microphone permission is needed to listen to the phone audio')")
+    }
+    private val projection = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val d = r.data
+        if (r.resultCode == RESULT_OK && d != null) {
+            Tracker.set(true, "Starting…")
+            ContextCompat.startForegroundService(applicationContext, Intent(applicationContext, CaptureService::class.java).putExtra("code", r.resultCode).putExtra("data", d))
+        } else js("window.lvTrackState&&lvTrackState(false,'Tracking was not allowed')")
+    }
+    private fun askProjection() {
+        try { projection.launch(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent()) }
+        catch (e: Exception) { js("window.lvTrackState&&lvTrackState(false,'Could not start tracking on this phone')") }
+    }
+
+    /** Photo picker for the profile picture (the system picker, needs no permission). */
+    private var fileCb: ValueCallback<Array<Uri>>? = null
+    private val picker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        fileCb?.onReceiveValue(if (uri != null) arrayOf(uri) else null); fileCb = null
+    }
+
+    /** In-app speaking: our own listening screen (in the page) is driven from here. */
+    private var recognizer: SpeechRecognizer? = null
+    private var micLang = "en"
+    private var lastLevel = 0L
+    private val micPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) startListening(micLang) else js("window.lvVoiceEnd&&lvVoiceEnd('perm')")
+    }
+
+    private fun startListening(lang: String) {
+        try {
+            if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+                // some phones have no speech service: fall back to the phone's own voice-typing screen
+                js("window.lvVoiceEnd&&lvVoiceEnd('')")
+                try {
+                    speech.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (lang == "hi") "hi-IN" else "en-IN"))
+                } catch (e: Exception) { js("window.lvVoiceEnd&&lvVoiceEnd('na')") }
+                return
+            }
+            recognizer?.destroy()
+            val r = SpeechRecognizer.createSpeechRecognizer(this)
+            recognizer = r
+            r.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(p: Bundle?) { js("window.lvVoiceState&&lvVoiceState('listening')") }
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(v: Float) {
+                    val n = System.currentTimeMillis()
+                    if (n - lastLevel > 90) { lastLevel = n; js("window.lvVoiceLevel&&lvVoiceLevel(" + ((v + 2f) / 12f).coerceIn(0f, 1f) + ")") }
+                }
+                override fun onBufferReceived(b: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onError(e: Int) {
+                    val why = when (e) {
+                        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "none"
+                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "net"
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "perm"
+                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "busy"
+                        SpeechRecognizer.ERROR_CLIENT -> ""
+                        else -> "na"
+                    }
+                    js("window.lvVoiceEnd&&lvVoiceEnd('$why')")
+                }
+                override fun onResults(b: Bundle?) {
+                    val t = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    if (t.isNullOrBlank()) js("window.lvVoiceEnd&&lvVoiceEnd('none')") else js("window.lvVoice&&lvVoice(" + JSONObject.quote(t) + ")")
+                }
+                override fun onPartialResults(b: Bundle?) {
+                    val t = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    if (!t.isNullOrBlank()) js("window.lvVoicePartial&&lvVoicePartial(" + JSONObject.quote(t) + ")")
+                }
+                override fun onEvent(t: Int, b: Bundle?) {}
+            })
+            r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (lang == "hi") "hi-IN" else "en-IN")
+                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true))
+        } catch (e: Exception) { js("window.lvVoiceEnd&&lvVoiceEnd('na')") }
+    }
+
+    override fun onDestroy() { Tracker.onChange = null; Tracker.onItem = null; try { recognizer?.destroy() } catch (e: Exception) { }; super.onDestroy() }
 
     @SuppressLint("SetJavaScriptEnabled")
     @Suppress("DEPRECATION")
@@ -98,6 +188,11 @@ class MainActivity : AppCompatActivity() {
             }
         }
         web.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(w: WebView, cb: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean {
+                fileCb?.onReceiveValue(null)
+                fileCb = cb
+                return try { picker.launch("image/*"); true } catch (e: Exception) { fileCb = null; cb.onReceiveValue(null); false }
+            }
             override fun onJsPrompt(view: WebView, url: String, message: String, defaultValue: String?, result: JsPromptResult): Boolean {
                 val input = EditText(this@MainActivity)
                 input.setSingleLine()
@@ -112,6 +207,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
         Reminder.schedule(applicationContext)
+        Tracker.onChange = { js("window.lvTrackState&&lvTrackState(" + Tracker.on + "," + JSONObject.quote(Tracker.msg) + ")"); if (pageReady) js("window.lvRefresh&&lvRefresh()") }
+        Tracker.onItem = { id -> io.execute { enrich(id) } }
         web.addJavascriptInterface(Bridge(), "Android")
         web.loadUrl("https://appassets.androidplatform.net/assets/index.html")
 
@@ -182,7 +279,7 @@ class MainActivity : AppCompatActivity() {
         if (i == null || i.action != Intent.ACTION_SEND || i.type?.startsWith("text/") != true) return
         val r = addText(i.getStringExtra(Intent.EXTRA_TEXT) ?: "", i.getStringExtra(Intent.EXTRA_SUBJECT))
         val msg = when (r) {
-            "ok" -> if (store.key.isBlank()) "Counted ✓ Add your Claude key in Settings for AI notes" else "Counted ✓ AI is writing the note"
+            "ok" -> if (store.key.isBlank()) "Counted ✓ Add your Gemini key in Settings for AI notes" else "Counted ✓ AI is writing the note"
             "dup" -> "Already counted today"
             else -> "No video link found"
         }
@@ -215,7 +312,7 @@ class MainActivity : AppCompatActivity() {
         return sb.toString()
     }
 
-    /** Gets the title and captions/description, then asks Claude for the detailed note and the Good/Medium/Useless rating. */
+    /** Gets the title and captions/description, then asks Gemini for the detailed note and the Good/Medium/Useless rating. */
     private fun enrich(id: String) {
         val cur = store.get(id) ?: return
         if (cur.optInt("ai") == 1 || cur.optInt("aiErr") == 1) return
@@ -227,7 +324,9 @@ class MainActivity : AppCompatActivity() {
         var extra = ""
         var src = "title"
         val url = cur.optString("url")
-        if (cur.optString("platform") == "YouTube") {
+        if (cur.optInt("aud") == 1) {
+            extra = cur.optString("tx"); src = "transcript"
+        } else if (cur.optString("platform") == "YouTube") {
             if (channel.isEmpty()) {
                 Ai.youtubeInfo(url)?.let { (t, c) ->
                     if (t.isNotBlank()) title = t
@@ -238,11 +337,12 @@ class MainActivity : AppCompatActivity() {
             Ai.youtubeText(url)?.let { (k, t) -> src = k; extra = t }
         }
         val kind = listOf("video", "reel", "short")[cur.optInt("kind").coerceIn(0, 2)]
-        val r = Ai.analyze(key, store.goal, store.lang, title, channel, cur.optString("platform"), kind, extra, src, recent(id), store.mode)
+        val r = Ai.analyze(key, store.goal, cur.optString("olang").ifBlank { store.lang }, title, channel, cur.optString("platform"), kind, extra, src, recent(id), store.mode)
         val d = r.data
         if (d != null) {
             val topic = d.optString("topic").take(40)
             val f = JSONObject().put("ai", 1).put("src", src).put("topic", topic)
+            if (cur.optString("title").isBlank() && d.optString("title").isNotBlank()) f.put("title", d.optString("title").take(100))
                 .put("summary", d.optString("summary").take(3500)).put("why", d.optString("why").take(200))
             d.optJSONArray("points")?.let { f.put("points", it) }
             d.optJSONArray("terms")?.let { f.put("terms", it) }
@@ -252,7 +352,9 @@ class MainActivity : AppCompatActivity() {
             store.update(id, f)
             js("window.lvRefresh&&lvRefresh()")
         } else if (r.error == "key") {
-            js("window.lvRefresh&&lvRefresh('Claude key was rejected. Check it in Settings.')")
+            js("window.lvRefresh&&lvRefresh('Gemini key was rejected. Check it in Settings.')")
+        } else if (r.error == "rate") {
+            js("window.lvRefresh&&lvRefresh('Gemini is busy (free limit). It will try again when you open the app.')")
         } else if (r.error == "network") {
             js("window.lvRefresh&&lvRefresh('No internet. AI will try again when you open the app.')")
         } else {
@@ -306,7 +408,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         /** Reads the copied link and describes it for the preview card (no counting yet). */
-        @JavascriptInterface fun peek(): String {
+        @JavascriptInterface fun clipText(): String {
             var text = ""
             val latch = CountDownLatch(1)
             runOnUiThread {
@@ -317,6 +419,15 @@ class MainActivity : AppCompatActivity() {
                 latch.countDown()
             }
             latch.await(1, TimeUnit.SECONDS)
+            return text
+        }
+
+        /** Describes a link the learner typed or pasted into the box (no counting yet). */
+        @JavascriptInterface fun peekText(text: String): String = describe(text)
+
+        @JavascriptInterface fun peek(): String = describe(clipText())
+
+        private fun describe(text: String): String {
             if (text.isBlank()) return JSONObject().put("ok", 0).put("err", "empty").toString()
             val p = LinkParser.parse(text, null) ?: return JSONObject().put("ok", 0).put("err", "bad").toString()
             return JSONObject().put("ok", 1).put("text", text).put("url", p.url).put("platform", p.platform)
@@ -343,7 +454,7 @@ class MainActivity : AppCompatActivity() {
         /** Counts the link (from the preview card). Gives {"r","id"}. */
         @JavascriptInterface fun addLink(text: String): String = addLinkJson(text, null).toString()
 
-        /** Asks Claude for quiz questions. Gives "ok" now, and the result later through lvQuizDone(id, json, err). */
+        /** Asks Gemini for quiz questions. Gives "ok" now, and the result later through lvQuizDone(id, json, err). */
         @JavascriptInterface fun makeQuiz(id: String, title: String, text: String): String {
             if (store.key.isBlank()) return "nokey"
             if (!networkOk()) return "wifi"
@@ -375,16 +486,15 @@ class MainActivity : AppCompatActivity() {
         /** Opens the phone's voice typing, answer comes back through lvVoice(text). */
         @JavascriptInterface fun listen(lang: String) {
             runOnUiThread {
-                try {
-                    val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (lang == "hi") "hi-IN" else "en-IN")
-                    speech.launch(i)
-                } catch (e: Exception) { js("toast('Voice typing is not available on this phone')") }
+                micLang = lang
+                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening(lang)
+                else micPerm.launch(Manifest.permission.RECORD_AUDIO)
             }
         }
+        @JavascriptInterface fun stopListen() { runOnUiThread { try { recognizer?.stopListening() } catch (e: Exception) { } } }
+        @JavascriptInterface fun cancelListen() { runOnUiThread { try { recognizer?.cancel() } catch (e: Exception) { } } }
 
-        /** Asks Claude a question about the learner's saved notes. Gives "ok" now, the answer later through lvAskDone(qid, json, err). */
+        /** Asks Gemini a question about the learner's saved notes. Gives "ok" now, the answer later through lvAskDone(qid, json, err). */
         @JavascriptInterface fun askMemory(qid: String, question: String, context: String): String {
             if (store.key.isBlank()) return "nokey"
             if (!networkOk()) return "wifi"
@@ -395,6 +505,34 @@ class MainActivity : AppCompatActivity() {
                 else js("window.lvAskDone&&lvAskDone(" + JSONObject.quote(qid) + ",''," + JSONObject.quote(r.error ?: "error") + ")")
             }.start()
             return "ok"
+        }
+
+        /** Audio tracking. Gives "ok" (consent screen is coming), "old" (needs Android 10+), "model" (speech model missing). */
+        @JavascriptInterface fun startTracking(): String {
+            if (Build.VERSION.SDK_INT < 29) return "old"
+            if (Models.existing(applicationContext, store.speechLang) == null) return "model"
+            runOnUiThread {
+                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) askProjection()
+                else micPermTrack.launch(Manifest.permission.RECORD_AUDIO)
+                if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            return "ok"
+        }
+        @JavascriptInterface fun stopTracking() { startService(Intent(applicationContext, CaptureService::class.java).setAction("STOP")) }
+        @JavascriptInterface fun trackState(): String = Tracker.stateJson()
+        @JavascriptInterface fun hasModel(): Boolean = Models.existing(applicationContext, store.speechLang) != null
+        @JavascriptInterface fun speechLang(): String = store.speechLang
+        @JavascriptInterface fun setSpeechLang(l: String) { store.speechLang = if (l == "en") "en" else "hi" }
+        @JavascriptInterface fun downloadModel() {
+            val lang = store.speechLang
+            Thread {
+                try {
+                    Models.ensure(applicationContext, lang) { p -> js("window.lvModelProgress&&lvModelProgress($p)") }
+                    js("window.lvModelDone&&lvModelDone(true,'')")
+                } catch (e: Throwable) {
+                    js("window.lvModelDone&&lvModelDone(false," + JSONObject.quote(e.message ?: "download failed") + ")")
+                }
+            }.start()
         }
 
         @JavascriptInterface fun setClass(id: String, cls: Int) = store.setClass(id, cls)
@@ -430,8 +568,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         /** "Write summary again" for one item. */
-        @JavascriptInterface fun reanalyze(id: String) {
-            store.update(id, JSONObject().put("ai", 0).put("aiErr", 0))
+        @JavascriptInterface fun reanalyze(id: String, lang: String) {
+            store.update(id, JSONObject().put("ai", 0).put("aiErr", 0).put("olang", lang))
             io.execute { enrich(id) }
         }
 

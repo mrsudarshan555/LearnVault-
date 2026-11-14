@@ -1,0 +1,180 @@
+package app.learnvault
+
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioPlaybackCaptureConfiguration
+import android.media.AudioRecord
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.IBinder
+import org.json.JSONObject
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.TimeUnit
+
+/**
+ * Audio tracking in one place: capture -> pieces -> text on the phone -> a counted item.
+ * The audio itself is never saved: it lives in memory, is turned into text, then zeroed.
+ */
+object Tracker {
+    @Volatile var on = false
+    @Volatile var msg = "Idle"
+    @Volatile var skipped = 0
+    /** The page is told whenever the state changes (set by MainActivity while it is open). */
+    @Volatile var onChange: (() -> Unit)? = null
+    /** Called with the id of a new or extended item, so the app can ask Gemini for the note. */
+    @Volatile var onItem: ((String) -> Unit)? = null
+
+    fun set(isOn: Boolean, m: String) { on = isOn; msg = m; onChange?.invoke() }
+    fun stateJson(): String = JSONObject().put("on", on).put("msg", msg).put("skipped", skipped).toString()
+
+    private val q = ArrayBlockingQueue<ShortArray>(3)
+    private var worker: Thread? = null
+    private var tr: VoskTranscriber? = null
+    private var trLang = ""
+    private var lastId = ""; private var lastEnd = 0L; private var lastCapped = false
+
+    fun submit(app: Context, pcm: ShortArray, capped: Boolean) {
+        capFlag = capped
+        if (!q.offer(pcm)) { q.poll()?.let { java.util.Arrays.fill(it, 0) }; skipped++; q.offer(pcm) }
+        ensureWorker(app.applicationContext)
+    }
+    @Volatile private var capFlag = false
+
+    @Synchronized private fun ensureWorker(app: Context) {
+        if (worker?.isAlive == true) return
+        worker = Thread {
+            val st = Store(app)
+            while (true) {
+                val pcm = q.poll(60, TimeUnit.SECONDS) ?: if (on) continue else break
+                try {
+                    val lang = st.speechLang
+                    if (tr == null || trLang != lang) {
+                        tr?.close(); tr = null
+                        Models.existing(app, lang)?.let { tr = VoskTranscriber(it); trLang = lang }
+                    }
+                    val t = tr
+                    if (t == null) { msg = "Download the speech model first"; onChange?.invoke(); java.util.Arrays.fill(pcm, 0); continue }
+                    val seconds = pcm.size / 16000
+                    val text = t.transcribe(pcm, 16000).trim()
+                    if (text.length >= 8) record(app, st, text, seconds)
+                } catch (e: Throwable) { msg = "Could not turn speech into text"; onChange?.invoke() }
+            }
+        }.also { it.isDaemon = true; it.start() }
+    }
+
+    /** A piece that follows a capped (60 s) piece within a few seconds is the same video, so it is added to it. */
+    private fun record(app: Context, st: Store, text: String, seconds: Int) {
+        val now = System.currentTimeMillis()
+        val prev = if (lastId.isNotEmpty() && lastCapped && now - lastEnd < 100_000L) st.get(lastId) else null
+        val id: String
+        if (prev != null) {
+            id = lastId
+            val tx = (prev.optString("tx") + " " + text).takeLast(24000)
+            st.update(id, JSONObject().put("tx", tx).put("ai", 0).put("aiErr", 0).put("dur", prev.optInt("dur") + seconds).put("kind", 0))
+        } else {
+            id = "a$now"
+            st.add(JSONObject().put("id", id).put("t", now).put("url", "").put("platform", "Phone audio").put("kind", 2)
+                .put("title", "").put("cls", 1).put("aud", 1).put("tx", text).put("dur", seconds))
+        }
+        lastId = id; lastEnd = now; lastCapped = capFlag
+        onChange?.invoke(); onItem?.invoke(id)
+    }
+
+    fun resetMerge() { lastId = ""; lastCapped = false }
+}
+
+/** Foreground service (type mediaProjection). Listens to phone PLAYBACK only (media), never calls and never your own voice. */
+@SuppressLint("NewApi")
+class CaptureService : Service() {
+    private var proj: MediaProjection? = null
+    private var rec: AudioRecord? = null
+    private var thread: Thread? = null
+    @Volatile private var paused = false
+    @Volatile private var alive = false
+
+    override fun onBind(i: Intent?): IBinder? = null
+
+    override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
+        when (i?.action) {
+            "STOP" -> { stopAll(); return START_NOT_STICKY }
+            "PAUSE" -> { paused = !paused; Tracker.set(true, if (paused) "Paused" else "Listening"); notifyNow(); return START_NOT_STICKY }
+        }
+        val code = i?.getIntExtra("code", 0) ?: 0
+        @Suppress("DEPRECATION")
+        val data: Intent? = if (Build.VERSION.SDK_INT >= 33) i?.getParcelableExtra("data", Intent::class.java) else i?.getParcelableExtra("data")
+        if (data == null) { stopSelf(); return START_NOT_STICKY }
+        getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("lvtrack", "Tracking", NotificationManager.IMPORTANCE_LOW))
+        startForeground(1, notif(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)   // before getMediaProjection (Android 14)
+        proj = getSystemService(MediaProjectionManager::class.java).getMediaProjection(code, data)
+        proj?.registerCallback(object : MediaProjection.Callback() { override fun onStop() { stopAll() } }, null)
+        try { startCapture() } catch (e: Exception) { Tracker.set(false, "Could not start: " + (e.message ?: "error")); stopAll(); return START_NOT_STICKY }
+        return START_NOT_STICKY
+    }
+
+    private fun startCapture() {
+        val cfg = AudioPlaybackCaptureConfiguration.Builder(proj!!).addMatchingUsage(AudioAttributes.USAGE_MEDIA).build()
+        val fmt = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(16000).setChannelMask(AudioFormat.CHANNEL_IN_MONO).build()
+        val min = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val r = AudioRecord.Builder().setAudioFormat(fmt).setBufferSizeInBytes(maxOf(min, 32000)).setAudioPlaybackCaptureConfig(cfg).build()
+        rec = r; r.startRecording(); alive = true
+        Tracker.resetMerge(); Tracker.set(true, "Listening")
+        val app = applicationContext
+        thread = Thread {
+            val seg = SilenceSegmenter(); val buf = ShortArray(1600); var zeroSec = 0f
+            val am = getSystemService(AudioManager::class.java)
+            while (alive) {
+                val n = r.read(buf, 0, buf.size)
+                if (n <= 0) { if (n < 0) break else continue }
+                if (paused) continue
+                val chunk = buf.copyOf(n)
+                zeroSec = if (chunk.all { it.toInt() == 0 }) zeroSec + n / 16000f else 0f
+                // only silence for 20 s while media plays: the other app blocks audio capture
+                val m = if (zeroSec >= 20f && am.isMusicActive) "This app may be blocking audio capture" else "Listening"
+                if (m != Tracker.msg) { Tracker.set(true, m); notifyNow() }
+                seg.feed(chunk)?.let { Tracker.submit(app, it, seg.lastWasCapped); notifyNow() }
+                java.util.Arrays.fill(chunk, 0)
+            }
+            seg.flush()?.let { Tracker.submit(app, it, false) }
+        }.also { it.start() }
+    }
+
+    private fun todayCount(): Int {
+        val d = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }.timeInMillis
+        val a = Store(this).all(); var c = 0
+        for (i in 0 until a.length()) if (a.getJSONObject(i).optLong("t") >= d) c++
+        return c
+    }
+    private fun act(a: String, label: String): Notification.Action {
+        val pi = PendingIntent.getService(this, a.hashCode(), Intent(this, CaptureService::class.java).setAction(a), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return Notification.Action.Builder(null, label, pi).build()
+    }
+    private fun notif(): Notification {
+        val open = PendingIntent.getActivity(this, 5, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return Notification.Builder(this, "lvtrack").setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("LearnVault is tracking · " + todayCount() + " counted today").setContentText(if (paused) "Paused" else Tracker.msg)
+            .setContentIntent(open).setOngoing(true).addAction(act("PAUSE", if (paused) "Resume" else "Pause")).addAction(act("STOP", "Stop")).build()
+    }
+    private fun notifyNow() { try { getSystemService(NotificationManager::class.java).notify(1, notif()) } catch (e: Exception) { } }
+
+    private fun stopAll() {
+        alive = false
+        try { rec?.stop() } catch (_: Exception) { }
+        thread?.join(1500)
+        rec?.release(); rec = null
+        try { proj?.stop() } catch (_: Exception) { }; proj = null
+        Tracker.set(false, "Idle")
+        stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
+    }
+    override fun onDestroy() { if (alive) stopAll(); super.onDestroy() }
+}

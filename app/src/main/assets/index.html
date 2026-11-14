@@ -175,10 +175,10 @@ details{background:var(--card);border:1px solid var(--line);border-radius:18px;p
 .v3res{display:block;width:100%;text-align:left;padding:14px 16px;margin-bottom:10px;border-radius:22px;background:var(--card);border:1px solid var(--line);color:var(--ink)}
 .v3lbl{font-size:12px;color:var(--grey);margin:14px 0 6px}
 .v3res{box-sizing:border-box}
-.v4w{display:flex;align-items:center;gap:12px;width:100%;box-sizing:border-box;padding:14px 16px;margin-top:12px;text-align:left}
-.v4w b{font-size:17px;font-weight:600;display:block}.v4w i{font-style:normal;font-size:12px;color:var(--grey);display:block;margin-top:2px;line-height:1.35}
-.v4a{padding:14px 16px;display:flex;flex-direction:column;gap:6px;text-align:left;min-height:112px;align-items:flex-start}
-.v4a b{font-size:19px;font-weight:600;line-height:1.15}.v4a i{font-style:normal;font-size:11.5px;color:var(--grey);line-height:1.35}
+.v4w{display:flex;align-items:center;gap:14px;width:100%;box-sizing:border-box;padding:18px 18px;margin-top:14px;text-align:left}
+.v4w b{font-size:17px;font-weight:600;display:block}.v4w i{font-style:normal;font-size:12px;color:var(--grey);display:block;margin-top:4px;line-height:1.55}
+.v4a{padding:18px 18px 20px;display:flex;flex-direction:column;gap:9px;text-align:left;min-height:138px;align-items:flex-start}
+.v4a b{font-size:19px;font-weight:600;line-height:1.25}.v4a i{font-style:normal;font-size:12px;color:var(--grey);line-height:1.55}
 #peek{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center}
 #peek.open{display:flex}
 .pkbox{width:min(430px,100%);box-sizing:border-box;background:var(--base);border-radius:28px 28px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom,0px))}
@@ -189,6 +189,12 @@ details{background:var(--card);border:1px solid var(--line);border-radius:18px;p
 .pks{padding:2px 14px 12px;font-size:12px;color:var(--grey)}
 .v4o{display:block;width:100%;text-align:left;padding:14px 16px;margin-bottom:10px;border-radius:20px;background:var(--card);border:1.5px solid var(--line);color:var(--ink);font-size:15px;line-height:1.4}
 @media (max-width:400px){.nb{min-width:48px;height:52px}.nb.on{padding:0 14px}#navpill{gap:4px}}
+#vox{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;padding:24px}#vox.open{display:flex}
+.vbox{width:100%;max-width:360px;background:var(--card);color:var(--ink);border-radius:30px;padding:28px 22px 22px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.vorb{width:96px;height:96px;margin:6px auto 0;border-radius:50%;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,#FFA45C,#FF7A1A);box-shadow:0 0 0 12px rgba(255,122,26,.16),0 0 40px rgba(255,122,26,.45);transition:transform .12s}
+.vorb svg{width:38px;height:38px}
+.pgrow{display:flex;gap:10px;overflow-x:auto;padding:2px 0 12px}
+
 </style>
 
 <div id="bg"></div>
@@ -229,7 +235,7 @@ details{background:var(--card);border:1px solid var(--line);border-radius:18px;p
 
 <script>
 /* Sample counts [good, medium, useless] for the last 7 days (oldest first, today last). */
-let ITEMS=[],DAYS=[],DAYCLIPS=[],T=[0,0,0],TOT=0,SAVED=0,TOPICS=0,SUMM=0,WEEK=[0,0,0],G=0,GM=0,AIK=false;
+let TMSG='Listening',ITEMS=[],DAYS=[],DAYCLIPS=[],T=[0,0,0],TOT=0,SAVED=0,TOPICS=0,SUMM=0,WEEK=[0,0,0],G=0,GM=0,AIK=false;
 const LABELS=['Good','Medium','Useless'],COL=['var(--good)','var(--medium)','var(--useless)'];
 const TYPES=[['Videos','vid',0],['Reels','reel',0],['Shorts','short',0]];
 let CLIPS=[];
@@ -290,7 +296,7 @@ const GCX=215,GCY=500,GR=482;
 const gp=(f,r)=>{const a=(-30+60*f)*Math.PI/180;return [GCX+r*Math.sin(a),GCY-r*Math.cos(a)]};
 const mkT=f=>{const q=gp(f,GR);return 'translate('+q[0].toFixed(1)+' '+q[1].toFixed(1)+') rotate('+(-30+60*f).toFixed(1)+')'};
 function gaugeSvg(){
- const f1=n=>n.toFixed(1);let s='<defs><radialGradient id="dg" cx=".5" cy=".5" r=".5"><stop offset=".55" stop-color="'+(TOT===0?'#EDEBE8':'#FCC9C6')+'" stop-opacity="0"/><stop offset=".8" stop-color="'+(TOT===0?'#EDEBE8':'#FCC9C6')+'" stop-opacity=".75"/><stop offset=".95" stop-color="'+(TOT===0?'#F6F5F3':'#FFD9BE')+'"/><stop offset="1" stop-color="'+(TOT===0?'#FFFFFF':'#FFE7D0')+'"/></radialGradient><filter id="dbl"><feGaussianBlur stdDeviation="1.6"/></filter></defs>';
+ const f1=n=>n.toFixed(1);let s='<defs><radialGradient id="dg" cx=".5" cy=".5" r=".5"><stop offset=".55" stop-color="#FFC49A" stop-opacity="0"/><stop offset=".8" stop-color="#FFC49A" stop-opacity=".8"/><stop offset=".95" stop-color="#FFCFA8"/><stop offset="1" stop-color="#FFE0C2"/></radialGradient><filter id="dbl"><feGaussianBlur stdDeviation="1.6"/></filter></defs>';
  s+='<circle class="dome" cx="'+GCX+'" cy="'+GCY+'" r="'+(GR-9)+'" fill="url(#dg)" filter="url(#dbl)"/>';
  for(let i=0;i<=60;i++){const f=i/60;if(f<=G+.004)continue;const a=gp(f,GR-5),b=gp(f,GR+5);
   s+='<line x1="'+f1(a[0])+'" y1="'+f1(a[1])+'" x2="'+f1(b[0])+'" y2="'+f1(b[1])+'" stroke="'+(TOT===0?'rgba(140,140,140,.4)':f<=G+GM+.004?'#F4D35E':'#EE6A6A')+'" stroke-width="1.6" stroke-linecap="round"/>'}
@@ -303,13 +309,13 @@ function gaugeSvg(){
 function home(){
  const d=new Date(),dt=d.getDate()+' '+d.toLocaleString('en-US',{month:'long'})+', '+d.getFullYear(),n=SAVED+S.notes.length;
  return '<div class="screen" id="homescr">'+hdr('<div><div class="wb">Welcome back!</div><div class="serif" style="font-size:20px;line-height:1.1;margin-top:4px;color:var(--grey)">'+dt+'</div></div>')+
- '<div class="gauge"><svg viewBox="0 0 430 248" preserveAspectRatio="xMidYMin slice" aria-hidden="true">'+gaugeSvg()+'</svg><div class="gnum"><span id="gnum">'+TOT+'</span></div><div class="gcap">Videos, reels &amp; shorts you watched today (approx.)</div>'+
+ '<div class="gauge"><svg viewBox="0 0 430 248" preserveAspectRatio="xMidYMin slice" aria-hidden="true">'+gaugeSvg()+'</svg><div class="gnum"><span id="gnum">'+TOT+'</span></div><div class="gcap">'+(S.track?esc(TMSG)+' · counted today (approx.)':'Videos, reels &amp; shorts you watched today (approx.)')+'</div>'+
  '<div class="gbtn"><button class="pill sm" data-a="track">'+ic(S.track?'stop':'play')+(S.track?'Stop tracking':'Start tracking')+ic('chev')+'</button></div></div>'+
- homeActions()+'<div class="grid3" style="margin-top:12px">'+LABELS.map((l,i)=>'<div class="card tile"><div class="row grey" style="gap:6px;font-size:12px"><i class="dot" style="background:'+COL[i]+'"></i>'+l+'</div><div class="serif" style="font-size:36px;line-height:1.1;margin-top:6px">'+T[i]+'</div><div class="grey" style="font-size:11px">watched</div></div>').join('')+'</div>'+
- '<div class="serif" style="font-size:18px;margin:20px 2px 8px">Watched as</div><div class="grid3" style="margin-top:0">'+TYPES.map(t=>'<div class="card tile"><div class="row" style="gap:8px;font-size:12px"><span class="tt">'+ic(t[1],16)+'</span><span class="grey">'+t[0]+'</span></div><div class="serif" style="font-size:32px;line-height:1.1;margin-top:8px">'+t[2]+'</div></div>').join('')+'</div>'+
- '<div class="grid2"><div class="card" style="height:184px"><div style="padding:14px 16px"><div class="grey sm">Total notes</div><div class="serif" style="font-size:26px">'+n+' Notes</div></div>'+
- '<div class="mini"><div class="row" style="gap:8px;font-size:13px;font-weight:500"><span class="avg">'+avatar(0,26)+avatar(1,26)+avatar(2,26)+'</span>+243</div><div style="font-size:10px;color:#777;margin-top:6px;line-height:1.35">Every video, reel and short you watch is counted and saved here</div></div></div>'+
- '<div class="card" style="height:184px;padding:14px;box-sizing:border-box;display:flex;flex-direction:column"><div class="row sb" style="align-items:flex-start"><div class="blue">'+ic('folder')+'</div><span class="grey">'+ic('dots',18)+'</span></div><div style="flex:1"></div><div class="serif" style="font-size:24px">'+TOPICS+' Topics</div>'+
+ homeActions()+'<div class="grid3" style="margin-top:12px">'+LABELS.map((l,i)=>'<div class="card tile" data-a="pg:vids" style="cursor:pointer"><div class="row grey" style="gap:6px;font-size:12px"><i class="dot" style="background:'+COL[i]+'"></i>'+l+'</div><div class="serif" style="font-size:36px;line-height:1.1;margin-top:6px">'+T[i]+'</div><div class="grey" style="font-size:11px">watched</div></div>').join('')+'</div>'+
+ '<div class="serif" style="font-size:18px;margin:20px 2px 8px">Watched as</div><div class="grid3" style="margin-top:0">'+TYPES.map(t=>'<div class="card tile" data-a="pg:vids" style="cursor:pointer"><div class="row" style="gap:8px;font-size:12px"><span class="tt">'+ic(t[1],16)+'</span><span class="grey">'+t[0]+'</span></div><div class="serif" style="font-size:32px;line-height:1.1;margin-top:8px">'+t[2]+'</div></div>').join('')+'</div>'+
+ '<div class="grid2"><div class="card" data-a="pg:allnotes" style="height:184px;cursor:pointer"><div style="padding:14px 16px"><div class="grey sm">Total notes</div><div class="serif" style="font-size:26px">'+n+' Notes</div></div>'+
+ '<div class="mini"><div class="row" style="gap:8px;font-size:13px;font-weight:500">'+ic('doc',16)+SUMM+' video notes · '+S.notes.length+' written</div><div style="font-size:10px;color:#777;margin-top:6px;line-height:1.35">Every video, reel and short you watch is counted and saved here</div></div></div>'+
+ '<div class="card" data-a="pg:topics" style="height:184px;padding:14px;box-sizing:border-box;display:flex;flex-direction:column;cursor:pointer"><div class="row sb" style="align-items:flex-start"><div class="blue">'+ic('folder')+'</div><span class="grey">'+ic('dots',18)+'</span></div><div style="flex:1"></div><div class="serif" style="font-size:24px">'+TOPICS+' Topics</div>'+
  '<div class="row sb grey" style="font-size:12px;margin-top:10px"><span class="row" style="gap:3px">'+ic('doc',14)+n+'</span><span class="row" style="gap:3px">'+ic('play',14)+TOT+'</span><span class="row" style="gap:3px">'+ic('spark',14)+SUMM+'</span></div></div></div>'+
  '<button class="card banner" data-a="sheet"><div class="row" style="gap:6px;color:#777;font-size:12px">'+ic('spark',14)+'Transform educational<span style="flex:1"></span>'+ic('chev',18)+'</div><div style="font-size:14px;line-height:1.45;margin-top:10px">Turn the <b>videos</b> you watch into smart study <b>notes</b> with AI instantly.</div></button></div>';
 }
@@ -386,7 +392,7 @@ function settings(){const p=S.prof,c=S.cfg;
  '<button class="card pf" data-a="pg:profile">'+pav(58)+'<span style="flex:1;min-width:0"><b class="serif" style="font-size:22px;font-weight:400;display:block">'+esc(p.name||'Your name')+(S.prem?' ✦':'')+'</b><i class="grey sm" style="font-style:normal;display:block;overflow:hidden;text-overflow:ellipsis">'+esc(p.email||'Guest account')+'</i>'+p.comm.slice(0,2).map(x=>'<span class="cm">'+x+'</span>').join('')+(p.comm.length>2?'<span class="cm">+'+(p.comm.length-2)+'</span>':'')+'</span>'+ic('chev',18)+'</button>'+
  '<button class="card prem" data-a="pg:premium"><span class="blue" style="background:linear-gradient(#FFC08A,#FF7A1A)">'+ic('crown')+'</span><span style="flex:1"><b>'+(S.prem?'Premium is active':'Go Premium')+'</b><i>'+(S.prem?'Thank you for supporting LearnVault':'Unlimited AI notes, Hindi PDFs and more')+'</i></span>'+ic('chev',18)+'</button>'+
  '<div class="gl">Learning goal</div><div class="card" style="padding:14px"><input id="goal" placeholder="What are you trying to learn?" value="'+esc(S.goal)+'" autocomplete="off"><div class="chips" style="margin-top:12px">'+CHIPS.map(x=>'<button class="chip'+(S.goal===x?' on':'')+'" data-a="chip:'+x+'">'+x+'</button>').join('')+'</div><button class="pill full sm" style="margin-top:14px" data-a="savegoal">Save goal</button></div>'+
- grp('Tracking and notes',rw('bell','Notifications','Show tracking status in the notification bar','tg:notif',tgv(c.notif))+rw('doc','Daily summary PDF','Saved to Downloads/LearnVault','tg:pdf',tgv(c.pdf))+rw('clock','PDF time','When the daily PDF is made','cyc:pdfT',val(c.pdfT))+rw('globe','Summary language','Auto follows the video','cyc:lang',val(c.lang))+rw('wifi','AI summaries on Wi-Fi only','Saves mobile data','tg:wifi',tgv(c.wifi))+rw('doc','Notes format','Used when you export notes','cyc:fmt',val(esc(c.fmt||'PDF')))+rw('flask','Claude AI key','Needed for summaries and Good / Medium / Useless','pg:aikey',val(AIK?'Added':'Not set'))+rw('shield','Phone calls are never captured','Only media playback is listened to','',''))+
+ grp('Tracking and notes',rw('bell','Notifications','Show tracking status in the notification bar','tg:notif',tgv(c.notif))+rw('doc','Daily summary PDF','Saved to Downloads/LearnVault','tg:pdf',tgv(c.pdf))+rw('clock','PDF time','When the daily PDF is made','cyc:pdfT',val(c.pdfT))+rw('globe','Summary language','Auto follows the video','cyc:lang',val(c.lang))+rw('wifi','AI summaries on Wi-Fi only','Saves mobile data','tg:wifi',tgv(c.wifi))+rw('doc','Notes format','Used when you export notes','cyc:fmt',val(esc(c.fmt||'PDF')))+rw('flask','Gemini AI key','Needed for summaries and Good / Medium / Useless','pg:aikey',val(AIK?'Added':'Not set'))+rw('mic','Tracking speech language','Which language the phone audio is turned into text in','slang',val(SLN()))+rw('shield','Phone calls are never captured','Only media playback is listened to','',''))+
  grp('Learning style',rw('book','Profile mode','Changes how notes, ratings and quizzes are written','cyc:mode',val(c.mode||'Auto'))+rw('bell','Revision reminder','A daily nudge when quiz questions are ready','cyc:rtime',val(c.rtime||'Off')))+
  grp('Appearance',rw('moon','Theme','','cyc:theme',val(THL[c.theme])))+
  grp('Privacy and data',rw('lock','Our privacy promise','Audio is never saved or uploaded','pg:privacy')+rw('shield','Privacy Policy','','pg:privacy')+rw('doc','Terms and Conditions','','pg:terms')+rw('trash','Delete all my data','Notes, goal, profile and PDFs','ask:wipe'))+
@@ -420,8 +426,8 @@ function ask(t,m,ok,fn){DLG=fn;$('#dlg').innerHTML='<div class="box"><div class=
 function act(a,arg){switch(a){
  case 'sign':{const m={google:['Google','you@gmail.com'],apple:['Apple','you@privaterelay.appleid.com'],email:['Email','you@example.com'],guest:['','']}[arg];SI=arg;render();
   setTimeout(()=>{S.auth=true;S.prof.via=m[0];S.prof.email=m[1];if(!S.prof.name)S.prof.name=arg==='guest'?'Guest':'Learner';SI=null;S.tab='home';save();render();scrollTo(0,0)},900);return true}
- case 'pg':pg(arg);return true;
- case 'pgx':pg(null);if(S.auth)keep();return true;
+ case 'pg':if(arg==='topics')TSEL='';BACKTO=null;pg(arg);return true;
+ case 'pgx':pgBack();return true;
  case 'tg':S.cfg[arg]=!S.cfg[arg];save();keep();return true;
  case 'tgp':S.prof.show=!S.prof.show;save();pg('profile');return true;
  case 'cyc':{const l=CY[arg];S.cfg[arg]=l[(l.indexOf(S.cfg[arg])+1)%l.length];if(arg==='theme')applyTheme();save();keep();return true}
@@ -530,7 +536,7 @@ document.addEventListener('click',e=>{
   case 'day':S.day=+arg;render();break;
   case 'sheet':sheet(true);break;
   case 'close':sheet(false);break;
-  case 'track':S.track=!S.track;if(S.tab==='home'){const y=scrollY;render();scrollTo(0,y)}$('#trk').classList.toggle('act',S.track);toast(S.track?'Tracking on (demo only)':'Tracking off');break;
+  case 'track':trackToggle();break;
   case 'soon':toast('Coming soon');break;
   case 'paste':peekOpen('add');break;
   case 'cls':{const it=ITEMS.find(x=>x.id===arg);if(it){try{Android.setClass(arg,(it.cls+1)%3)}catch(e){}lvRefresh()}break}
@@ -549,8 +555,8 @@ document.addEventListener('click',e=>{
  }
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){sheet(false);write(false);pg(null)}});
-TT.aikey='Claude AI key';
-PGS.aikey=()=>'<p class="grey" style="font-size:13.5px;line-height:1.5;margin:0">Paste your Claude API key. It stays on this phone. Only the video’s title, channel, its captions or description (when it has them) and your learning goal are sent, to write the note and rate it Good, Medium or Useless for you.</p><input id="aik" type="password" placeholder="sk-ant-…" autocomplete="off" style="margin:14px 0"><button class="pill full" data-a="saveaik">Save key</button>';
+TT.aikey='Gemini AI key';
+PGS.aikey=()=>'<p class="grey" style="font-size:13.5px;line-height:1.5;margin:0">Paste your Gemini API key (free key from aistudio.google.com). It stays on this phone. Only the video’s title, channel, its captions or description (when it has them) and your learning goal are sent, to write the note and rate it Good, Medium or Useless for you.</p><input id="aik" type="password" placeholder="sk-ant-…" autocomplete="off" style="margin:14px 0"><button class="pill full" data-a="saveaik">Save key</button>';
 
 /* ===== Phase 3: search, note editing, folders and tags, favourites, export, format picker ===== */
 const LG=[['Auto','Same as video','en'],['English','English','en'],['Hindi','हिन्दी','hi'],['Hinglish','Hinglish','hg'],['Marathi','मराठी','mr'],['Bengali','বাংলা','bn'],['Tamil','தமிழ்','ta'],['Telugu','తెలుగు','te'],['Gujarati','ગુજરાતી','gu']];
@@ -622,12 +628,12 @@ const fav2=on=>'<button class="chip dk'+(on?' on':'')+'" data-a="'+(CUR.k==='ite
 function folderBox(folder,tags){return '<div class="v3lbl">Folder</div><input id="v3f" maxlength="40" list="v3fl" placeholder="e.g. Polity" value="'+esc(folder||'')+'" autocomplete="off"><datalist id="v3fl">'+Array.from(new Set(docs().map(d=>d.folder).filter(Boolean))).map(f=>'<option value="'+esc(f)+'">').join('')+'</datalist><div class="v3lbl">Tags (separate with commas)</div><input id="v3t" maxlength="80" placeholder="e.g. exam, important" value="'+esc((tags||[]).join(', '))+'" autocomplete="off">'}
 PGS.item=()=>{const x=ITEMS.find(i=>i.id===CUR.id);if(!x)return '<p class="grey">This item was removed.</p>';
  const pts=Array.isArray(x.points)?x.points:[],tm=Array.isArray(x.terms)?x.terms:[];
- const srcTxt={transcript:'Written from the video’s captions.',description:'Written from the video’s description.',title:'Written from the title only, so it stays general.'}[x.src]||'';
+ const srcTxt=x.aud?'Written from the audio your phone played. The speech was turned into text on your phone and the sound was thrown away.':{transcript:'Written from the video’s captions.',description:'Written from the video’s description.',title:'Written from the title only, so it stays general.'}[x.src]||'';
  return '<div class="grey sm">'+esc(x.platform||'')+' · '+KIND[x.kind||0]+' · '+human(x.t)+(x.channel?' · '+esc(x.channel):'')+'</div>'+
  '<div class="serif" style="font-size:24px;margin:6px 0 12px;line-height:1.2">'+esc(x.title||x.platform||'')+'</div>'+
  '<div class="row" style="gap:8px;flex-wrap:wrap">'+LABELS.map((l,i)=>'<button class="chip dk'+(x.cls===i?' on':'')+'" data-a="setcls:'+i+'">'+l+'</button>').join('')+fav2(!!x.fav)+'</div>'+
  (x.why?'<div class="grey" style="font-size:12.5px;margin-top:8px">'+esc(x.why)+'</div>':'')+
- (x.summary?'<div class="serif" style="font-size:20px;margin:22px 0 8px">Summary</div><div class="v3tx2">'+esc(x.summary)+'</div>':'<div class="grey" style="font-size:13px;margin-top:20px">'+(AIK?'The note is still being written, or it could not finish. Try “Write summary again”.':'Add your Claude key in Settings to get a detailed note.')+'</div>')+
+ (x.summary?'<div class="serif" style="font-size:20px;margin:22px 0 8px">Summary</div><div class="v3tx2">'+esc(x.summary)+'</div>':'<div class="grey" style="font-size:13px;margin-top:20px">'+(AIK?'The note is still being written, or it could not finish. Try “Write summary again”.':'Add your Gemini key in Settings to get a detailed note.')+'</div>')+
  (pts.length?'<div class="serif" style="font-size:20px;margin:22px 0 8px">Key points</div><div class="v3tx2">'+pts.map(p=>'• '+esc(p)).join('\n')+'</div>':'')+
  (tm.length?'<div class="serif" style="font-size:20px;margin:22px 0 8px">Words to know</div><div class="v3tx2">'+tm.map(z=>'<b>'+esc(z.w)+'</b> — '+esc(z.m)).join('<br>')+'</div>':'')+
  (srcTxt?'<div class="grey" style="font-size:12px;margin-top:14px">'+srcTxt+'</div>':'')+
@@ -668,14 +674,14 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
   case 'olang':S.cfg.lang=arg;save();keep();break;
   case 'ofmt':S.cfg.fmt=arg;save();keep();break;
   case 'qset':{const q=$('#q');if(q){q.value=arg;doSearch();q.blur()}break}
-  case 'item':openItem(arg);break;
-  case 'note':openNote(arg);break;
+  case 'item':if(['vids','topics','allnotes'].indexOf(PG)>=0)BACKTO=PG;openItem(arg);break;
+  case 'note':if(PG==='allnotes')BACKTO=PG;openNote(arg);break;
   case 'exp':doExport(arg);break;
   case 'setcls':{if(!CUR)break;try{Android.setClass(CUR.id,+arg)}catch(er){}redrawPg();break}
   case 'ifav':{const x=curItem();if(!x)break;try{Android.setMeta(x.id,JSON.stringify({fav:x.fav?0:1}))}catch(er){}redrawPg();break}
   case 'isave':{const x=curItem();if(!x)break;try{Android.setMeta(x.id,JSON.stringify(readMeta()))}catch(er){}redrawPg();toast('Saved');break}
   case 'iopen':{const x=curItem();if(x&&x.url){try{Android.openUrl(x.url)}catch(er){}}break}
-  case 'ireg':{const x=curItem();if(!x)break;try{Android.reanalyze(x.id)}catch(er){}toast('Writing a new note…');break}
+  case 'ireg':{const x=curItem();if(!x)break;langAsk(x.id);break}
   case 'iexp':{const x=curItem();if(x)sendExport(buildDoc([x],[],x.title||'LearnVault'));break}
   case 'idel':{const x=curItem();if(!x)break;ask('Remove this item?','It will be removed from your counts and notes.','Remove',()=>{try{Android.deleteItem(x.id)}catch(er){}pg(null);lvRefresh('Removed')});break}
   case 'nsave':{const n=curNote();if(!n)break;const t=($('#v3nt')||{value:''}).value.trim(),bd=($('#v3nb')||{value:''}).value.trim();if(!bd){toast('Write something first');break}
@@ -686,7 +692,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
  }});
 
 function recompute(){
- try{ITEMS=JSON.parse(Android.getItems()||'[]');AIK=!!Android.hasKey()}catch(e){ITEMS=[]}
+ try{ITEMS=JSON.parse(Android.getItems()||'[]');AIK=!!Android.hasKey();try{const ts=JSON.parse(Android.trackState());S.track=!!ts.on;TMSG=ts.msg||'Listening'}catch(e){}}catch(e){ITEMS=[]}
  const d0=new Date();d0.setHours(0,0,0,0);const t0=d0.getTime();DAYS=[];DAYCLIPS=[];
  for(let i=6;i>=0;i--){const a=t0-i*864e5,b=a+864e5,its=ITEMS.filter(x=>x.t>=a&&x.t<b).sort((p,q)=>q.t-p.t),c=[0,0,0];
   its.forEach(x=>c[x.cls]++);DAYS.push(c);
@@ -696,10 +702,10 @@ function recompute(){
  TOPICS=new Set(ITEMS.filter(x=>x.topic).map(x=>x.topic.toLowerCase())).size;SUMM=ITEMS.filter(x=>x.summary).length;
  G=TOT?T[0]/TOT:0;GM=TOT?T[1]/TOT:0}
 function lvRefresh(msg){recompute();const y=scrollY;render();scrollTo(0,y);if(PG==='item'&&!(document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName)))pg('item');if(msg)toast(msg);if(window.pdfCheck)pdfCheck();if(window.lvPush)lvPush()}
-function lvBack(){if(PK){PK=null;peekDraw();return true}if($('#dlg').classList.contains('open')){$('#dlg').classList.remove('open');return true}
+function lvBack(){if(typeof VOX!=='undefined'&&VOX){try{Android.cancelListen()}catch(e){}voxDraw(null);return true}if(PK||(typeof LKM!=='undefined'&&LKM&&$('#peek').classList.contains('open'))){PK=null;LKM=null;peekDraw();return true}if($('#dlg').classList.contains('open')){$('#dlg').classList.remove('open');return true}
  if($('#sheet').classList.contains('open')){sheet(false);return true}
  if($('#write').classList.contains('open')){write(false);return true}
- if($('#pg').classList.contains('open')){pg(null);return true}
+ if($('#pg').classList.contains('open')){pgBack();return true}
  if(S.auth&&S.ob&&S.tab!=='home'){setTab('home');return true}return false}
 
 /* ===== Phase 4: link preview, link to PDF, quiz, flashcards, spaced revision ===== */
@@ -743,9 +749,9 @@ function pkAdd(wantPdf){if(!PK)return;const t=PK.text,was=PK;PK=null;peekDraw();
  let r;try{r=JSON.parse(Android.addLink(t))}catch(e){toast('Not available here');return}
  if(r.r==='bad'){toast('No video link found');return}
  if(wantPdf){
-  if(!AIK){recompute();render();toast('Counted ✓ Add your Claude key in Settings, then try PDF again');return}
+  if(!AIK){recompute();render();toast('Counted ✓ Add your Gemini key in Settings, then try PDF again');return}
   PDFWAIT=r.id;recompute();render();toast(r.r==='dup'?'Making your PDF…':'Counted ✓ Writing the note, then your PDF…');setTimeout(()=>{recompute();pdfCheck()},400);return}
- lvRefresh(r.r==='dup'?'Already counted today':(AIK?'Counted ✓ AI is writing the note':'Counted ✓ Add your Claude key in Settings for AI notes'))}
+ lvRefresh(r.r==='dup'?'Already counted today':(AIK?'Counted ✓ AI is writing the note':'Counted ✓ Add your Gemini key in Settings for AI notes'))}
 
 /* ----- Home: quick actions ----- */
 function homeActions(){const due=dueCount();
@@ -763,11 +769,11 @@ function qSource(id){const x=ITEMS.find(i=>i.id===id);
  return null}
 function makeQuizFor(id){const s=qSource(id);if(!s||!s.ok){toast('This needs a longer note or a video note first');return}
  if(QPEND[id])return;let r='';try{r=Android.makeQuiz(id,s.title,s.text)}catch(e){toast('Quiz works in the Android app');return}
- if(r==='nokey'){toast('Add your Claude key in Settings first');return}
+ if(r==='nokey'){toast('Add your Gemini key in Settings first');return}
  if(r==='wifi'){toast('Wi-Fi only is on. Connect to Wi-Fi first');return}
  QPEND[id]=1;toast('Making questions…');if(S.tab==='revise')reviseRedraw()}
 window.lvQuizDone=function(id,j,err){delete QPEND[id];
- if(err||!j){toast(err==='key'?'Claude key was rejected. Check it in Settings.':err==='network'?'No internet. Try again.':'Could not make the quiz. Try again.')}
+ if(err||!j){toast(err==='key'?'Gemini key was rejected. Check it in Settings.':err==='network'?'No internet. Try again.':'Could not make the quiz. Try again.')}
  else{try{const d=JSON.parse(j),m=docs().find(x=>x.id===id),cur=S.q[id]||{t:m?m.title:'',k:m?m.k:'item',qs:[]},have={};cur.qs.forEach(x=>have[x.q]=1);let add=0;
   (d.qs||[]).forEach(x=>{if(x&&x.q&&Array.isArray(x.o)&&x.o.length===4&&Number.isInteger(x.a)&&x.a>=0&&x.a<4&&!have[x.q]){cur.qs.push({q:String(x.q),o:x.o.map(String),a:x.a,e:String(x.e||''),st:0,n:0,due:0});add++}});
   if(add){S.q[id]=cur;save();toast(add+' questions ready')}else toast('No new questions came back. Try again.')}catch(e){toast('Could not make the quiz. Try again.')}}
@@ -781,7 +787,7 @@ function revise(){const due=dueList(),all=allQ(),rc=recall(),mast=all.filter(r=>
  if(due.length)h+='<button class="pill full" data-a="rstart">Start · '+Math.min(due.length,10)+' of '+due.length+' questions</button>';
  else{const nd=nextDue();h+='<div class="card" style="padding:16px"><div class="serif" style="font-size:20px">'+(all.length?'Nothing to revise right now':'No questions yet')+'</div><div class="grey" style="font-size:13px;margin-top:6px;line-height:1.5">'+(all.length?'Next questions come back '+human2(nd)+'.':'Pick a note below and tap “Make quiz”. Claude writes 5 questions from it.')+'</div></div>'}
  h+='<div class="serif" style="font-size:20px;margin:24px 2px 8px">Make a quiz from</div>';
- if(!AIK)h+='<div class="grey" style="font-size:13px;margin:0 2px 10px;line-height:1.5">Add your Claude key in Settings to make questions.</div>';
+ if(!AIK)h+='<div class="grey" style="font-size:13px;margin:0 2px 10px;line-height:1.5">Add your Gemini key in Settings to make questions.</div>';
  const src=docs().filter(d=>{const s=qSource(d.id);return s&&s.ok}).slice(0,15);
  if(!src.length)h+='<div class="grey" style="font-size:13px;padding:6px 2px">Your video notes and written notes will show up here.</div>';
  h+=src.map(d=>{const n=(S.q[d.id]&&S.q[d.id].qs.length)||0;
@@ -941,20 +947,20 @@ PGS.ask=()=>{
  let h='<p class="grey" style="font-size:13.5px;line-height:1.5;margin:0 0 12px">Ask in Hindi, Hinglish or English. Answers come only from your own saved notes, with the notes they came from.</p>'+
   '<textarea id="qa" rows="3" maxlength="300" placeholder="e.g. पिछले हफ्ते मैंने editing के बारे में क्या सीखा?" style="resize:none">'+esc(AQ.q)+'</textarea>'+
   '<div class="row" style="gap:10px;margin-top:10px"><button class="chip dk" data-a="amic" aria-label="Speak your question">'+ic('mic',16)+' Speak</button><span style="flex:1"></span><button class="pill" data-a="aq" style="height:48px;padding:0 26px"'+(AQ.busy?' disabled':'')+'>'+(AQ.busy?'Thinking…':'Ask')+'</button></div>'+sug;
- if(!AIK)h+='<div class="grey" style="font-size:13px;margin-top:14px">Add your Claude key in Settings first.</div>';
+ if(!AIK)h+='<div class="grey" style="font-size:13px;margin-top:14px">Add your Gemini key in Settings first.</div>';
  if(AQ.err)h+='<div class="card" style="padding:14px;margin-top:16px;color:#E5484D;font-size:14px">'+esc(AQ.err)+'</div>';
  if(AQ.a){h+='<div class="serif" style="font-size:20px;margin:22px 0 8px">Answer</div><div class="v3tx2">'+esc(AQ.a).replace(/\[(\d+)\]/g,'<sup style="color:var(--orange);font-weight:600">$1</sup>')+'</div>';
   if(AQ.srcs.length)h+='<div class="serif" style="font-size:18px;margin:20px 0 8px">From your notes</div>'+AQ.srcs.map(s=>'<button class="v3res" data-a="'+s.k+':'+esc(s.id)+'"><div class="grey" style="font-size:11px"><b style="color:var(--orange)">'+s.n+'</b> · '+esc(s.sub)+' · '+human(s.t)+'</div><div class="serif" style="font-size:17px;margin-top:2px">'+esc(s.title)+'</div></button>').join('')}
  return h};
 function askNow(){const el=$('#qa');if(el)AQ.q=el.value;const q=AQ.q.trim();if(!q){toast('Type or speak a question first');return}
- if(AQ.busy)return;if(!AIK){toast('Add your Claude key in Settings first');return}
+ if(AQ.busy)return;if(!AIK){toast('Add your Gemini key in Settings first');return}
  const r=retrieve(q);if(!r.length){AQ.a='Your saved notes have nothing for this yet. Count a few videos or write a note, then ask again.';AQ.srcs=[];AQ.err='';pg('ask');return}
  const ctx=r.map((d,i)=>'['+(i+1)+'] '+ctxFor(d)).join('\n\n');AQ.id++;const id='q'+AQ.id;AQ.cur=id;AQ.ref=r;AQ.busy=true;AQ.a=null;AQ.err='';AQ.srcs=[];
  let st='';try{st=Android.askMemory(id,q,ctx)}catch(e){st='na'}
- if(st!=='ok'){AQ.busy=false;AQ.err=st==='nokey'?'Add your Claude key in Settings first.':st==='wifi'?'Wi-Fi only is on. Connect to Wi-Fi first.':'Asking works in the Android app.'}
+ if(st!=='ok'){AQ.busy=false;AQ.err=st==='nokey'?'Add your Gemini key in Settings first.':st==='wifi'?'Wi-Fi only is on. Connect to Wi-Fi first.':'Asking works in the Android app.'}
  pg('ask')}
 window.lvAskDone=function(id,j,err){if(id!==AQ.cur)return;AQ.busy=false;
- if(err||!j){AQ.err=err==='key'?'Claude key was rejected. Check it in Settings.':err==='network'?'No internet. Try again.':'Could not answer. Try again.'}
+ if(err||!j){AQ.err=err==='key'?'Gemini key was rejected. Check it in Settings.':err==='network'?'No internet. Try again.':'Could not answer. Try again.'}
  else{try{const d=JSON.parse(j);AQ.a=String(d.answer||'').trim()||'No answer came back.';const used=(Array.isArray(d.used)?d.used:[]).map(Number).filter(n=>n>=1&&n<=AQ.ref.length);
   AQ.srcs=Array.from(new Set(used)).map(n=>{const x=AQ.ref[n-1];return {n:n,k:x.k,id:x.id,sub:x.sub,t:x.t,title:x.title}})}catch(e){AQ.err='Could not read the answer. Try again.'}}
  if(PG==='ask')pg('ask')};
@@ -970,7 +976,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
   case 'askmem':AQ.err='';pg('ask');break;
   case 'aq':askNow();break;
   case 'asug':AQ.q=arg;AQ.a=null;AQ.err='';pg('ask');break;
-  case 'amic':{const el=$('#qa');if(el)AQ.q=el.value;try{Android.listen(lc(S.cfg.lang)==='en'?'en':'hi')}catch(er){toast('Voice works in the Android app')}break}
+  case 'amic':{const el=$('#qa');if(el)AQ.q=el.value;try{Android.listen(lc(S.cfg.lang)==='en'?'en':'hi');voxDraw('starting')}catch(er){toast('Voice works in the Android app')}break}
   case 'prog':pg('prog');break;
   case 'prng':PR=+arg;pg('prog');break;
   case 'rep':pg('rep');break;
@@ -983,6 +989,93 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
 
 /* keep the phone told about the reminder time, profile mode and when questions are due (save() calls this) */
 window.lvPush=function(){try{Android.setPrefs(S.cfg.mode||'Auto',S.cfg.rtime||'Off');Android.setDues(JSON.stringify(allQ().map(r=>r.q.due||0).sort((p,q)=>p-q)))}catch(e){}};
+
+/* ===== v6: lists, link box, in-app voice, language popup, generic avatars ===== */
+let TSEL='',VF=-1,BACKTO=null,LKM=null,VOX=false,RGID=null;
+function pgBack(){if(PG==='item'&&BACKTO){const b=BACKTO;BACKTO=null;pg(b);return}if(PG==='note'&&BACKTO){const b=BACKTO;BACKTO=null;pg(b);return}BACKTO=null;pg(null);if(S.auth)keep()}
+
+/* people images are never used: every avatar is a plain silhouette */
+avatar=function(i,s){i=((i%5)+5)%5;const c=AVC[i];
+ return '<svg class="avs" viewBox="0 0 40 40" style="width:'+s+'px;height:'+s+'px;border-radius:50%;flex:none;display:block"><defs><linearGradient id="sg'+i+'" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="'+c[0]+'"/><stop offset="1" stop-color="'+c[1]+'"/></linearGradient></defs><rect width="40" height="40" fill="url(#sg'+i+')"/><circle cx="20" cy="15.5" r="6.5" fill="#fff" fill-opacity=".92"/><path d="M6.5 40c.8-8.6 6.4-13 13.5-13s12.7 4.4 13.5 13z" fill="#fff" fill-opacity=".92"/></svg>'};
+
+/* ----- Topics / Videos / Notes pages (open from Home, with a Back button) ----- */
+TT.topics='Topics';TT.vids='Videos watched';TT.allnotes='Notes';
+const dayLbl=t=>{const d=new Date(t),n=new Date();d.setHours(0,0,0,0);n.setHours(0,0,0,0);const k=Math.round((n-d)/864e5);return k===0?'Today':k===1?'Yesterday':d.toLocaleDateString('en-US',{day:'numeric',month:'long',year:'numeric'})};
+const vrow=x=>'<button class="v3res" data-a="item:'+esc(x.id)+'"><div class="row" style="gap:10px"><span class="tt">'+ic(TYPES[x.kind||0][1],16)+'</span><div style="flex:1;min-width:0"><div class="grey" style="font-size:11px">'+esc(x.platform||'')+' · '+KIND[x.kind||0]+' · '+human(x.t)+'</div><div class="serif" style="font-size:18px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(x.title||x.platform||'')+'</div>'+(x.topic?'<div class="grey" style="font-size:12px;margin-top:2px">'+esc(x.topic)+'</div>':'')+'</div><i class="dot" style="background:'+COL[x.cls|0]+';margin:0"></i></div></button>';
+const emptyMsg=t=>'<div class="card" style="padding:18px;font-size:14px;line-height:1.55" ><span class="grey">'+t+'</span></div>';
+PGS.topics=()=>{const g={};ITEMS.filter(x=>x.topic&&x.topic.trim()).forEach(x=>{const n=x.topic.trim(),k=n.toLowerCase();(g[k]=g[k]||{name:n,list:[]}).list.push(x)});
+ if(TSEL){const e=g[TSEL.toLowerCase()];return '<div class="pgrow"><button class="chip dk" data-a="tsel:">← All topics</button></div><div class="serif" style="font-size:26px;margin:2px 0 4px">'+esc(e?e.name:TSEL)+'</div><div class="grey sm" style="margin-bottom:12px">'+(e?e.list.length:0)+' watched</div>'+(e?e.list.slice().sort((a,b)=>b.t-a.t).map(vrow).join(''):'')}
+ const arr=Object.keys(g).map(k=>g[k]).sort((a,b)=>b.list.length-a.list.length||b.list[0].t-a.list[0].t);
+ if(!arr.length)return emptyMsg('No topics yet. A topic appears when the AI writes a note for a video. Add your Gemini key in Settings, then count a video.');
+ return '<div class="grey sm" style="margin-bottom:12px">'+arr.length+' topics from the videos you counted. Tap one to see which videos.</div>'+arr.map(e=>{const gd=e.list.filter(x=>x.cls===0).length;return '<button class="v3res" data-a="tsel:'+esc(e.name)+'"><div class="row" style="gap:10px"><span class="blue" style="width:36px;height:36px">'+ic('folder')+'</span><div style="flex:1;min-width:0"><div class="serif" style="font-size:19px">'+esc(e.name)+'</div><div class="grey" style="font-size:12px;margin-top:2px">'+e.list.length+(e.list.length===1?' video':' videos')+' · '+gd+' good</div></div>'+ic('chev',18)+'</div></button>'}).join('')};
+PGS.vids=()=>{const all=ITEMS.slice().sort((a,b)=>b.t-a.t),cnt=[0,0,0];all.forEach(x=>cnt[x.cls|0]++);
+ const list=VF<0?all:all.filter(x=>(x.cls|0)===VF);
+ let h='<div class="grey sm" style="margin-bottom:10px">'+all.length+' counted so far. Tap one to open its note.</div><div class="pgrow"><button class="chip dk'+(VF<0?' on':'')+'" data-a="vf:-1">All · '+all.length+'</button>'+LABELS.map((l,i)=>'<button class="chip dk'+(VF===i?' on':'')+'" data-a="vf:'+i+'"><i class="dot" style="background:'+COL[i]+'"></i>'+l+' · '+cnt[i]+'</button>').join('')+'</div>';
+ if(!list.length)return h+emptyMsg('Nothing here yet. Share a video link to LearnVault, or tap ✦ then the link icon.');
+ let last='';list.forEach(x=>{const d=dayLbl(x.t);if(d!==last){last=d;h+='<div class="serif" style="font-size:19px;margin:16px 2px 8px">'+d+'</div>'}h+=vrow(x)});return h};
+PGS.allnotes=()=>{const l=docs();if(!l.length)return emptyMsg('No notes yet. Count a video, or tap the orange ✦ button and choose “Write note”.');
+ return '<div class="grey sm" style="margin-bottom:12px">'+l.length+' notes. Tap one to open it.</div>'+l.map(d=>'<button class="v3res" data-a="'+d.k+':'+esc(d.id)+'"><div class="grey" style="font-size:11px">'+esc(d.sub)+' · '+human(d.t)+(d.fav?' · ★':'')+'</div><div class="serif" style="font-size:18px;margin-top:2px">'+esc(d.title)+'</div>'+((d.folder||d.tags.length)?'<div class="grey" style="font-size:12px;margin-top:3px">'+esc(d.folder)+(d.folder&&d.tags.length?' · ':'')+esc(tagStr(d.tags))+'</div>':'')+'</button>').join('')};
+
+/* ----- Add a link: always has a box to paste or type into ----- */
+peekOpen=function(mode){sheet(false);let r;try{r=JSON.parse(Android.peek())}catch(e){toast('Link preview works in the Android app');return}
+ if(r.ok){PK=r;PK.mode=mode;LKM=null;peekDraw();try{Android.peekMore(r.url)}catch(e){}return}
+ LKM=mode;lkDraw(r.err==='bad'?'The copied text is not a video link. Paste or type a link below.':'')};
+function lkDraw(msg){const el=$('#peek');
+ el.innerHTML='<div class="pkbox"><div class="serif" style="font-size:24px">'+(LKM==='pdf'?'Link → PDF':'Add a link')+'</div><p class="grey" style="font-size:13px;line-height:1.55;margin:6px 0 12px">Paste a YouTube, Instagram, Facebook or TikTok video link.</p>'+(msg?'<div style="color:#E5484D;font-size:12.5px;line-height:1.5;margin-bottom:10px">'+esc(msg)+'</div>':'')+
+ '<textarea id="lk" rows="3" placeholder="https://…" style="resize:none"></textarea><div class="row" style="gap:10px;margin-top:12px"><button class="chip dk" data-a="lkpaste">Paste</button><span style="flex:1"></span><button class="pill" data-a="lkgo" style="height:48px;padding:0 26px">Preview</button></div><button class="skip" data-a="pkclose" style="display:block;margin:14px auto 0">Cancel</button></div>';
+ el.classList.add('open');setTimeout(()=>{const t=$('#lk');if(t)t.focus()},250)}
+function lkGo(){const t=($('#lk')||{value:''}).value.trim();if(!t){lkDraw('Paste or type a link first.');return}
+ let r;try{r=JSON.parse(Android.peekText(t))}catch(e){toast('Not available here');return}
+ if(!r.ok){lkDraw('No video link found in that text. Check the link and try again.');return}
+ PK=r;PK.mode=LKM||'add';LKM=null;peekDraw();try{Android.peekMore(r.url)}catch(e){}}
+
+/* ----- speaking a question: our own listening screen, not Google's ----- */
+(function(){const d=document.createElement('div');d.id='vox';document.body.appendChild(d)})();
+function voxDraw(state,partial){const el=$('#vox');if(!state){VOX=false;el.classList.remove('open');el.innerHTML='';return}VOX=true;
+ el.innerHTML='<div class="vbox"><div class="vorb" id="vorb">'+ic('mic',34)+'</div><div class="serif" style="font-size:26px;margin-top:24px">'+(state==='listening'?'Listening…':'Getting ready…')+'</div><div class="grey" id="vpart" style="min-height:52px;margin-top:10px;font-size:15px;line-height:1.55;padding:0 6px">'+esc(partial||'Speak your question now')+'</div><button class="pill full" data-a="vdone" style="margin-top:18px">Done</button><button class="skip" data-a="vcancel" style="display:block;margin:14px auto 0">Cancel</button></div>';el.classList.add('open')}
+window.lvVoiceState=function(st){if(st==='listening')voxDraw('listening',($('#vpart')||{}).textContent==='Speak your question now'?'':($('#vpart')||{}).textContent)};
+window.lvVoicePartial=function(t){const e=$('#vpart');if(e)e.textContent=t};
+window.lvVoiceLevel=function(v){const o=$('#vorb');if(o)o.style.transform='scale('+(1+Math.min(Math.max(v,0),1)*.45).toFixed(2)+')'};
+window.lvVoiceEnd=function(why){voxDraw(null);const m={perm:'Allow the microphone to speak your question',na:'Speech is not available on this phone',none:"Didn't catch that. Try again",net:'Speech needs internet on this phone',busy:'Voice is busy. Try again'}[why];if(m)toast(m)};
+const _lvv=window.lvVoice;window.lvVoice=function(t){voxDraw(null);_lvv(t)};
+
+/* ----- summary language: a pop-up that asks, per video ----- */
+function langAsk(id){RGID=id;const cur=(ITEMS.find(x=>x.id===id)||{}).olang||S.cfg.lang;
+ $('#dlg').innerHTML='<div class="box"><div class="serif" style="font-size:24px">Write the summary in…</div><p class="grey" style="font-size:13.5px;line-height:1.5;margin:8px 0 14px">Pick the language for this video’s summary.</p><div class="chips" style="margin:0 0 16px">'+LG.map(l=>'<button class="chip'+(cur===l[0]?' on':'')+'" data-a="rlang:'+l[0]+'">'+l[1]+'</button>').join('')+'</div><button class="pill full" data-a="dlgno" style="background:var(--chip);color:var(--ink);box-shadow:none;border:1px solid var(--line)">Cancel</button></div>';$('#dlg').classList.add('open')}
+
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const m=b.dataset.a.split(/:(.*)/s),a=m[0],arg=m[1];
+ switch(a){
+  case 'tsel':TSEL=arg||'';pg('topics');break;
+  case 'vf':VF=+arg;pg('vids');break;
+  case 'lkpaste':{let t='';try{t=Android.clipText()}catch(er){}const el=$('#lk');if(el){if(t)el.value=t;else toast('Nothing copied yet')}break}
+  case 'lkgo':lkGo();break;
+  case 'vdone':try{Android.stopListen()}catch(er){}break;
+  case 'vcancel':try{Android.cancelListen()}catch(er){}voxDraw(null);break;
+  case 'rlang':{$('#dlg').classList.remove('open');if(!RGID)break;try{Android.reanalyze(RGID,arg)}catch(er){}toast('Writing the summary in '+((LG.find(l=>l[0]===arg)||[0,arg])[1])+'…');break}
+ }});
+
+/* ===== v6: real audio tracking ===== */
+const SLN=()=>{try{return Android.speechLang()==='en'?'English (India)':'Hindi / Hinglish'}catch(e){return 'Hindi / Hinglish'}};
+function trackToggle(){
+ if(S.track){try{Android.stopTracking()}catch(e){toast('Tracking works in the Android app')}return}
+ let r='na';try{r=Android.startTracking()}catch(e){}
+ if(r==='ok'){TMSG='Starting…';toast('Allow “Start now” on the next screen');return}
+ if(r==='old'){toast('Audio tracking needs Android 10 or newer. Use Add a link or Share instead.');return}
+ if(r==='model'){modelAsk();return}
+ toast('Tracking works in the Android app')}
+function modelAsk(){let lg='Hindi / Hinglish';try{lg=SLN()}catch(e){}
+ $('#dlg').innerHTML='<div class="box"><div class="serif" style="font-size:24px">One-time download</div><p class="grey" style="font-size:13.5px;line-height:1.55;margin:8px 0 6px">To turn the phone’s audio into text <b>on your phone</b>, LearnVault needs a small speech model for <b>'+esc(lg)+'</b> (about 40 MB). It works offline after this. Audio is never saved or sent anywhere.</p><p class="grey" id="mdlp" style="font-size:12.5px;margin:0 0 16px">Wi-Fi is best.</p><button class="pill full" id="mdlb" data-a="mdl">Download</button><button class="pill full" data-a="dlgno" style="margin-top:10px;background:var(--chip);color:var(--ink);box-shadow:none;border:1px solid var(--line)">Not now</button></div>';$('#dlg').classList.add('open')}
+window.lvTrackState=function(on,msg){S.track=!!on;TMSG=msg||'Listening';const t=$('#trk');if(t)t.classList.toggle('act',S.track);
+ if(!on&&msg&&msg!=='Idle')toast(msg);
+ if(S.tab==='home'&&!PG&&!$('#dlg').classList.contains('open')){const y=scrollY;render();scrollTo(0,y)}};
+window.lvModelProgress=function(p){const e=$('#mdlp');if(e)e.textContent='Downloading… '+p+'%'};
+window.lvModelDone=function(ok,err){const e=$('#mdlp'),b=$('#mdlb');
+ if(ok){$('#dlg').classList.remove('open');toast('Speech model ready');trackToggle()}
+ else{if(e)e.textContent='Download failed: '+err+'. Check the internet and try again.';if(b){b.disabled=false;b.textContent='Try again'}}};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const m=b.dataset.a.split(/:(.*)/s),a=m[0];
+ if(a==='mdl'){const e2=$('#mdlp'),b2=$('#mdlb');if(e2)e2.textContent='Downloading… 0%';if(b2)b2.disabled=true;try{Android.downloadModel()}catch(er){toast('Works in the Android app')}}
+ if(a==='slang'){let cur='hi';try{cur=Android.speechLang()}catch(er){}try{Android.setSpeechLang(cur==='en'?'hi':'en')}catch(er){}keepPg()}});
+function keepPg(){if(PG)pg(PG);else keep()}
 
 applyTheme();recompute();try{Android.setCfg(S.goal||'',S.cfg.lang,!!S.cfg.wifi)}catch(e){}if(window.lvPush)lvPush();initShared();
 render();

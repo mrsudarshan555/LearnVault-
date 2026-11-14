@@ -6,9 +6,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-/** Phase 3: video details (YouTube) and the Claude call that writes the detailed note + rating. */
+/** Video details (YouTube) and the Gemini call that writes the detailed note + rating. */
 object Ai {
-    const val MODEL = "claude-haiku-5-5"
+    /** Change here if Google renames or retires the model. A cheap, fast one on purpose. */
+    const val MODEL = "gemini-3.8-flash"
     private const val UA = "Mozilla/5.0 (Linux; Android 9) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"
 
     class Result(val data: JSONObject?, val error: String?)
@@ -60,6 +61,34 @@ object Ai {
         } finally { c.disconnect() }
     }
 
+
+    /** One Gemini call. Returns the JSON object the model wrote. Errors: key, rate, network, format, "http N". */
+    private fun llm(key: String, system: String, user: String, maxTokens: Int): Result {
+        val body = JSONObject()
+            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
+            .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", user)))))
+            .put("generationConfig", JSONObject().put("maxOutputTokens", maxTokens).put("responseMimeType", "application/json")
+                .put("thinkingConfig", JSONObject().put("thinkingLevel", "low")))   // Gemini 3.x: no temperature, thinking_level instead of budget
+            .toString()
+        return try {
+            val (code, text) = http(
+                "POST", "https://generativelanguage.googleapis.com/v1beta/models/$MODEL:generateContent",
+                mapOf("x-goog-api-key" to key, "content-type" to "application/json"), body
+            )
+            if (code == 401 || code == 403 || (code == 400 && text.contains("API_KEY_INVALID"))) return Result(null, "key")
+            if (code == 429) return Result(null, "rate")
+            if (code != 200) return Result(null, "http $code")
+            val parts = JSONObject(text).optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
+                ?: return Result(null, "format")
+            val sb = StringBuilder()
+            for (i in 0 until parts.length()) sb.append(parts.getJSONObject(i).optString("text"))
+            val out = sb.toString()
+            val a = out.indexOf('{'); val b = out.lastIndexOf('}')
+            if (a < 0 || b <= a) Result(null, "format") else Result(JSONObject(out.substring(a, b + 1)), null)
+        } catch (e: org.json.JSONException) { Result(null, "format")
+        } catch (e: Exception) { Result(null, "network") }
+    }
+
     private fun unescapeHtml(s: String): String = s.replace("&amp;", "&").replace("&quot;", "\"")
         .replace("&#39;", "'").replace("&#x27;", "'").replace("&lt;", "<").replace("&gt;", ">").trim()
 
@@ -78,7 +107,7 @@ object Ai {
         }
     } catch (e: Exception) { null }
 
-    /** Asks Claude for multiple-choice questions about one note. Reply: {"qs":[{"q","o":[4],"a":0-3,"e"}]}. */
+    /** Asks Gemini for multiple-choice questions about one note. Reply: {"qs":[{"q","o":[4],"a":0-3,"e"}]}. */
     fun quiz(key: String, goal: String, lang: String, title: String, material: String, mode: String = "Auto"): Result {
         val language = if (lang == "Auto") "the same language as the material" else languageName(lang)
         val sys = "You write quiz questions that help a learner remember what they studied. " +
@@ -88,22 +117,7 @@ object Ai {
             "Ask only about facts, definitions, formulas and examples that are really in the material. Never invent facts. " +
             "Write questions, options and explanations in $language. ${modeHint(mode)}"
         val user = "Learner's goal: " + (if (goal.isBlank()) "general learning" else goal) + "\nTitle: $title\n\nMaterial:\n" + material.take(9000)
-        val body = JSONObject()
-            .put("model", MODEL).put("max_tokens", 1800).put("system", sys)
-            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", user)))
-            .toString()
-        return try {
-            val (code, text) = http(
-                "POST", "https://api.anthropic.com/v1/messages",
-                mapOf("x-api-key" to key, "anthropic-version" to "2023-06-01", "content-type" to "application/json"), body
-            )
-            if (code == 401 || code == 403) return Result(null, "key")
-            if (code != 200) return Result(null, "http $code")
-            val out = JSONObject(text).getJSONArray("content").getJSONObject(0).getString("text")
-            val a = out.indexOf('{'); val b = out.lastIndexOf('}')
-            if (a < 0 || b <= a) Result(null, "format") else Result(JSONObject(out.substring(a, b + 1)), null)
-        } catch (e: org.json.JSONException) { Result(null, "format")
-        } catch (e: Exception) { Result(null, "network") }
+        return llm(key, sys, user, 7200)
     }
 
     /** Answers a question from the learner's own saved notes. Context is numbered sources. Reply: {"answer","used":[numbers]} */
@@ -114,22 +128,7 @@ object Ai {
             "If the notes do not contain the answer, say so plainly, say what the notes do cover, and leave used empty. Never add facts that are not in the notes. " +
             "Answer in the same language and script the learner used in the question (Hindi, Hinglish or English). ${modeHint(mode)}"
         val user = "Learner's goal: " + (if (goal.isBlank()) "general learning" else goal) + "\n\nQuestion: " + question.take(500) + "\n\nNotes:\n" + context.take(14000)
-        val body = JSONObject()
-            .put("model", MODEL).put("max_tokens", 1500).put("system", sys)
-            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", user)))
-            .toString()
-        return try {
-            val (code, text) = http(
-                "POST", "https://api.anthropic.com/v1/messages",
-                mapOf("x-api-key" to key, "anthropic-version" to "2023-06-01", "content-type" to "application/json"), body
-            )
-            if (code == 401 || code == 403) return Result(null, "key")
-            if (code != 200) return Result(null, "http $code")
-            val out = JSONObject(text).getJSONArray("content").getJSONObject(0).getString("text")
-            val a = out.indexOf('{'); val b = out.lastIndexOf('}')
-            if (a < 0 || b <= a) Result(null, "format") else Result(JSONObject(out.substring(a, b + 1)), null)
-        } catch (e: org.json.JSONException) { Result(null, "format")
-        } catch (e: Exception) { Result(null, "network") }
+        return llm(key, sys, user, 6000)
     }
 
     /** YouTube title + channel (no key needed). Null for other sites or on failure. */
@@ -196,13 +195,14 @@ object Ai {
         key: String, goal: String, lang: String, title: String, channel: String, platform: String, kind: String,
         extra: String, extraKind: String, recent: String, mode: String = "Auto"
     ): Result {
-        val detail = if (extra.isBlank())
+        val audioNote = if (platform == "Phone audio") " The text is a machine transcript of the audio the phone played (Hindi, English or a mix) and may have wrong words; quietly fix obvious mistakes, and do not mention the transcript in the note." else ""
+        val detail = audioNote + if (extra.isBlank())
             "You only know the title, channel and platform, so write 4 to 6 sentences that say what the video is likely about."
         else
             "You have the video's $extraKind. Write a detailed summary of 8 to 12 sentences in short paragraphs, and give 5 to 8 key points."
         val sys = "You help a learner decide which videos are worth their time and write study notes for them. " +
             "Reply with ONLY a JSON object, no other text: " +
-            "{\"cls\":0|1|2,\"topic\":\"max 3 words\",\"summary\":\"text with \\n\\n between paragraphs\",\"points\":[\"...\"],\"terms\":[{\"w\":\"word\",\"m\":\"meaning\"}],\"why\":\"one short sentence on why you gave this rating\"}. " +
+            "{\"cls\":0|1|2,\"title\":\"max 8 words, a clear title for this video\",\"topic\":\"max 3 words\",\"summary\":\"text with \\n\\n between paragraphs\",\"points\":[\"...\"],\"terms\":[{\"w\":\"word\",\"m\":\"meaning\"}],\"why\":\"one short sentence on why you gave this rating\"}. " +
             "cls 0 = Good, 1 = Medium, 2 = Useless. Judge it for THIS learner: work out their role from the goal (student, developer, video editor, researcher, or a general learner). " +
             "Content that teaches craft for that role is Good even if it looks like entertainment (for example a film scene breakdown for an editor). Pure time-pass is Useless. " +
             "$detail $STYLE ${modeHint(mode)} Write topic, summary, points, terms and why in ${languageName(lang)}. If there is nothing to put in terms, use an empty list."
@@ -210,21 +210,6 @@ object Ai {
             (if (recent.isBlank()) "" else "\nThings this learner saved recently (mention a link to them only if truly related):\n$recent") +
             "\nPlatform: $platform ($kind)\nTitle: $title\nChannel: " + channel.ifBlank { "unknown" } +
             (if (extra.isBlank()) "" else "\n\n${extraKind.uppercase()}:\n$extra")
-        val body = JSONObject()
-            .put("model", MODEL).put("max_tokens", 2000).put("system", sys)
-            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", user)))
-            .toString()
-        return try {
-            val (code, text) = http(
-                "POST", "https://api.anthropic.com/v1/messages",
-                mapOf("x-api-key" to key, "anthropic-version" to "2023-06-01", "content-type" to "application/json"), body
-            )
-            if (code == 401 || code == 403) return Result(null, "key")
-            if (code != 200) return Result(null, "http $code")
-            val out = JSONObject(text).getJSONArray("content").getJSONObject(0).getString("text")
-            val a = out.indexOf('{'); val b = out.lastIndexOf('}')
-            if (a < 0 || b <= a) Result(null, "format") else Result(JSONObject(out.substring(a, b + 1)), null)
-        } catch (e: org.json.JSONException) { Result(null, "format")
-        } catch (e: Exception) { Result(null, "network") }
+        return llm(key, sys, user, 8000)
     }
 }
