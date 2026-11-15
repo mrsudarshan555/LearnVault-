@@ -1,3 +1,5 @@
+import java.net.URL
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -47,7 +49,7 @@ tasks.register("fetchVoskModel") {
         try {
             voskHi.parentFile.mkdirs()
             val tmp = File(voskHi.path + ".part")
-            java.net.URL("https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip").openStream().use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
+            URL("https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip").openStream().use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
             if (tmp.length() > 30_000_000L) tmp.renameTo(voskHi) else tmp.delete()
         } catch (e: Exception) { println("WARNING: could not fetch the Hindi speech model (" + e.message + "). The app will download it when first needed.") }
     }
@@ -62,7 +64,7 @@ tasks.register("fetchTitleFont") {
         try {
             titleFont.parentFile.mkdirs()
             val tmp = File(titleFont.path + ".part")
-            java.net.URL("https://github.com/google/fonts/raw/main/ofl/instrumentserif/InstrumentSerif-Regular.ttf").openStream().use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
+            URL("https://github.com/google/fonts/raw/main/ofl/instrumentserif/InstrumentSerif-Regular.ttf").openStream().use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
             if (tmp.length() > 20_000L) tmp.renameTo(titleFont) else tmp.delete()
         } catch (e: Exception) { println("WARNING: could not fetch the title font (" + e.message + "). PDF titles will use the phone's serif font.") }
     }
