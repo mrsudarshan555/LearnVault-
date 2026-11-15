@@ -158,7 +158,7 @@ object Exporter {
         val sb = StringBuilder()
         sb.append("<!doctype html><html lang=\"").append(e(doc.optString("lang", "en"))).append("\"><head><meta charset=\"utf-8\">")
         sb.append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>").append(e(doc.optString("title"))).append("</title><style>")
-        sb.append("body{margin:0;background:#FBF5EC;color:#1c1b1a;font:17px/1.65 Georgia,'Noto Serif Devanagari','Noto Serif',serif}")
+        sb.append("body{margin:0;background:#FBF5EC;color:#1c1b1a;font:16px/1.65 system-ui,-apple-system,'Segoe UI',Roboto,'Noto Sans Devanagari','Noto Sans',Arial,sans-serif}")
         sb.append("main{max-width:720px;margin:0 auto;padding:28px 20px 60px}")
         sb.append("h1{font-size:32px;line-height:1.15;margin:0 0 6px}h2{font-size:22px;color:#C25A14;margin:36px 0 8px;padding-bottom:6px;border-bottom:1px solid #eadfd6}")
         sb.append("h3{font-size:19px;margin:26px 0 2px}p{margin:8px 0}ul{margin:6px 0 10px;padding-left:22px}li{margin:3px 0}")

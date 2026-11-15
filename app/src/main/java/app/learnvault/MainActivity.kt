@@ -10,6 +10,14 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.util.Base64
+import androidx.core.content.FileProvider
+import org.json.JSONArray
+import java.io.ByteArrayOutputStream
+import java.io.File
 import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -48,7 +56,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var store: Store
     private var pageReady = false
     private var pending: Intent? = null
-    private val io = Executors.newSingleThreadExecutor()
+    private val io = Executors.newFixedThreadPool(3)       // notes for several videos are written at the same time, none waits for another
+    private val inFlight = java.util.Collections.synchronizedSet(HashSet<String>())
 
     /** The phone's own voice-typing screen (needs no permission from us). */
     private val speech = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -67,6 +76,18 @@ class MainActivity : AppCompatActivity() {
             Tracker.set(true, "Starting…")
             ContextCompat.startForegroundService(applicationContext, Intent(applicationContext, CaptureService::class.java).putExtra("code", r.resultCode).putExtra("data", d))
         } else js("window.lvTrackState&&lvTrackState(false,'Tracking was not allowed')")
+    }
+    /** "Display over other apps" (needed for the floating panel). Always true before Android 6. */
+    private fun canOverlay(): Boolean = Build.VERSION.SDK_INT < 23 || android.provider.Settings.canDrawOverlays(this)
+    private var waitingOverlay = false
+    /** Sends the learner to this app's own "Display over other apps" page; falls back to the general list, then to App info. */
+    private fun openOverlaySettings() {
+        val tries = listOf(
+            Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")),
+            Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
+            Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        for (i in tries) { try { startActivity(i); return } catch (e: Exception) { } }
+        js("window.lvToast&&lvToast('Open Settings, then Apps, then LearnVault, then Display over other apps')")
     }
     private fun askProjection() {
         try { projection.launch(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent()) }
@@ -139,7 +160,118 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) { js("window.lvVoiceEnd&&lvVoiceEnd('na')") }
     }
 
-    override fun onDestroy() { Tracker.onChange = null; Tracker.onItem = null; try { recognizer?.destroy() } catch (e: Exception) { }; super.onDestroy() }
+
+    // ---------- live voice talk + photos ----------
+    private var live: LiveSession? = null
+    private var liveCtx = ""
+    private var imgMode = "live"          // live = send to the talk, note = turn into a note
+    private var camUri: Uri? = null
+    @Volatile private var pickingImage = false
+    private val liveMicPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) beginLive() else js("window.lvLiveState&&lvLiveState('error','Microphone permission is needed to talk')")
+    }
+    private val imgPick = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) handlePickedImage(uri) else { pickingImage = false; js("window.lvImgFail&&lvImgFail('')") }
+    }
+    private val camShot = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val u = camUri
+        if (ok && u != null) handlePickedImage(u) else { pickingImage = false; js("window.lvImgFail&&lvImgFail('')") }
+    }
+
+    private fun q(s: String): String = JSONObject.quote(s)
+
+    private val liveEvents = object : LiveSession.Events {
+        override fun onState(state: String, detail: String) { js("window.lvLiveState&&lvLiveState(" + q(state) + "," + q(detail) + ")") }
+        override fun onUser(text: String) { js("window.lvLiveUser&&lvLiveUser(" + q(text) + ")") }
+        override fun onModel(text: String) { js("window.lvLiveModel&&lvLiveModel(" + q(text) + ")") }
+        override fun onTurnEnd() { js("window.lvLiveTurn&&lvLiveTurn()") }
+        override fun onTool(id: String, name: String, args: JSONObject) { js("window.lvLiveTool&&lvLiveTool(" + q(id) + "," + q(name) + "," + q(args.toString()) + ")") }
+        override fun onLevel(level: Float, speaking: Boolean) { js("window.lvLiveLevel&&lvLiveLevel(" + level + "," + speaking + ")") }
+    }
+
+    private fun beginLive() {
+        stopLive()
+        val j = try { JSONObject(liveCtx) } catch (e: Exception) { JSONObject() }
+        val prompt = Ai.livePrompt(store.goal, j.optString("digest"), j.optString("current"))
+        val s = LiveSession(applicationContext, store.key, prompt, store.voice, Ai.liveTools(), liveEvents)
+        live = s
+        s.start()
+    }
+
+    private fun stopLive() {
+        val s = live
+        live = null
+        s?.stop()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // leaving the app (or locking the phone) ends the talk; opening the photo picker does not
+        if (!pickingImage && live != null) stopLive()
+    }
+
+    /** Photo -> small JPEG (right way up). */
+    private fun jpegFromUri(uri: Uri, maxSide: Int): ByteArray? {
+        return try {
+            val b = BitmapFactory.Options()
+            b.inJustDecodeBounds = true
+            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, b) }
+            var sample = 1
+            while (Math.max(b.outWidth, b.outHeight) / sample > maxSide * 2) sample *= 2
+            val o = BitmapFactory.Options()
+            o.inSampleSize = sample
+            var bmp = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o) } ?: return null
+            var deg = 0
+            try {
+                contentResolver.openInputStream(uri)?.use { st ->
+                    val ori = ExifInterface(st).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)
+                    if (ori == 6) deg = 90 else if (ori == 3) deg = 180 else if (ori == 8) deg = 270
+                }
+            } catch (e: Exception) { }
+            val scale = Math.min(1f, maxSide.toFloat() / Math.max(bmp.width, bmp.height))
+            if (scale < 1f || deg != 0) {
+                val m = Matrix()
+                m.postScale(scale, scale)
+                if (deg != 0) m.postRotate(deg.toFloat())
+                bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+            }
+            val bos = ByteArrayOutputStream()
+            bmp.compress(Bitmap.CompressFormat.JPEG, 82, bos)
+            bos.toByteArray()
+        } catch (e: Exception) { null }
+    }
+
+    private fun thumbUrl(jpeg: ByteArray): String {
+        val b = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: return ""
+        val sc = 220f / Math.max(b.width, b.height)
+        val t = Bitmap.createScaledBitmap(b, Math.max(1, (b.width * sc).toInt()), Math.max(1, (b.height * sc).toInt()), true)
+        val o = ByteArrayOutputStream()
+        t.compress(Bitmap.CompressFormat.JPEG, 70, o)
+        return "data:image/jpeg;base64," + Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP)
+    }
+
+    private fun handlePickedImage(uri: Uri) {
+        pickingImage = false
+        val mode = imgMode
+        io.execute {
+            val jpeg = jpegFromUri(uri, if (mode == "live") 1024 else 1600)
+            if (jpeg == null) {
+                js("window.lvImgFail&&lvImgFail('Could not read that photo')")
+            } else if (mode == "live") {
+                live?.sendImage(jpeg)
+                js("window.lvLiveImage&&lvLiveImage(" + q(thumbUrl(jpeg)) + ")")
+            } else if (store.key.isBlank()) {
+                js("window.lvNoteFromImage&&lvNoteFromImage('','nokey')")
+            } else {
+                val r = Ai.noteFromImage(store.key, store.goal, store.lang, Base64.encodeToString(jpeg, Base64.NO_WRAP))
+                val d = r.data
+                if (d != null && d.optString("body").isNotBlank()) js("window.lvNoteFromImage&&lvNoteFromImage(" + q(d.toString()) + ",'')")
+                else js("window.lvNoteFromImage&&lvNoteFromImage(''," + q(r.error ?: "format") + ")")
+            }
+        }
+    }
+
+    override fun onDestroy() { stopLive(); Tracker.onChange = null; Tracker.onItem = null; try { recognizer?.destroy() } catch (e: Exception) { }; super.onDestroy() }
 
     @SuppressLint("SetJavaScriptEnabled")
     @Suppress("DEPRECATION")
@@ -227,6 +359,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (waitingOverlay) { waitingOverlay = false; if (pageReady) js("window.lvOverlayBack&&lvOverlayBack(" + canOverlay() + ")") }
         if (pageReady) js("window.lvRefresh&&lvRefresh()")
         enrichAll()
     }
@@ -234,7 +367,7 @@ class MainActivity : AppCompatActivity() {
     private fun js(code: String) { web.post { web.evaluateJavascript(code, null) } }
 
     /** Counts a shared / copied link. Gives {"r":"ok"|"dup"|"bad","id":...}. */
-    private fun addLinkJson(text: String, subject: String?): JSONObject {
+    private fun addLinkJson(text: String, subject: String?, olang: String = ""): JSONObject {
         val p = LinkParser.parse(text, subject) ?: return JSONObject().put("r", "bad")
         store.findToday(p.url)?.let { return JSONObject().put("r", "dup").put("id", it.optString("id")) }
         val now = System.currentTimeMillis()
@@ -243,6 +376,7 @@ class MainActivity : AppCompatActivity() {
             .put("platform", p.platform).put("kind", p.kind)
             .put("title", p.title).put("cls", 1)
         if (p.thumb.isNotBlank()) o.put("thumb", p.thumb)
+        if (olang.isNotBlank()) o.put("olang", olang)
         if (!store.add(o)) return JSONObject().put("r", "dup")
         val id = o.getString("id")
         io.execute { thumbFor(id); enrich(id) }
@@ -279,7 +413,7 @@ class MainActivity : AppCompatActivity() {
         if (i == null || i.action != Intent.ACTION_SEND || i.type?.startsWith("text/") != true) return
         val r = addText(i.getStringExtra(Intent.EXTRA_TEXT) ?: "", i.getStringExtra(Intent.EXTRA_SUBJECT))
         val msg = when (r) {
-            "ok" -> if (store.key.isBlank()) "Counted ✓ Add your Gemini key in Settings for AI notes" else "Counted ✓ AI is writing the note"
+            "ok" -> if (store.key.isBlank()) "Counted ✓ Add your Gemini key in Settings to get notes" else "Counted ✓ Writing your note"
             "dup" -> "Already counted today"
             else -> "No video link found"
         }
@@ -312,54 +446,89 @@ class MainActivity : AppCompatActivity() {
         return sb.toString()
     }
 
-    /** Gets the title and captions/description, then asks Gemini for the detailed note and the Good/Medium/Useless rating. */
+    /**
+     * Writes the note for one counted item, ONCE (an item with ai=1 is never done again).
+     * YouTube: Gemini watches the video itself (topic, summary, key points, rating). If it cannot open the video
+     * (private, too long, blocked) we fall back to captions / description. Other apps: only title + preview are public.
+     */
     private fun enrich(id: String) {
+        if (!inFlight.add(id)) return        // the same video is never written twice at once
+        try { enrichNow(id) } finally { inFlight.remove(id) }
+    }
+
+    private fun enrichNow(id: String) {
         val cur = store.get(id) ?: return
         if (cur.optInt("ai") == 1 || cur.optInt("aiErr") == 1) return
         val key = store.key
+        if (key.isBlank()) NoteProgress.problem(id, "Add your Gemini key to write notes")
+        else if (!networkOk()) NoteProgress.problem(id, "No internet, note will wait")
         if (key.isBlank() || !networkOk()) { js("window.lvRefresh&&lvRefresh()"); return }
 
         var title = cur.optString("title")
         var channel = cur.optString("channel")
-        var extra = ""
-        var src = "title"
         val url = cur.optString("url")
-        if (cur.optInt("aud") == 1) {
-            extra = cur.optString("tx"); src = "transcript"
-        } else if (cur.optString("platform") == "YouTube") {
-            if (channel.isEmpty()) {
-                Ai.youtubeInfo(url)?.let { (t, c) ->
-                    if (t.isNotBlank()) title = t
-                    channel = c
-                    store.update(id, JSONObject().put("title", title).put("channel", channel))
-                }
-            }
-            Ai.youtubeText(url)?.let { (k, t) -> src = k; extra = t }
-        }
+        val platform = cur.optString("platform")
+        val audio = cur.optInt("aud") == 1
+        val lang = cur.optString("olang").ifBlank { store.lang }
         val kind = listOf("video", "reel", "short")[cur.optInt("kind").coerceIn(0, 2)]
-        val r = Ai.analyze(key, store.goal, cur.optString("olang").ifBlank { store.lang }, title, channel, cur.optString("platform"), kind, extra, src, recent(id), store.mode)
+        if (!audio && platform == "YouTube" && channel.isEmpty()) {
+            Ai.youtubeInfo(url)?.let { (t, c) ->
+                if (t.isNotBlank()) title = t
+                channel = c
+                store.update(id, JSONObject().put("title", title).put("channel", channel))
+                NoteProgress.title(id, title)
+            }
+        }
+        NoteProgress.step(id, 35)
+
+        var src = "title"
+        var extra = ""
+        val watch = if (!audio && platform == "YouTube") Ai.ytWatchUrl(url) else null
+        var r: Ai.Result
+        NoteProgress.step(id, 60)
+        if (watch != null) {
+            r = Ai.analyze(key, store.goal, lang, title, channel, platform, kind, "", "title", recent(id), store.mode, watch)
+            if (r.data != null) src = "video"
+            else if (r.error != "key" && r.error != "rate" && r.error != "network") {
+                Ai.youtubeText(url)?.let { (k, t) -> src = k; extra = t }
+                r = Ai.analyze(key, store.goal, lang, title, channel, platform, kind, extra, src, recent(id), store.mode)
+            }
+        } else {
+            if (audio) { extra = cur.optString("tx"); src = "transcript" }
+            else if (platform == "YouTube") Ai.youtubeText(url)?.let { (k, t) -> src = k; extra = t }
+            r = Ai.analyze(key, store.goal, lang, title, channel, platform, kind, extra, src, recent(id), store.mode)
+        }
+
         val d = r.data
-        if (d != null) {
+        if (d != null && d.optString("summary").isNotBlank()) {
             val topic = d.optString("topic").take(40)
             val f = JSONObject().put("ai", 1).put("src", src).put("topic", topic)
-            if (cur.optString("title").isBlank() && d.optString("title").isNotBlank()) f.put("title", d.optString("title").take(100))
-                .put("summary", d.optString("summary").take(3500)).put("why", d.optString("why").take(200))
+                .put("summary", d.optString("summary").take(3500))
+                .put("why", d.optString("why").take(200))
+            // a clear AI title only replaces a placeholder like "YouTube video"; the real title stays
+            val generic = cur.optString("title").let { t -> t.isBlank() || t == platform || t.startsWith("$platform ") && t.length <= platform.length + 7 }
+            if (generic && d.optString("title").isNotBlank()) f.put("title", d.optString("title").take(100))
             d.optJSONArray("points")?.let { f.put("points", it) }
             d.optJSONArray("terms")?.let { f.put("terms", it) }
             val latest = store.get(id)
             if (latest != null && latest.optInt("manual") != 1) f.put("cls", d.optInt("cls", 1).coerceIn(0, 2))
             if (latest != null && latest.optString("folder").isBlank()) f.put("folder", topic)
             store.update(id, f)
+            NoteProgress.done(id, f.optString("title", ""))
             js("window.lvRefresh&&lvRefresh()")
         } else if (r.error == "key") {
+            NoteProgress.problem(id, "Gemini key was rejected")
             js("window.lvRefresh&&lvRefresh('Gemini key was rejected. Check it in Settings.')")
         } else if (r.error == "rate") {
+            NoteProgress.problem(id, "Gemini is busy, will retry")
             js("window.lvRefresh&&lvRefresh('Gemini is busy (free limit). It will try again when you open the app.')")
         } else if (r.error == "network") {
+            NoteProgress.problem(id, "No internet, note will wait")
             js("window.lvRefresh&&lvRefresh('No internet. AI will try again when you open the app.')")
         } else {
             store.update(id, JSONObject().put("aiErr", 1))
-            js("window.lvRefresh&&lvRefresh(" + JSONObject.quote("AI could not finish this one (" + (r.error ?: "error") + "). Use “Write summary again”.") + ")")
+            NoteProgress.problem(id, "Note could not be written")
+            js("window.lvRefresh&&lvRefresh(" + JSONObject.quote("AI could not finish this one (" + (r.error ?: "format") + "). Use “Write summary again”.") + ")")
         }
     }
 
@@ -425,7 +594,14 @@ class MainActivity : AppCompatActivity() {
         /** Describes a link the learner typed or pasted into the box (no counting yet). */
         @JavascriptInterface fun peekText(text: String): String = describe(text)
 
-        @JavascriptInterface fun peek(): String = describe(clipText())
+        @JavascriptInterface fun peek(): String {
+            val t = clipText()
+            val p = LinkParser.parse(t, null)
+            // the same copied link was already shown once: do not pop it up again (the link box with Paste is still there)
+            if (p != null && p.url == store.lastClip) return JSONObject().put("ok", 0).put("err", "empty").toString()
+            if (p != null) store.lastClip = p.url
+            return describe(t)
+        }
 
         private fun describe(text: String): String {
             if (text.isBlank()) return JSONObject().put("ok", 0).put("err", "empty").toString()
@@ -453,6 +629,9 @@ class MainActivity : AppCompatActivity() {
 
         /** Counts the link (from the preview card). Gives {"r","id"}. */
         @JavascriptInterface fun addLink(text: String): String = addLinkJson(text, null).toString()
+
+        /** Same, with the language chosen for this one video's note / PDF. */
+        @JavascriptInterface fun addLinkL(text: String, lang: String): String = addLinkJson(text, null, lang).toString()
 
         /** Asks Gemini for quiz questions. Gives "ok" now, and the result later through lvQuizDone(id, json, err). */
         @JavascriptInterface fun makeQuiz(id: String, title: String, text: String): String {
@@ -511,6 +690,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun startTracking(): String {
             if (Build.VERSION.SDK_INT < 29) return "old"
             if (Models.existing(applicationContext, store.speechLang) == null) return "model"
+            if (!canOverlay() && !store.ovSkip) return "overlay"      // the page shows the "Display over other apps" screen
             runOnUiThread {
                 if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) askProjection()
                 else micPermTrack.launch(Manifest.permission.RECORD_AUDIO)
@@ -518,6 +698,12 @@ class MainActivity : AppCompatActivity() {
             }
             return "ok"
         }
+        /** Floating panel: permission, settings page, and the videos / reels choice shared with the home sheet. */
+        @JavascriptInterface fun canOverlay(): Boolean = this@MainActivity.canOverlay()
+        @JavascriptInterface fun openOverlaySettings() { runOnUiThread { waitingOverlay = true; this@MainActivity.openOverlaySettings() } }
+        @JavascriptInterface fun skipOverlay() { store.ovSkip = true }
+        @JavascriptInterface fun trackChoice(): String = JSONObject().put("v", if (store.trkVideos) 1 else 0).put("r", if (store.trkReels) 1 else 0).toString()
+        @JavascriptInterface fun setTrackChoice(v: Boolean, r: Boolean) { if (v || r) { store.trkVideos = v; store.trkReels = r } }
         @JavascriptInterface fun stopTracking() { startService(Intent(applicationContext, CaptureService::class.java).setAction("STOP")) }
         @JavascriptInterface fun trackState(): String = Tracker.stateJson()
         @JavascriptInterface fun hasModel(): Boolean = Models.existing(applicationContext, store.speechLang) != null
@@ -566,6 +752,78 @@ class MainActivity : AppCompatActivity() {
                 store.update(id, f)
             } catch (e: Exception) { }
         }
+
+
+        // ---------- live talk, photos, note editing ----------
+
+        /** Starts the voice talk. page sends {digest, current}. Returns ok | nokey | wifi. */
+        @JavascriptInterface fun liveStart(ctxJson: String): String {
+            if (store.key.isBlank()) return "nokey"
+            if (!networkOk()) return "wifi"
+            liveCtx = ctxJson
+            runOnUiThread {
+                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginLive()
+                else liveMicPerm.launch(Manifest.permission.RECORD_AUDIO)
+            }
+            return "ok"
+        }
+        @JavascriptInterface fun liveStop() { runOnUiThread { stopLive() } }
+        @JavascriptInterface fun liveText(t: String) { live?.sendText(t) }
+        @JavascriptInterface fun liveMute(m: Boolean) { live?.muted = m }
+        @JavascriptInterface fun liveInterrupt() { live?.interruptSpeech() }
+        @JavascriptInterface fun liveToolResult(id: String, name: String, json: String) {
+            val r = try { JSONObject(json) } catch (e: Exception) { JSONObject().put("result", json) }
+            live?.sendToolResult(id, name, r)
+        }
+
+        /** mode: "live" (send to the talk) or "note" (turn into a note). */
+        @JavascriptInterface fun pickImage(mode: String) {
+            runOnUiThread { imgMode = mode; pickingImage = true; imgPick.launch("image/*") }
+        }
+        @JavascriptInterface fun takePhoto(mode: String) {
+            runOnUiThread {
+                imgMode = mode
+                pickingImage = true
+                try {
+                    val dir = File(cacheDir, "shots")
+                    dir.mkdirs()
+                    val f = File.createTempFile("shot", ".jpg", dir)
+                    val u = FileProvider.getUriForFile(this@MainActivity, "$packageName.files", f)
+                    camUri = u
+                    camShot.launch(u)
+                } catch (e: Exception) {
+                    pickingImage = false
+                    js("window.lvImgFail&&lvImgFail('Camera could not open')")
+                }
+            }
+        }
+
+        /** Rewrites a note as the learner asks (shorter, simpler, translate...). The page gets lvEditDone(reqId, json, error). */
+        @JavascriptInterface fun editNote(reqId: String, json: String, instruction: String): String {
+            if (store.key.isBlank()) return "nokey"
+            if (!networkOk()) return "wifi"
+            io.execute {
+                val note = try { JSONObject(json) } catch (e: Exception) { JSONObject() }
+                val r = Ai.editNote(store.key, store.lang, note, instruction)
+                val d = r.data
+                if (d != null) js("window.lvEditDone&&lvEditDone(" + q(reqId) + "," + q(d.toString()) + ",'')")
+                else js("window.lvEditDone&&lvEditDone(" + q(reqId) + ",''," + q(r.error ?: "format") + ")")
+            }
+            return "ok"
+        }
+
+        /** The learner's (or the voice helper's) own edits of a video note. */
+        @JavascriptInterface fun setFields(id: String, json: String) {
+            try {
+                val j = JSONObject(json)
+                val f = JSONObject()
+                for (k in listOf("title", "summary", "points", "terms", "why")) if (j.has(k)) f.put(k, j.get(k))
+                f.put("ai", 1).put("aiErr", 0).put("edited", 1)
+                store.update(id, f)
+            } catch (e: Exception) { }
+        }
+
+        @JavascriptInterface fun setVoice(v: String) { if (v.isNotBlank()) store.voice = v }
 
         /** "Write summary again" for one item. */
         @JavascriptInterface fun reanalyze(id: String, lang: String) {

@@ -9,8 +9,8 @@ android {
         applicationId = "app.learnvault"
         minSdk = 24            // Android 7+ (your Oppo A21 on Android 9 works)
         targetSdk = 34
-        versionCode = 6
-        versionName = "6.0-phase6"
+        versionCode = 10
+        versionName = "8.2-p7-rating"
     }
     buildTypes {
         release {
@@ -30,4 +30,5 @@ dependencies {
     implementation("androidx.webkit:webkit:1.11.0")
     implementation("com.alphacephei:vosk-android:0.3.47")      // on-device speech to text (Hindi / Indian English)
     implementation("net.java.dev.jna:jna:5.13.0@aar")           // needed by Vosk
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")          // live voice talk (WebSocket)
 }

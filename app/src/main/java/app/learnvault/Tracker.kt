@@ -35,7 +35,10 @@ object Tracker {
     /** Called with the id of a new or extended item, so the app can ask Gemini for the note. */
     @Volatile var onItem: ((String) -> Unit)? = null
 
-    fun set(isOn: Boolean, m: String) { on = isOn; msg = m; onChange?.invoke() }
+    /** The floating panel is told about every change worth redrawing (set by the overlay while it is shown). */
+    @Volatile var onOverlay: (() -> Unit)? = null
+
+    fun set(isOn: Boolean, m: String) { on = isOn; msg = m; onChange?.invoke(); onOverlay?.invoke() }
     fun stateJson(): String = JSONObject().put("on", on).put("msg", msg).put("skipped", skipped).toString()
 
     private val q = ArrayBlockingQueue<ShortArray>(3)
@@ -43,6 +46,8 @@ object Tracker {
     private var tr: VoskTranscriber? = null
     private var trLang = ""
     private var lastId = ""; private var lastEnd = 0L; private var lastCapped = false
+    /** A long piece that was skipped (its kind is switched off): the pieces that follow it belong to it too. */
+    private var skipEnd = 0L; private var skipCapped = false
 
     fun submit(app: Context, pcm: ShortArray, capped: Boolean) {
         capFlag = capped
@@ -77,6 +82,17 @@ object Tracker {
     private fun record(app: Context, st: Store, text: String, seconds: Int) {
         val now = System.currentTimeMillis()
         val prev = if (lastId.isNotEmpty() && lastCapped && now - lastEnd < 100_000L) st.get(lastId) else null
+        // Tracking hears sound only, so "video or reel" is a guess by length: a piece that fills the 60 s cap
+        // (or continues one) is a video, a short piece on its own is a reel / short.
+        val skipping = skipCapped && now - skipEnd < 100_000L
+        val isVideo = capFlag || prev != null || skipping
+        if ((isVideo && !st.trkVideos) || (!isVideo && !st.trkReels)) {
+            skipCapped = capFlag; skipEnd = now
+            if (!skipping) lastId = ""      // a skipped piece must not be glued onto an older counted one
+            lastCapped = false
+            return
+        }
+        skipCapped = false
         val id: String
         if (prev != null) {
             id = lastId
@@ -88,10 +104,37 @@ object Tracker {
                 .put("title", "").put("cls", 1).put("aud", 1).put("tx", text).put("dur", seconds))
         }
         lastId = id; lastEnd = now; lastCapped = capFlag
+        val total = (prev?.optInt("dur") ?: 0) + seconds
+        NoteProgress.heard(id, if (isVideo) 0 else 1, total)
         onChange?.invoke(); onItem?.invoke(id)
     }
 
-    fun resetMerge() { lastId = ""; lastCapped = false }
+    fun resetMerge() { lastId = ""; lastCapped = false; skipCapped = false }
+}
+
+/**
+ * What the floating panel shows in its NOW row. Gemini does not report how far a note is, so the bar moves in
+ * real steps: heard (15) -> details fetched (35) -> sent to AI (60) -> note ready (100).
+ */
+object NoteProgress {
+    const val IDLE = 0; const val WRITING = 1; const val DONE = 2; const val PROBLEM = 3
+    @Volatile var id = ""
+    @Volatile var kind = 0          // 0 video, 1 reel / short
+    @Volatile var seconds = 0
+    @Volatile var title = ""
+    @Volatile var state = IDLE
+    @Volatile var pct = 0
+    @Volatile var text = ""
+    @Volatile var doneAt = 0L
+
+    private fun ping() { Tracker.onOverlay?.invoke() }
+
+    fun heard(itemId: String, k: Int, sec: Int) { id = itemId; kind = k; seconds = sec; title = ""; state = WRITING; pct = 15; text = "Writing note"; ping() }
+    fun step(itemId: String, p: Int, t: String = "Writing note") { if (itemId != id) return; state = WRITING; pct = p; text = t; ping() }
+    fun title(itemId: String, t: String) { if (itemId == id && t.isNotBlank()) { title = t; ping() } }
+    fun done(itemId: String, t: String) { if (itemId != id) return; state = DONE; pct = 100; text = "Note ready"; if (t.isNotBlank()) title = t; doneAt = System.currentTimeMillis(); ping() }
+    fun problem(itemId: String, why: String) { if (itemId != id) return; state = PROBLEM; text = why; doneAt = System.currentTimeMillis(); ping() }
+    fun clear() { id = ""; state = IDLE; pct = 0; text = ""; title = ""; ping() }
 }
 
 /** Foreground service (type mediaProjection). Listens to phone PLAYBACK only (media), never calls and never your own voice. */
@@ -102,6 +145,7 @@ class CaptureService : Service() {
     private var thread: Thread? = null
     @Volatile private var paused = false
     @Volatile private var alive = false
+    private var overlay: TrackOverlay? = null
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -128,7 +172,8 @@ class CaptureService : Service() {
         val min = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val r = AudioRecord.Builder().setAudioFormat(fmt).setBufferSizeInBytes(maxOf(min, 32000)).setAudioPlaybackCaptureConfig(cfg).build()
         rec = r; r.startRecording(); alive = true
-        Tracker.resetMerge(); Tracker.set(true, "Listening")
+        Tracker.resetMerge(); NoteProgress.clear(); Tracker.set(true, "Listening")
+        showOverlay()
         val app = applicationContext
         thread = Thread {
             val seg = SilenceSegmenter(); val buf = ShortArray(1600); var zeroSec = 0f
@@ -147,6 +192,15 @@ class CaptureService : Service() {
             }
             seg.flush()?.let { Tracker.submit(app, it, false) }
         }.also { it.start() }
+    }
+
+    /** Floating panel: only when the learner allowed "Display over other apps". Tracking works without it. */
+    private fun showOverlay() {
+        try {
+            if (Build.VERSION.SDK_INT >= 23 && !android.provider.Settings.canDrawOverlays(this)) return
+            if (overlay == null) overlay = TrackOverlay(applicationContext) { stopAll() }
+            overlay?.show()
+        } catch (e: Throwable) { overlay = null }      // a phone that refuses the window must never stop tracking
     }
 
     private fun todayCount(): Int {
@@ -169,6 +223,8 @@ class CaptureService : Service() {
 
     private fun stopAll() {
         alive = false
+        try { overlay?.remove() } catch (_: Throwable) { }; overlay = null
+        NoteProgress.clear()
         try { rec?.stop() } catch (_: Exception) { }
         thread?.join(1500)
         rec?.release(); rec = null

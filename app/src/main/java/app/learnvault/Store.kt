@@ -80,6 +80,10 @@ class Store(ctx: Context) {
     var lang: String
         get() = sp.getString("lang", "Auto") ?: "Auto"
         set(v) { sp.edit().putString("lang", v).apply() }
+    /** Voice used in the live talk */
+    var voice: String
+        get() = sp.getString("voice", "Aoede") ?: "Aoede"
+        set(v) { sp.edit().putString("voice", v).apply() }
     /** Auto / Student / Developer / Editor / Research / General */
     var mode: String
         get() = sp.getString("mode", "Auto") ?: "Auto"
@@ -96,6 +100,38 @@ class Store(ctx: Context) {
     var speechLang: String
         get() = sp.getString("slang", "hi") ?: "hi"
         set(v) { sp.edit().putString("slang", v).apply() }
+    /** The copied link we already showed a preview for, so the same old clipboard link does not pop up again and again. */
+    var lastClip: String
+        get() = sp.getString("lastclip", "") ?: ""
+        set(v) { sp.edit().putString("lastclip", v).apply() }
+    /** What tracking counts (same choice as the "What should we track?" sheet and the floating panel). */
+    var trkVideos: Boolean
+        get() = sp.getBoolean("trk_v", true)
+        set(v) { sp.edit().putBoolean("trk_v", v).apply() }
+    var trkReels: Boolean
+        get() = sp.getBoolean("trk_r", true)
+        set(v) { sp.edit().putBoolean("trk_r", v).apply() }
+    /** Floating panel: edge ("right" or "left"), handle height as a fraction of the screen, and "do not ask again" for the permission screen. */
+    var ovEdge: String
+        get() = sp.getString("ov_edge", "right") ?: "right"
+        set(v) { sp.edit().putString("ov_edge", if (v == "left") "left" else "right").apply() }
+    var ovY: Float
+        get() = sp.getFloat("ov_y", 0.35f)
+        set(v) { sp.edit().putFloat("ov_y", v.coerceIn(0f, 1f)).apply() }
+    var ovSkip: Boolean
+        get() = sp.getBoolean("ov_skip", false)
+        set(v) { sp.edit().putBoolean("ov_skip", v).apply() }
+
+    /** How many notes counted today are Good / Medium / Useless. */
+    fun todayCounts(): IntArray {
+        val day = startOfToday(); val c = IntArray(3); val a = all()
+        for (i in 0 until a.length()) {
+            val x = a.optJSONObject(i) ?: continue
+            if (x.optLong("t") >= day) c[x.optInt("cls", 1).coerceIn(0, 2)]++
+        }
+        return c
+    }
+
     var wifiOnly: Boolean
         get() = sp.getBoolean("wifi", false)
         set(v) { sp.edit().putBoolean("wifi", v).apply() }

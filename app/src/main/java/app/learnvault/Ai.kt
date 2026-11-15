@@ -46,12 +46,12 @@ object Ai {
         else -> "the same language as the video title"
     }
 
-    private fun http(method: String, url: String, headers: Map<String, String>, body: String?): Pair<Int, String> {
+    private fun http(method: String, url: String, headers: Map<String, String>, body: String?, readMs: Int = 45000): Pair<Int, String> {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
             c.requestMethod = method
             c.connectTimeout = 15000
-            c.readTimeout = 45000
+            c.readTimeout = readMs
             headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
             if (body != null) { c.doOutput = true; c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) } }
             val code = c.responseCode
@@ -62,26 +62,56 @@ object Ai {
     }
 
 
-    /** One Gemini call. Returns the JSON object the model wrote. Errors: key, rate, network, format, "http N". */
-    private fun llm(key: String, system: String, user: String, maxTokens: Int): Result {
+    /** Older stable model. Used once, automatically, if MODEL gives "404" (name retired / not open to this key). */
+    const val FALLBACK = "gemini-2.5-flash"
+
+    /** The plain watch-link of a YouTube video (also from /shorts/, youtu.be, /live/). Gemini can open only this kind of link. */
+    fun ytWatchUrl(u: String): String? {
+        val uri = android.net.Uri.parse(u)
+        val host = (uri.host ?: "").lowercase().removePrefix("www.").removePrefix("m.")
+        val path = uri.path ?: ""
+        val id = when {
+            host == "youtu.be" -> path.trim('/').substringBefore('/')
+            host.endsWith("youtube.com") ->
+                if (path.startsWith("/shorts/") || path.startsWith("/embed/") || path.startsWith("/live/")) path.split('/').getOrElse(2) { "" }
+                else uri.getQueryParameter("v") ?: ""
+            else -> ""
+        }
+        return if (id.matches(Regex("[A-Za-z0-9_-]{6,15}"))) "https://www.youtube.com/watch?v=$id" else null
+    }
+
+    /** One Gemini call. [videoUrl] = a public YouTube watch link: Gemini then WATCHES the video itself. Errors: key, rate, network, format, "http N". */
+    private fun llm(key: String, system: String, user: String, maxTokens: Int, videoUrl: String? = null, imageB64: String? = null): Result {
+        val r = llmOnce(MODEL, key, system, user, maxTokens, videoUrl, imageB64)
+        return if (r.error == "http 404") llmOnce(FALLBACK, key, system, user, maxTokens, videoUrl, imageB64) else r
+    }
+
+    private fun llmOnce(model: String, key: String, system: String, user: String, maxTokens: Int, videoUrl: String?, imageB64: String? = null): Result {
+        val parts = JSONArray()
+        if (imageB64 != null) parts.put(JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", imageB64)))
+        if (videoUrl != null) parts.put(JSONObject().put("fileData", JSONObject().put("fileUri", videoUrl)))
+        parts.put(JSONObject().put("text", user))
+        val gen = JSONObject().put("maxOutputTokens", maxTokens).put("responseMimeType", "application/json")
+        if (model.startsWith("gemini-3")) gen.put("thinkingConfig", JSONObject().put("thinkingLevel", "low"))   // Gemini 3.x: no temperature, thinking level instead of budget
+        if (videoUrl != null) gen.put("mediaResolution", "MEDIA_RESOLUTION_LOW")                                   // fewer picture tokens, so long videos fit
         val body = JSONObject()
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
-            .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", user)))))
-            .put("generationConfig", JSONObject().put("maxOutputTokens", maxTokens).put("responseMimeType", "application/json")
-                .put("thinkingConfig", JSONObject().put("thinkingLevel", "low")))   // Gemini 3.x: no temperature, thinking_level instead of budget
+            .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
+            .put("generationConfig", gen)
             .toString()
         return try {
             val (code, text) = http(
-                "POST", "https://generativelanguage.googleapis.com/v1beta/models/$MODEL:generateContent",
-                mapOf("x-goog-api-key" to key, "content-type" to "application/json"), body
+                "POST", "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
+                mapOf("x-goog-api-key" to key, "content-type" to "application/json"), body,
+                if (videoUrl != null) 180000 else 45000
             )
             if (code == 401 || code == 403 || (code == 400 && text.contains("API_KEY_INVALID"))) return Result(null, "key")
             if (code == 429) return Result(null, "rate")
             if (code != 200) return Result(null, "http $code")
-            val parts = JSONObject(text).optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
+            val p = JSONObject(text).optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
                 ?: return Result(null, "format")
             val sb = StringBuilder()
-            for (i in 0 until parts.length()) sb.append(parts.getJSONObject(i).optString("text"))
+            for (i in 0 until p.length()) sb.append(p.getJSONObject(i).optString("text"))
             val out = sb.toString()
             val a = out.indexOf('{'); val b = out.lastIndexOf('}')
             if (a < 0 || b <= a) Result(null, "format") else Result(JSONObject(out.substring(a, b + 1)), null)
@@ -193,23 +223,90 @@ object Ai {
      */
     fun analyze(
         key: String, goal: String, lang: String, title: String, channel: String, platform: String, kind: String,
-        extra: String, extraKind: String, recent: String, mode: String = "Auto"
+        extra: String, extraKind: String, recent: String, mode: String = "Auto", videoUrl: String? = null
     ): Result {
+        val watching = videoUrl != null
         val audioNote = if (platform == "Phone audio") " The text is a machine transcript of the audio the phone played (Hindi, English or a mix) and may have wrong words; quietly fix obvious mistakes, and do not mention the transcript in the note." else ""
-        val detail = audioNote + if (extra.isBlank())
+        val detail = audioNote + if (watching)
+            "You can WATCH the real video (picture and sound). Watch it and decide for yourself what its topic is; do not rely on the title. Write a detailed summary of 8 to 12 sentences in short paragraphs and give 5 to 8 key points. If the video is long, cover all its main parts, not only the start."
+        else if (extra.isBlank())
             "You only know the title, channel and platform, so write 4 to 6 sentences that say what the video is likely about."
         else
             "You have the video's $extraKind. Write a detailed summary of 8 to 12 sentences in short paragraphs, and give 5 to 8 key points."
+        val outLang = if (watching && (lang == "Auto" || lang.isBlank())) "the main language spoken in the video" else languageName(lang)
         val sys = "You help a learner decide which videos are worth their time and write study notes for them. " +
             "Reply with ONLY a JSON object, no other text: " +
             "{\"cls\":0|1|2,\"title\":\"max 8 words, a clear title for this video\",\"topic\":\"max 3 words\",\"summary\":\"text with \\n\\n between paragraphs\",\"points\":[\"...\"],\"terms\":[{\"w\":\"word\",\"m\":\"meaning\"}],\"why\":\"one short sentence on why you gave this rating\"}. " +
-            "cls 0 = Good, 1 = Medium, 2 = Useless. Judge it for THIS learner: work out their role from the goal (student, developer, video editor, researcher, or a general learner). " +
-            "Content that teaches craft for that role is Good even if it looks like entertainment (for example a film scene breakdown for an editor). Pure time-pass is Useless. " +
-            "$detail $STYLE ${modeHint(mode)} Write topic, summary, points, terms and why in ${languageName(lang)}. If there is nothing to put in terms, use an empty list."
+            "RATING (cls): judge ONLY by what this learner wants to learn (their goal) and by the video's real content, never by its popularity. Work out their role from the goal (student, developer, video editor, researcher, or a general learner). " +
+            "0 = Good: clearly helps the goal and teaches something real the learner can use. " +
+            "1 = Medium: related to the goal but shallow, only partly useful, or mostly off-topic with one useful part. " +
+            "2 = Useless: unrelated to the goal, pure entertainment or time-pass, clickbait, or nothing to learn. " +
+            "Content that teaches craft for the learner's role is Good even if it looks like entertainment (for example a film scene breakdown for an editor). " +
+            "When the goal is \"general learning\" (the learner has not set one), judge by general learning value: real knowledge or skills = Good, light or passive = Medium, time-pass = Useless. " +
+            "If you only know the title and channel (you cannot see or hear the video), do not give Useless unless the title clearly shows time-pass or clickbait; use Medium when unsure. " +
+            "\"why\" must name the link to the goal in one short sentence, for example why it fits or does not fit what they want to learn. " +
+            "$detail $STYLE ${modeHint(mode)} Write title, topic, summary, points, terms and why in $outLang. If there is nothing to put in terms, use an empty list."
         val user = "Learner's goal: " + (if (goal.isBlank()) "general learning" else goal) +
             (if (recent.isBlank()) "" else "\nThings this learner saved recently (mention a link to them only if truly related):\n$recent") +
             "\nPlatform: $platform ($kind)\nTitle: $title\nChannel: " + channel.ifBlank { "unknown" } +
             (if (extra.isBlank()) "" else "\n\n${extraKind.uppercase()}:\n$extra")
+        return llm(key, sys, user, if (watching) 10000 else 8000, videoUrl)
+    }
+
+    // ---------- edit a saved note by instruction ----------
+
+    /** [note] = {title, summary, points[], terms[{w,m}]} for a video note, or {title, body} for the learner's own note. Returns the same shape. */
+    fun editNote(key: String, lang: String, note: JSONObject, instruction: String): Result {
+        val sys = "You edit a learner's saved study note exactly as the learner asks. " +
+            "Reply with ONE JSON object with the SAME keys as the note you are given, each key holding its complete new text. " +
+            "Keep every fact; never invent facts. Keep the language of the note unless the learner asks to change it" +
+            (if (lang != "Auto" && lang.isNotBlank()) " (the learner's usual language is ${languageName(lang)})" else "") + ". " +
+            "Keys: title (short string), summary or body (string, short paragraphs), points (array of strings), terms (array of {\"w\":word,\"m\":meaning}). " +
+            "Do not add keys that are not in the note."
+        val user = "Note:\n" + note.toString() + "\n\nLearner's instruction: " + instruction.take(500)
         return llm(key, sys, user, 8000)
     }
+
+    // ---------- photo / page / board to a note ----------
+
+    fun noteFromImage(key: String, goal: String, lang: String, jpegB64: String): Result {
+        val sys = "You turn a photo into a clean study note for a learner. The photo may show a book page, slide, whiteboard, handwriting, diagram, screenshot or anything else. " +
+            "Reply with ONE JSON object: {\"title\": short title, \"body\": the note, \"topic\": one or two words}. " +
+            "In body, copy all important text and explain diagrams in simple words. Use short paragraphs and lines starting with '• '. " +
+            "Fix obvious spelling slips. Never invent content that is not in the photo. " +
+            (if (lang == "Auto" || lang.isBlank()) "Write in the language of the text in the photo." else "Write in ${languageName(lang)}.") +
+            (if (goal.isNotBlank()) " The learner's goal: ${goal.take(80)}." else "")
+        return llm(key, sys, "Make the note from this photo.", 6000, null, jpegB64)
+    }
+
+    // ---------- the live voice helper ----------
+
+    fun livePrompt(goal: String, digest: String, current: String): String {
+        return "You are the voice of LearnVault, a learning notebook app. You talk with the learner out loud, so keep every answer short and natural (1 to 3 sentences), like a friendly study partner.\n" +
+            "Language: speak the way the learner speaks. If they use Hindi or Hinglish, answer in Hinglish (Hindi in Roman letters with common English words). If they use English, answer in English. Never say you are an AI model and never mention Gemini or Google.\n" +
+            (if (goal.isNotBlank()) "The learner's goal: ${goal.take(100)}.\n" else "") +
+            (if (current.isNotBlank()) "The learner is looking at this note right now (\"this note\" means it): $current\n" else "") +
+            "Saved items, newest first (id | when | kind | title | topic):\n" + (if (digest.isBlank()) "(nothing saved yet)" else digest.take(6000)) + "\n\n" +
+            "Rules:\n" +
+            "- For any question about something watched, saved or written earlier, call search_notes first (use days_ago_from / days_ago_to for \"4 din pehle\", \"kal\", \"aaj\") and answer only from what it returns. Never guess. If several match, name them briefly and offer to go through one.\n" +
+            "- To summarise a saved item, use read_note if you need the full text, then say the summary in a few spoken sentences.\n" +
+            "- To change a note: call read_note if you do not have its full text yet, then call update_note with the COMPLETE new text for every field you change (title, summary, points, terms, or body for the learner's own notes). Afterwards say in one short sentence what you changed.\n" +
+            "- To make a PDF call make_pdf. To show a note on screen call open_note. To save something new call save_new_note. To add a video link call add_video_link.\n" +
+            "- When the learner shares a photo, say briefly what matters in it and ask what they want to do. You can turn it into a note with save_new_note.\n" +
+            "- Never read out ids, links or JSON."
+    }
+
+    fun liveTools(): JSONArray = JSONArray(LIVE_TOOLS)
+
+    private const val LIVE_TOOLS = """[
+{"name":"search_notes","description":"Search the learner's saved videos and notes. ALWAYS use this when they ask what they watched, saved, wrote or learned, or want something from before summarised. days_ago_from and days_ago_to pick a day range (0 = today, 1 = yesterday, 4 = four days ago); for one single day give the same number in both. Returns matches with id, title, topic, date, summary and key points.","parameters":{"type":"OBJECT","properties":{"query":{"type":"STRING","description":"Words to look for (topic, title, channel). Leave empty to list everything in the day range."},"days_ago_from":{"type":"INTEGER"},"days_ago_to":{"type":"INTEGER"},"limit":{"type":"INTEGER","description":"Max matches, default 6."}}}},
+{"name":"read_note","description":"Returns the full text of one saved item or note.","parameters":{"type":"OBJECT","properties":{"id":{"type":"STRING"}},"required":["id"]}},
+{"name":"open_note","description":"Shows one saved item or note on the learner's screen.","parameters":{"type":"OBJECT","properties":{"id":{"type":"STRING"}},"required":["id"]}},
+{"name":"update_note","description":"Rewrites fields of a saved note. Send the COMPLETE new text of each field you change, not a fragment. Video notes have title, summary, points, terms. The learner's own notes have title and body.","parameters":{"type":"OBJECT","properties":{"id":{"type":"STRING","description":"Leave empty to change the note the learner is looking at."},"title":{"type":"STRING"},"summary":{"type":"STRING"},"points":{"type":"ARRAY","items":{"type":"STRING"}},"terms":{"type":"ARRAY","items":{"type":"OBJECT","properties":{"w":{"type":"STRING"},"m":{"type":"STRING"}}}},"body":{"type":"STRING"}}}},
+{"name":"save_new_note","description":"Saves a new note of the learner's own (for example from a photo or from what was just said).","parameters":{"type":"OBJECT","properties":{"title":{"type":"STRING"},"body":{"type":"STRING"}},"required":["body"]}},
+{"name":"make_pdf","description":"Makes the PDF (or the file format the learner chose) and opens the share sheet. Give ids for specific items, or days_ago_from / days_ago_to for a day range, or nothing for everything.","parameters":{"type":"OBJECT","properties":{"ids":{"type":"ARRAY","items":{"type":"STRING"}},"days_ago_from":{"type":"INTEGER"},"days_ago_to":{"type":"INTEGER"},"language":{"type":"STRING","description":"Optional: English, Hindi, Hinglish, Marathi, Bengali, Tamil, Telugu, Gujarati."}}}},
+{"name":"change_language","description":"Rewrites a saved video note in another language.","parameters":{"type":"OBJECT","properties":{"id":{"type":"STRING"},"language":{"type":"STRING","description":"English, Hindi, Hinglish, Marathi, Bengali, Tamil, Telugu or Gujarati."}},"required":["id","language"]}},
+{"name":"add_video_link","description":"Counts a video link and starts writing its note right away.","parameters":{"type":"OBJECT","properties":{"url":{"type":"STRING"},"language":{"type":"STRING"}},"required":["url"]}},
+{"name":"set_rating","description":"Marks a saved video Good, Medium or Useless.","parameters":{"type":"OBJECT","properties":{"id":{"type":"STRING"},"rating":{"type":"STRING","enum":["Good","Medium","Useless"]}},"required":["id","rating"]}}
+]"""
 }
