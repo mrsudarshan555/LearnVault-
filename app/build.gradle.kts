@@ -9,9 +9,13 @@ android {
         applicationId = "app.learnvault"
         minSdk = 24            // Android 7+ (your Oppo A21 on Android 9 works)
         targetSdk = 34
-        versionCode = 10
-        versionName = "8.2-p7-rating"
+        versionCode = 12
+        versionName = "9.1-dropdown-voice"
+        // Vosk and JNA ship native libraries for 4 processor types. Phones need only these two: this cuts the app by about half.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
+    // the Hindi speech model sits inside the app as a .zip: keep it uncompressed (it is already compressed)
+    androidResources { noCompress += "zip" }
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -32,3 +36,35 @@ dependencies {
     implementation("net.java.dev.jna:jna:5.13.0@aar")           // needed by Vosk
     implementation("com.squareup.okhttp3:okhttp:4.12.0")          // live voice talk (WebSocket)
 }
+
+// The Hindi speech model (about 40 MB) is fetched at BUILD time (GitHub Actions has internet) and packed into the app,
+// so the learner never has to download it. If the build machine is offline the app still builds and falls back to the in-app download.
+val voskHi = layout.projectDirectory.file("src/main/assets/vosk-model-small-hi-0.22.zip").asFile
+tasks.register("fetchVoskModel") {
+    outputs.file(voskHi)
+    doLast {
+        if (voskHi.exists() && voskHi.length() > 30_000_000L) return@doLast
+        try {
+            voskHi.parentFile.mkdirs()
+            val tmp = File(voskHi.path + ".part")
+            java.net.URL("https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip").openStream().use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
+            if (tmp.length() > 30_000_000L) tmp.renameTo(voskHi) else tmp.delete()
+        } catch (e: Exception) { println("WARNING: could not fetch the Hindi speech model (" + e.message + "). The app will download it when first needed.") }
+    }
+}
+// The PDF title font (Instrument Serif, the same one the page uses for titles) is fetched at BUILD time too.
+// If it cannot be fetched the PDF title simply uses the phone's serif font.
+val titleFont = layout.projectDirectory.file("src/main/assets/fonts/InstrumentSerif-Regular.ttf").asFile
+tasks.register("fetchTitleFont") {
+    outputs.file(titleFont)
+    doLast {
+        if (titleFont.exists() && titleFont.length() > 20_000L) return@doLast
+        try {
+            titleFont.parentFile.mkdirs()
+            val tmp = File(titleFont.path + ".part")
+            java.net.URL("https://github.com/google/fonts/raw/main/ofl/instrumentserif/InstrumentSerif-Regular.ttf").openStream().use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
+            if (tmp.length() > 20_000L) tmp.renameTo(titleFont) else tmp.delete()
+        } catch (e: Exception) { println("WARNING: could not fetch the title font (" + e.message + "). PDF titles will use the phone's serif font.") }
+    }
+}
+tasks.matching { it.name == "preBuild" }.configureEach { dependsOn("fetchVoskModel", "fetchTitleFont") }

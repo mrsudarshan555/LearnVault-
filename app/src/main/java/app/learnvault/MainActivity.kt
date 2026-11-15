@@ -308,6 +308,8 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = Store(applicationContext)
+        // unpack the speech model that came inside the app, quietly, so tracking starts at once
+        Thread { try { if (Models.bundled(applicationContext, store.speechLang)) Models.ensure(applicationContext, store.speechLang) { } } catch (e: Throwable) { } }.start()
         web = WebView(this)
         setContentView(web)
         applyBar("system")
@@ -395,6 +397,37 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun js(code: String) { web.post { web.evaluateJavascript(code, null) } }
+
+    @Volatile private var pvToken = 0
+
+    /** Plays raw 24 kHz mono 16-bit sound; stops early when a newer preview (or stopPreview) bumps [pvToken]. */
+    private fun playPreview(pcm: ByteArray, tok: Int) {
+        val minOut = android.media.AudioTrack.getMinBufferSize(24000, android.media.AudioFormat.CHANNEL_OUT_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT)
+        val buf = maxOf(minOut, 4800)
+        val t = android.media.AudioTrack.Builder()
+            .setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .setAudioFormat(android.media.AudioFormat.Builder().setSampleRate(24000).setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO).setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT).build())
+            .setBufferSizeInBytes(buf).setTransferMode(android.media.AudioTrack.MODE_STREAM).build()
+        js("window.lvVoicePv&&lvVoicePv('play',0)")
+        try {
+            t.play()
+            var i = 0
+            while (i < pcm.size && tok == pvToken) {
+                val n = minOf(2400, pcm.size - i)                      // 50 ms of sound
+                var sum = 0.0; var k = i
+                while (k + 1 < i + n) { val v = ((pcm[k].toInt() and 0xFF) or (pcm[k + 1].toInt() shl 8)).toShort().toInt(); sum += v.toDouble() * v; k += 2 }
+                val level = minOf(1.0, Math.sqrt(sum / maxOf(1, n / 2)) / 32768.0 * 4.0)
+                js("window.lvVoicePv&&lvVoicePv('level'," + String.format(java.util.Locale.US, "%.3f", level) + ")")
+                t.write(pcm, i, n)
+                i += n
+            }
+            if (tok == pvToken) try { Thread.sleep(buf * 1000L / 48000L + 120L) } catch (e: InterruptedException) { }
+        } finally {
+            try { if (tok != pvToken) { t.pause(); t.flush() } else t.stop() } catch (e: Exception) { }
+            t.release()
+        }
+        if (tok == pvToken) js("window.lvVoicePv&&lvVoicePv('end',0)")
+    }
 
     /** Counts a shared / copied link. Gives {"r":"ok"|"dup"|"bad","id":...}. */
     private fun addLinkJson(text: String, subject: String?, olang: String = ""): JSONObject {
@@ -743,7 +776,10 @@ class MainActivity : AppCompatActivity() {
         /** Audio tracking. Gives "ok" (consent screen is coming), "old" (needs Android 10+), "model" (speech model missing). */
         @JavascriptInterface fun startTracking(): String {
             if (Build.VERSION.SDK_INT < 29) return "old"
-            if (Models.existing(applicationContext, store.speechLang) == null) return "model"
+            if (Models.existing(applicationContext, store.speechLang) == null) {
+                if (Models.bundled(applicationContext, store.speechLang)) { try { Models.ensure(applicationContext, store.speechLang) { } } catch (e: Throwable) { return "model" } }
+                else return "model"
+            }
             if (!canOverlay() && !store.ovSkip) return "overlay"      // the page shows the "Display over other apps" screen
             runOnUiThread {
                 if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) askProjection()
@@ -760,7 +796,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun setTrackChoice(v: Boolean, r: Boolean) { if (v || r) { store.trkVideos = v; store.trkReels = r } }
         @JavascriptInterface fun stopTracking() { startService(Intent(applicationContext, CaptureService::class.java).setAction("STOP")) }
         @JavascriptInterface fun trackState(): String = Tracker.stateJson()
-        @JavascriptInterface fun hasModel(): Boolean = Models.existing(applicationContext, store.speechLang) != null
+        @JavascriptInterface fun hasModel(): Boolean = Models.ready(applicationContext, store.speechLang)
         @JavascriptInterface fun speechLang(): String = store.speechLang
         @JavascriptInterface fun setSpeechLang(l: String) { store.speechLang = if (l == "en") "en" else "hi" }
         @JavascriptInterface fun downloadModel() {
@@ -939,6 +975,27 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface fun setVoice(v: String) { if (v.isNotBlank()) store.voice = v }
+
+        /** Settings -> Saathi voice: say [text] in [voice], tell the page how loud it is every 50 ms (it draws the moving bars). */
+        @JavascriptInterface fun previewVoice(voice: String, text: String) {
+            val tok = ++pvToken
+            Thread {
+                try {
+                    val dir = File(cacheDir, "voices"); dir.mkdirs()
+                    val f = File(dir, voice.filter { it.isLetterOrDigit() } + "_" + Integer.toHexString(text.hashCode()) + ".pcm")
+                    var pcm: ByteArray? = if (f.exists() && f.length() > 4000) f.readBytes() else null    // heard once = works offline next time
+                    if (pcm == null) {
+                        val key = store.key
+                        if (key.isBlank()) { js("window.lvVoicePv&&lvVoicePv('err','key0')"); return@Thread }
+                        pcm = Ai.tts(key, voice, text)
+                        if (pcm == null || pcm.size < 4000) { js("window.lvVoicePv&&lvVoicePv('err'," + JSONObject.quote(Ai.ttsError) + ")"); return@Thread }
+                        f.writeBytes(pcm)
+                    }
+                    if (tok == pvToken) playPreview(pcm, tok)
+                } catch (e: Exception) { js("window.lvVoicePv&&lvVoicePv('err','x')") }
+            }.start()
+        }
+        @JavascriptInterface fun stopPreview() { pvToken++ }
 
         /** "Write summary again" for one item. */
         @JavascriptInterface fun reanalyze(id: String, lang: String) {

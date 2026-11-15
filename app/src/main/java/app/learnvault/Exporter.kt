@@ -38,7 +38,7 @@ object Exporter {
         dir.listFiles()?.forEach { it.delete() }
         val file = File(dir, safeName(doc.optString("title", "LearnVault")) + "." + ext)
         when (ext) {
-            "pdf" -> writePdf(doc, file)
+            "pdf" -> writePdf(ctx, doc, file)
             "md" -> file.writeText(markdown(doc), Charsets.UTF_8)
             "html" -> file.writeText(html(doc), Charsets.UTF_8)
             else -> file.writeText(plain(doc), Charsets.UTF_8)
@@ -224,7 +224,15 @@ object Exporter {
         return out
     }
 
-    private fun writePdf(doc: JSONObject, out: File) {
+    /**
+     * The title is set exactly like the example in "How a PDF will look": the page's serif title font (Instrument Serif when the
+     * font file is in the app, else the phone's serif), regular weight made semi-bold, and the same size relative to the text.
+     */
+    private fun titleFace(ctx: Context): Typeface = try {
+        Typeface.createFromAsset(ctx.assets, "fonts/InstrumentSerif-Regular.ttf")
+    } catch (e: Throwable) { Typeface.SERIF }
+
+    private fun writePdf(ctx: Context, doc: JSONObject, out: File) {
         val pw = 595; val ph = 842
         val m = 48f
         val cw = pw - 2 * m
@@ -238,11 +246,12 @@ object Exporter {
             p.typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             return p
         }
-        val titleP = paint(24f, true, ink)
-        val h2P = paint(15f, true, accentDark)
+        // sizes copied from the example page (title 17, headings 12.5, text 11.5, details 10.5, footer 9.5) scaled so the text stays 11 pt
+        val titleP = paint(16.3f, false, ink).apply { typeface = titleFace(ctx); isFakeBoldText = true }
+        val h2P = paint(12f, true, accentDark)
         val h3P = paint(12.5f, true, ink)
         val bodyP = paint(11f, false, ink)
-        val metaP = paint(9.5f, false, soft)
+        val metaP = paint(10f, false, soft)
 
         val pages = ArrayList<ArrayList<Item>>()
         var cur = ArrayList<Item>()
@@ -299,7 +308,7 @@ object Exporter {
         val bar = Paint(); bar.color = accent
         val line = Paint(); line.color = 0x33000000; line.strokeWidth = 0.8f
         val dotP = Paint(Paint.ANTI_ALIAS_FLAG); dotP.color = accent
-        val footP = paint(8.5f, false, soft)
+        val footP = paint(9f, false, soft)
         val chartCols = intArrayOf(0xFF2E9E5B.toInt(), 0xFFF4B400.toInt(), 0xFFE5484D.toInt())
         val chartP = Paint(Paint.ANTI_ALIAS_FLAG)
         val labP = paint(8.5f, false, soft)

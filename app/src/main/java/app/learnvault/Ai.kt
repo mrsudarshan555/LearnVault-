@@ -66,6 +66,56 @@ object Ai {
     }
 
 
+    /** Why the last [tts] failed: "key", "rate", "network", "format" or "http NNN". */
+    @Volatile var ttsError = ""
+
+    /**
+     * A short spoken sample in one of Gemini's voices (Aoede, Puck, ...). Returns raw 24 kHz mono 16-bit sound, or null.
+     * The newer speech model takes the voice as voiceConfig.voice; the older one wants prebuiltVoiceConfig.voiceName, so both are tried.
+     */
+    fun tts(key: String, voice: String, text: String): ByteArray? {
+        val tries = listOf(
+            "gemini-3.8-flash-tts" to JSONObject().put("voice", voice),
+            "gemini-3.1-flash-tts-preview" to JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", voice))
+        )
+        ttsError = "format"
+        for ((model, vc) in tries) {
+            try {
+                val body = JSONObject()
+                    .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", text)))))
+                    .put("generationConfig", JSONObject()
+                        .put("responseModalities", JSONArray().put("AUDIO"))
+                        .put("speechConfig", JSONObject().put("voiceConfig", vc)))
+                    .toString()
+                val (code, resp) = http("POST", "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
+                    mapOf("x-goog-api-key" to key, "content-type" to "application/json"), body, 60000)
+                if (code == 401 || code == 403 || (code == 400 && resp.contains("API_KEY_INVALID"))) { ttsError = "key"; return null }
+                if (code == 429) { ttsError = "rate"; return null }
+                if (code != 200) { ttsError = "http $code"; continue }
+                val data = JSONObject(resp).optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")
+                    ?.optJSONArray("parts")?.optJSONObject(0)?.optJSONObject("inlineData")?.optString("data") ?: ""
+                if (data.isEmpty()) { ttsError = "format"; continue }
+                return pcmOf(android.util.Base64.decode(data, android.util.Base64.DEFAULT))
+            } catch (e: org.json.JSONException) { ttsError = "format"
+            } catch (e: Exception) { ttsError = "network" }
+        }
+        return null
+    }
+
+    /** The answer may be a whole WAV file: keep only the sound after its "data" marker. Raw sound is returned as it is. */
+    private fun pcmOf(b: ByteArray): ByteArray {
+        if (b.size > 44 && b[0] == 'R'.code.toByte() && b[1] == 'I'.code.toByte() && b[2] == 'F'.code.toByte() && b[3] == 'F'.code.toByte()) {
+            var i = 12
+            while (i + 8 <= b.size) {
+                val isData = b[i] == 'd'.code.toByte() && b[i + 1] == 'a'.code.toByte() && b[i + 2] == 't'.code.toByte() && b[i + 3] == 'a'.code.toByte()
+                val size = (b[i + 4].toInt() and 0xFF) or ((b[i + 5].toInt() and 0xFF) shl 8) or ((b[i + 6].toInt() and 0xFF) shl 16) or ((b[i + 7].toInt() and 0xFF) shl 24)
+                if (isData) { val end = if (size <= 0 || i + 8 + size > b.size) b.size else i + 8 + size; return b.copyOfRange(i + 8, end) }
+                i += 8 + maxOf(size, 0)
+            }
+        }
+        return b
+    }
+
     /** Each model has its own free quota, so when one is busy (429/503) or gone (404) the next one is tried. */
     val CHAIN = listOf(MODEL, "gemini-3.6-flash", "gemini-3.5-flash-lite")
 
