@@ -195,6 +195,24 @@ input:focus,textarea:focus{border-color:var(--orange)}
 .tool .wn svg{width:12px;height:12px;fill:#fff;stroke:none}
 .tool .ti{width:38px;height:38px;display:grid;place-items:center;color:var(--grey)}
 .tool .ti.dim{opacity:.4}.tool .ti.act{color:var(--orange)}
+.tool .wn b{width:auto;height:auto;border-radius:0;background:none;color:var(--orange);display:grid;place-items:center}
+.tool .wn svg{width:24px;height:24px;fill:currentColor;stroke:none}
+.tool .wn{white-space:nowrap;padding:10px 14px 10px 10px}
+.tool .wn.live{background:linear-gradient(135deg,#FFC08A,#FF7A1A);color:#fff!important}.tool .wn.live b{color:#fff}
+.tool .wn.live b svg{transform:scale(var(--lv,1));transition:transform .09s}
+#sex{font-size:12.5px;line-height:1.75;margin:12px 4px 0;color:#7d7d7d;text-align:left}
+#schat{display:none;text-align:left}
+#sheet.chat #schat{display:block}#sheet.chat .hd,#sheet.chat #sex{display:none}
+#slog{max-height:32vh;min-height:64px;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:6px 0}
+#sheet.full #slog{max-height:none}
+#sheet.full.chat #schat{flex:1;display:flex;flex-direction:column;min-height:0}#sheet.full.chat #slog{flex:1}
+.sbar{display:flex;gap:8px;margin-top:8px}
+.sbar input{flex:1;min-width:0;height:44px;border-radius:22px;padding:0 16px;border:1px solid var(--line);background:var(--chip);color:var(--ink);font-size:14.5px;box-sizing:border-box}
+.sbtn{height:44px;padding:0 18px;border-radius:22px;background:#111;color:#fff;font-weight:500;font-size:14px}
+:root[data-theme="dark"] .sbtn{background:#fff;color:#111}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .sbtn{background:#fff;color:#111}}
+#sheet.chat .orb{width:96px;height:96px;margin-bottom:0}#sheet.chat .orb::before{width:84px;height:84px}#sheet.chat .omark{width:62px;height:62px}
+.orb .ico{transform:scale(var(--lv,1));transition:transform .09s}
 #write{position:fixed;inset:0;z-index:50;background:var(--base);transform:translateY(100%);transition:transform .3s;overflow:auto;padding:calc(16px + env(safe-area-inset-top,0px)) 20px calc(20px + env(safe-area-inset-bottom,0px));box-sizing:border-box}
 #write.open{transform:none}
 #write .in{max-width:430px;margin:0 auto}
@@ -291,16 +309,16 @@ details{background:var(--card);border:1px solid var(--line);border-radius:18px;p
   <div class="sheetcard">
     <button class="sfull" data-a="sfull" aria-label="Full screen"><svg class="i" id="sfi" viewBox="0 0 24 24" width="18" height="18"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     <div class="orb"><div class="ico"><img src="lv_mark.png" alt="" class="omark"></div></div>
-    <div class="serif" style="font-size:30px;line-height:1.15;color:var(--ink)"><div style="color:#9a9a9a">Instant Notes</div><div>From What You Watch</div></div>
-    <p style="font-size:13px;margin:10px 0 0;color:#7d7d7d">Watch once and get clear, structured notes.</p>
+    <div class="serif hd" style="font-size:30px;line-height:1.15;color:var(--ink)"><div style="color:#9a9a9a">Instant Notes</div><div>From What You Watch</div></div>
+    <div id="sex">Try saying:<br>• “4 din pehle maine kya dekha tha?”<br>• “is note ko chhota karo”<br>• “iska PDF bana do”<br>• or send a photo and ask about it</div>
+    <div id="schat"><div id="slog"></div><div class="sbar"><input id="stxt" placeholder="Type here, or just talk…" autocomplete="off"><button class="sbtn" data-a="ssend">Send</button></div></div>
     <div class="tool">
-      <button class="wn" data-a="write" style="color:var(--ink)"><b><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></b>Write note</button>
+      <button class="wn" id="askb" data-a="asklive" style="color:var(--ink)"><b><svg viewBox="0 0 30 30" fill="currentColor"><path d="M7.5,12.25C7.5,11.56 8.06,11 8.75,11C9.44,11 10,11.56 10,12.25V19.75C10,20.44 9.44,21 8.75,21C8.06,21 7.5,20.44 7.5,19.75V12.25Z"/><path d="M13.5,9.25C13.5,8.56 14.06,8 14.75,8C15.44,8 16,8.56 16,9.25V22.75C16,23.44 15.44,24 14.75,24C14.06,24 13.5,23.44 13.5,22.75V9.25Z"/><path d="M20.75,10C20.75,9.308 20.881,8.658 21.144,8.05C21.406,7.442 21.763,6.912 22.212,6.463C22.663,6.012 23.192,5.656 23.8,5.394C24.408,5.131 25.058,5 25.75,5C25.058,5 24.408,4.869 23.8,4.606C23.192,4.344 22.663,3.987 22.212,3.537C21.763,3.088 21.406,2.558 21.144,1.95C20.881,1.342 20.75,0.692 20.75,0C20.75,0.692 20.619,1.342 20.356,1.95C20.094,2.558 19.737,3.088 19.288,3.537C18.837,3.987 18.308,4.344 17.7,4.606C17.092,4.869 16.442,5 15.75,5C16.442,5 17.092,5.131 17.7,5.394C18.308,5.656 18.837,6.012 19.288,6.463C19.737,6.912 20.094,7.442 20.356,8.05C20.619,8.658 20.75,9.308 20.75,10Z"/><path d="M19.5,14.25C19.5,13.56 20.06,13 20.75,13C21.44,13 22,13.56 22,14.25V17.75C22,18.44 21.44,19 20.75,19C20.06,19 19.5,18.44 19.5,17.75V14.25Z"/></svg></b><span id="askt">Ask LearnVault</span></button>
       <span style="flex:1"></span>
       <button class="ti" id="trk" data-a="track" aria-label="Start or stop tracking"><svg class="i" viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 3v18M16 8v8M20 11v2"/></svg></button>
       <button class="ti" data-a="paste" aria-label="Add from copied video link"><svg class="i" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button>
       <button class="ti" data-a="imgnote" aria-label="Photo to note"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="11" r="2"/><path d="M21 16l-5-5-8 8"/></svg></button>
       <button class="ti" data-a="talk" aria-label="Talk"><svg class="i" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
-      <button class="ti" data-a="tab:settings" aria-label="Settings"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button>
     </div>
   </div>
   <button class="pill sclose" data-a="close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>Close</button>
@@ -415,7 +433,7 @@ function home(){
 function library(){
  const days=[];for(let i=6;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);days.push(i?d.getDate()+' '+d.toLocaleString('en-US',{month:'short'}):'Today')}
  const fmt=t=>new Date(t).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
- return '<div class="screen">'+hdr('<div class="serif" style="font-size:32px;margin-top:2px">Notes</div>')+searchBar()+'<div id="daywrap">'+
+ return '<div class="screen">'+hdr('<div class="serif" style="font-size:32px;margin-top:2px">Notes</div>')+searchBar()+'<div class="row" style="margin:0 0 2px"><button class="chip dk" data-a="write">+ Write a note</button></div><div id="daywrap">'+
  '<div class="row" style="gap:8px;overflow-x:auto;padding:6px 2px 10px;margin:6px -2px 0">'+days.map((l,i)=>'<button class="chip dk'+(i===S.day?' on':'')+'" data-a="day:'+i+'">'+l+'</button>').join('')+'</div>'+
  '<div style="margin-top:8px">'+mix(S.day===6?'Today':days[S.day],DAYS[S.day])+'</div>'+exportBar()+'<div class="serif" style="font-size:20px;margin:24px 0 10px">What you watched</div><div class="card" style="padding:6px 14px">'+((DAYCLIPS[S.day]||[]).length?'':'<div class="grey" style="font-size:13px;padding:14px 0">Nothing yet. Share a video link to LearnVault, or tap ✦ then the link icon.</div>')+(DAYCLIPS[S.day]||[]).map((c,i)=>'<div class="row" style="gap:12px;padding:10px 0'+(i?';border-top:1px solid var(--line)':'')+'">'+vthumb(c[7],c[1],c[8])+'<div style="flex:1;min-width:0;cursor:pointer" data-a="item:'+c[4]+'"><div class="serif" style="font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(c[3])+'</div><div class="grey" style="font-size:11px">'+TYPES[c[1]][0].slice(0,-1)+' · '+c[0]+(c[5]?' · '+esc(c[5]):'')+'</div>'+((c[9]||c[6])?'<div class="grey v3clamp" style="font-size:12px;margin-top:3px;line-height:1.35">'+esc(c[9]||c[6])+'</div>':'')+'</div><button class="row grey" data-a="cls:'+c[4]+'" aria-label="Change rating" style="gap:5px;font-size:11px"><i class="dot" style="background:'+COL[c[2]]+';margin:0"></i>'+LABELS[c[2]]+'</button><button class="grey" data-a="del:'+c[4]+'" aria-label="Remove" style="margin-left:6px">'+ic('trash',16)+'</button></div>').join('')+'</div><div class="serif" style="font-size:20px;margin:24px 0 10px">Saved notes</div>'+
  (S.notes.length?S.notes.map(n=>'<div class="card" data-a="note:'+n.id+'" style="padding:16px;margin-bottom:10px;cursor:pointer"><div class="grey" style="font-size:11px">'+fmt(n.t)+(n.fav?' · ★':'')+(n.folder?' · '+esc(n.folder):'')+(n.tags&&n.tags.length?' · '+esc(tagStr(n.tags)):'')+'</div><div class="serif" style="font-size:18px">'+esc(n.title)+'</div><div class="grey" style="font-size:13px;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line">'+esc(n.body)+'</div></div>').join(''):'<div class="grey" style="font-size:13px">No notes yet. Tap the orange ✦ button, then “Write note”.</div>')+'</div></div>';
@@ -512,7 +530,7 @@ const PGS={
  help:()=>FAQ.map(f=>'<details><summary>'+f[0]+'</summary><p>'+f[1]+'</p></details>').join('')+'<div class="gl">Send us feedback</div><textarea id="fbt" rows="4" placeholder="Tell us what to improve" style="resize:none"></textarea><button class="pill full" style="margin-top:12px" data-a="fb">Send feedback</button><a class="grey sm" style="display:block;text-align:center;margin-top:16px" href="mailto:support@learnvault.app">support@learnvault.app</a>',
  about:()=>'<div style="text-align:center;padding:10px 0 20px"><div class="wb">LearnVault</div><div class="grey sm" style="margin-top:6px">Version 0.1 (prototype)</div><p class="grey" style="font-size:14px;line-height:1.5;margin:16px 12px">Whatever we saw and learned, count it and save the notes on your phone.</p></div><div class="card grp">'+rw('doc','Terms and Conditions','','pg:terms')+rw('shield','Privacy Policy','','pg:privacy')+'</div>'};
 function pg(k){const el=$('#pg'),keepY=PG===k&&k,y=el.scrollTop;PG=k;if(!k){el.classList.remove('open');return}
- el.innerHTML='<div class="in"><div class="row" style="gap:12px;margin-bottom:20px"><button class="circle" data-a="pgx" aria-label="Back">'+ic('back')+'</button><span class="serif" style="font-size:28px;flex:1">'+TT[k]+'</span>'+((k==='item'||k==='note')?'<button class="circle'+(EDIT?' on':'')+'" data-a="pedit" aria-label="Edit">'+ic('pencil',18)+'</button>':'')+'</div>'+PGS[k]()+'</div>'+((k==='item'||k==='note')&&!EDIT?editBar():'');el.classList.add('open');el.scrollTop=keepY?y:0}
+ el.innerHTML='<div class="in"><div class="row" style="gap:12px;margin-bottom:20px"><button class="circle" data-a="pgx" aria-label="Back">'+ic('back')+'</button><span class="serif" style="font-size:28px;flex:1">'+TT[k]+'</span>'+((k==='item'||k==='note')?'<button class="circle" data-a="'+(k==='item'?'iexp':'nexp')+'" aria-label="Export '+esc(S.cfg.fmt||'PDF')+'">'+ic('share',18)+'</button><button class="circle'+(EDIT?' on':'')+'" data-a="pedit" aria-label="Edit">'+ic('pencil',18)+'</button>':'')+'</div>'+PGS[k]()+'</div>'+((k==='item'||k==='note')&&!EDIT?editBar():'');el.classList.add('open');el.scrollTop=keepY?y:0}
 function syncPg(){if(PG!=='profile')return;[['pn','name'],['pu','user'],['pb','bio'],['pc','city']].forEach(a=>{const e=$('#'+a[0]);if(e)S.prof[a[1]]=e.value})}
 function ask(t,m,ok,fn){DLG=fn;$('#dlg').innerHTML='<div class="box"><div class="serif" style="font-size:24px">'+t+'</div><p class="grey" style="font-size:13.5px;line-height:1.5;margin:8px 0 18px">'+m+'</p><button class="pill full" data-a="dlgok" style="background:#E5484D;color:#fff">'+ok+'</button><button class="pill full" data-a="dlgno" style="margin-top:10px;background:var(--chip);color:var(--ink);box-shadow:none;border:1px solid var(--line)">Cancel</button></div>';$('#dlg').classList.add('open')}
 function act(a,arg){switch(a){
@@ -612,7 +630,7 @@ function animateGauge(){
 }
 
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),1600)}
-function sheet(open){if(!open)sfull(false);$('#sheet').classList.toggle('open',open);$('#scrim').classList.toggle('open',open);$('#screens').classList.toggle('blur',open);$('#nav').classList.toggle('hide',open||!S.ob)}
+function sheet(open){if(!open){sfull(false);if(window.LV&&LV.sheet)liveClose()}$('#sheet').classList.toggle('open',open);$('#scrim').classList.toggle('open',open);$('#screens').classList.toggle('blur',open);$('#nav').classList.toggle('hide',open||!S.ob)}
 function write(open){$('#write').classList.toggle('open',open);if(open){$('#nt').value='';$('#nb').value='';setTimeout(()=>$('#nb').focus(),300)}}
 function setTab(t){S.tab=t;sheet(false);render();scrollTo(0,0)}
 
@@ -647,7 +665,7 @@ document.addEventListener('click',e=>{
   case 'redo':S.ob=false;S.page=0;save();render();break;
  }
 });
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){sheet(false);write(false);pg(null)}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target&&e.target.id==='stxt'){e.preventDefault();const b=document.querySelector('[data-a="ssend"]');if(b)b.click();return}if(e.key==='Escape'){sheet(false);write(false);pg(null)}});
 TT.aikey='Gemini key';
 PGS.aikey=()=>'<p class="grey" style="font-size:13.5px;line-height:1.5;margin:0">Paste your Gemini API key (free key from aistudio.google.com). It stays on this phone. Only the video’s title, channel, its captions or description (when it has them) and your learning goal are sent, to write the note and rate it Good, Medium or Useless for you.</p><input id="aik" type="password" placeholder="sk-ant-…" autocomplete="off" style="margin:14px 0"><button class="pill full" data-a="saveaik">Save key</button>';
 
@@ -718,6 +736,9 @@ let CUR=null;
 TT.item='Video note';TT.note='Note';
 const openItem=id=>{EDIT=false;CUR={k:'item',id};pg('item')},openNote=id=>{EDIT=false;CUR={k:'note',id};pg('note')};
 const fav2=on=>'<button class="chip dk'+(on?' on':'')+'" data-a="'+(CUR.k==='item'?'ifav':'nfav')+'">'+(on?'★ Favourite':'☆ Favourite')+'</button>';
+P.tag=P.tag||'<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="8" cy="8" r="1.5"/>';P.share=P.share||'<path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>';
+function pdfCard(act,ready,name){const f=esc(S.cfg.fmt||'PDF');return '<div class="card" style="padding:14px;margin:22px 0 4px"><div class="row" style="gap:12px"><span style="width:44px;height:52px;border-radius:10px;background:#E5484D;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;flex:none">'+f+'</span><div style="flex:1;min-width:0"><div class="serif" style="font-size:17px">'+(ready?'Your '+f+' note':'Get a '+f+' of this note')+'</div><div class="grey" style="font-size:12px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(name||'')+'</div></div></div><div class="grey" style="font-size:12px;margin:10px 0 12px;line-height:1.4">'+ic('doc',13)+' A clean file with the summary, key points and words to know. Tap the button, then share it or keep it in Downloads.</div><button class="pill full" data-a="'+act+'">'+ic('share',16)+' Make '+f+' and share</button></div>'}
+const folderHelp='<div class="card" style="padding:12px 14px;margin-top:22px"><div class="serif" style="font-size:17px;margin-bottom:8px">Keep it organised</div><div class="row" style="gap:10px;align-items:flex-start;margin-bottom:8px"><span class="blue" style="width:30px;height:30px;flex:none">'+ic('folder',16)+'</span><div class="grey" style="font-size:12.5px;line-height:1.4"><b style="color:var(--ink)">Folder</b> is the subject of this note, like Polity or Python. Notes in one folder stay together under Topics, and a Report can be made for one folder.</div></div><div class="row" style="gap:10px;align-items:flex-start"><span class="blue" style="width:30px;height:30px;flex:none">'+ic('tag',16)+'</span><div class="grey" style="font-size:12.5px;line-height:1.4"><b style="color:var(--ink)">Tags</b> are small words like exam or important. Type one in Search and every note with it shows up.</div></div></div>';
 function folderBox(folder,tags){return '<div class="v3lbl">Folder</div><input id="v3f" maxlength="40" list="v3fl" placeholder="e.g. Polity" value="'+esc(folder||'')+'" autocomplete="off"><datalist id="v3fl">'+Array.from(new Set(docs().map(d=>d.folder).filter(Boolean))).map(f=>'<option value="'+esc(f)+'">').join('')+'</datalist><div class="v3lbl">Tags (separate with commas)</div><input id="v3t" maxlength="80" placeholder="e.g. exam, important" value="'+esc((tags||[]).join(', '))+'" autocomplete="off">'}
 PGS.item=()=>{const x=ITEMS.find(i=>i.id===CUR.id);if(!x)return '<p class="grey">This item was removed.</p>';
  if(EDIT)return '<div class="v3lbl" style="margin-top:0">Title</div><input id="edt" maxlength="120" value="'+esc(x.title||'')+'"><div class="v3lbl">Summary</div><textarea id="eds" rows="10" style="resize:none">'+esc(x.summary||'')+'</textarea><div class="v3lbl">Key points (one per line)</div><textarea id="edp" rows="6" style="resize:none">'+esc((x.points||[]).join('\n'))+'</textarea><div class="v3lbl">Words to know (word — meaning, one per line)</div><textarea id="edw" rows="5" style="resize:none">'+esc((x.terms||[]).map(z=>z.w+' — '+z.m).join('\n'))+'</textarea><div class="row" style="gap:10px;margin-top:16px"><button class="pill" data-a="edsave" style="flex:1">Save changes</button><button class="chip dk" data-a="pedit">Cancel</button></div>';
@@ -731,31 +752,41 @@ PGS.item=()=>{const x=ITEMS.find(i=>i.id===CUR.id);if(!x)return '<p class="grey"
  (pts.length?'<div class="serif" style="font-size:20px;margin:22px 0 8px">Key points</div><div class="v3tx2">'+pts.map(p=>'• '+esc(p)).join('\n')+'</div>':'')+
  (tm.length?'<div class="serif" style="font-size:20px;margin:22px 0 8px">Words to know</div><div class="v3tx2">'+tm.map(z=>'<b>'+esc(z.w)+'</b> — '+esc(z.m)).join('<br>')+'</div>':'')+
  (srcTxt?'<div class="grey" style="font-size:12px;margin-top:14px">'+srcTxt+'</div>':'')+
- folderBox(x.folder||x.topic||'',x.tags)+
+ (x.summary?pdfCard('iexp',false,x.title):'')+folderHelp+folderBox(x.folder||x.topic||'',x.tags)+
  '<button class="pill full" data-a="isave" style="margin-top:16px">Save folder and tags</button>'+
- '<div class="row" style="gap:10px;flex-wrap:wrap;margin-top:12px">'+(x.url?'<button class="chip dk" data-a="iopen">Open video</button>':'')+(AIK?'<button class="chip dk" data-a="ireg">Write summary again</button>':'')+'<button class="chip dk" data-a="iexp">Export · '+esc(S.cfg.fmt||'PDF')+'</button><button class="chip dk" data-a="idel" style="color:#E5484D">Remove</button></div>'};
+ '<div class="row" style="gap:10px;flex-wrap:wrap;margin-top:12px">'+(x.url?'<button class="chip dk" data-a="iopen">Open video</button>':'')+(AIK?'<button class="chip dk" data-a="ireg">Write summary again</button>':'')+'<button class="chip dk" data-a="idel" style="color:#E5484D">Remove</button></div>'};
 PGS.note=()=>{const n=S.notes.find(z=>z.id===CUR.id);if(!n)return '<p class="grey">Note not found.</p>';
  return '<div class="grey sm" style="margin-bottom:8px">'+human(n.t)+'</div><input id="v3nt" maxlength="120" placeholder="Title" value="'+esc(n.title)+'"><textarea id="v3nb" rows="12" style="margin:12px 0 0;resize:none">'+esc(n.body)+'</textarea>'+
- folderBox(n.folder,n.tags)+'<button class="pill full" data-a="nsave" style="margin-top:16px">Save note</button>'+
- '<div class="row" style="gap:10px;flex-wrap:wrap;margin-top:12px">'+fav2(!!n.fav)+'<button class="chip dk" data-a="nexp">Export · '+esc(S.cfg.fmt||'PDF')+'</button><button class="chip dk" data-a="ndel" style="color:#E5484D">Delete</button></div>'};
+ pdfCard('nexp',false,n.title)+folderHelp+folderBox(n.folder,n.tags)+'<button class="pill full" data-a="nsave" style="margin-top:16px">Save note</button>'+
+ '<div class="row" style="gap:10px;flex-wrap:wrap;margin-top:12px">'+fav2(!!n.fav)+'<button class="chip dk" data-a="ndel" style="color:#E5484D">Delete</button></div>'};
 const curItem=()=>ITEMS.find(i=>i.id===CUR.id),curNote=()=>S.notes.find(n=>n.id===CUR.id);
 const readMeta=()=>({folder:(($('#v3f')||{value:''}).value||'').trim().slice(0,40),tags:parseTags(($('#v3t')||{value:''}).value)});
 const redrawPg=()=>{recompute();const y=scrollY;render();scrollTo(0,y);pg(PG)};
 
 /* ----- export ----- */
-function buildDoc(items,notes,title){const H=dx().H,B=[],lg=lc(S.cfg.lang);
+function buildDoc(items,notes,title){const H=dx().H,B=[],lg=lc(S.cfg.lang),G=lg==='hg'?'hi-Latn':lg;
  const dt=t=>new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
+ const tg=x=>(x.tags&&x.tags.length?' · '+tagStr(x.tags):'');
+ const link=x=>{if(x.url)B.push({t:'meta',s:H.src+': '+x.url})};
+ const body=(x,hd)=>{const h=hd||'h2';if(x.summary){B.push({t:h,s:H.sum});String(x.summary).split(/\n{2,}/).forEach(q=>{q=q.trim();if(q)B.push({t:'p',s:q})})}
+  if(x.points&&x.points.length){B.push({t:h,s:H.pts});x.points.forEach(q=>B.push({t:'li',s:q}))}
+  if(x.terms&&x.terms.length){B.push({t:h,s:H.terms});x.terms.forEach(z=>B.push({t:'li',s:z.w+' — '+z.m}))}};
+ items=items.filter(x=>x.summary);
+ if(!items.length&&!notes.length)return null;
+ /* one video, nothing else: the simple layout of the sample (title, one line, Summary, Key points, Words to know, link once at the end) */
+ if(items.length===1&&!notes.length){const x=items[0];body(x,'h2');link(x);
+  return {title:x.title||x.platform||title,sub:['LearnVault',H.r[x.cls||0],x.platform,x.channel||'',x.folder||''].filter(Boolean).join(' · ')+tg(x),blocks:B,foot:'LearnVault',pageWord:H.page,ofWord:H.of,lang:G}}
+ if(!items.length&&notes.length===1){const n=notes[0];B.push({t:'p',s:n.body||''});
+  return {title:n.title||title,sub:['LearnVault',dt(n.t),n.folder||''].filter(Boolean).join(' · ')+tg(n),blocks:B,foot:'LearnVault',pageWord:H.page,ofWord:H.of,lang:G}}
+ /* many videos: each video has its own heading, its sections, and its link ONCE, small, at the end of its part */
  if(items.length){B.push({t:'h2',s:H.vids+' ('+items.length+')'});
   items.forEach(x=>{B.push({t:'h3',s:x.title||x.platform||''});
-   B.push({t:'meta',s:[x.platform,KIND[x.kind||0],H.r[x.cls||0],dt(x.t),x.channel||'',x.folder||''].filter(Boolean).join(' · ')+(x.tags&&x.tags.length?' · '+tagStr(x.tags):'')});
-   if(x.summary)B.push({t:'p',s:x.summary});
-   if(x.points&&x.points.length){B.push({t:'meta',s:H.pts});x.points.forEach(p=>B.push({t:'li',s:p}))}
-   if(x.terms&&x.terms.length){B.push({t:'meta',s:H.terms});x.terms.forEach(z=>B.push({t:'li',s:z.w+' — '+z.m}))}
-   if(x.url)B.push({t:'meta',s:H.src+': '+x.url})})}
+   B.push({t:'meta',s:[x.platform,KIND[x.kind||0],H.r[x.cls||0],dt(x.t),x.channel||'',x.folder||''].filter(Boolean).join(' · ')+tg(x)});
+   body(x,'meta');link(x)})}
  if(notes.length){B.push({t:'h2',s:H.notes+' ('+notes.length+')'});
-  notes.forEach(n=>{B.push({t:'h3',s:n.title||''});B.push({t:'meta',s:[dt(n.t),n.folder||''].filter(Boolean).join(' · ')+(n.tags&&n.tags.length?' · '+tagStr(n.tags):'')});B.push({t:'p',s:n.body||''})})}
- return {title:title,sub:(S.goal?H.goal+': '+S.goal:''),blocks:B,foot:'LearnVault',pageWord:H.page,ofWord:H.of,lang:lg==='hg'?'hi-Latn':lg}}
-function sendExport(doc){try{Android.exportDoc(fcode(),JSON.stringify(doc));toast('Making your '+(S.cfg.fmt||'PDF')+'…')}catch(e){toast('Export works in the Android app')}}
+  notes.forEach(n=>{B.push({t:'h3',s:n.title||''});B.push({t:'meta',s:[dt(n.t),n.folder||''].filter(Boolean).join(' · ')+tg(n)});B.push({t:'p',s:n.body||''})})}
+ return {title:title,sub:(S.goal?H.goal+': '+S.goal:''),blocks:B,foot:'LearnVault',pageWord:H.page,ofWord:H.of,lang:G}}
+function sendExport(doc){if(!doc){toast(AIK?'The note is not written yet. Open it and tap “Write summary again”.':'Add your Gemini key in Settings so the note can be written first');return}try{Android.exportDoc(fcode(),JSON.stringify(doc));toast('Making your '+(S.cfg.fmt||'PDF')+'…')}catch(e){toast('Export works in the Android app')}}
 function doExport(sc){const fd=t=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});let items,notes,title;
  if(sc==='day'){const d0=new Date();d0.setHours(0,0,0,0);const a=d0.getTime()-(6-S.day)*864e5,b=a+864e5;items=ITEMS.filter(x=>x.t>=a&&x.t<b);notes=S.notes.filter(n=>n.t>=a&&n.t<b);title='LearnVault · '+fd(a)}
  else{items=ITEMS.slice();notes=S.notes.slice();title='LearnVault · '+fd(Date.now())}
@@ -1115,7 +1146,7 @@ PGS.vids=()=>{const all=ITEMS.slice().sort((a,b)=>b.t-a.t),cnt=[0,0,0];all.forEa
  let h='<div class="grey sm" style="margin-bottom:10px">'+all.length+' counted so far. Tap one to open its note.</div><div class="pgrow"><button class="chip dk'+(VF<0?' on':'')+'" data-a="vf:-1">All · '+all.length+'</button>'+LABELS.map((l,i)=>'<button class="chip dk'+(VF===i?' on':'')+'" data-a="vf:'+i+'"><i class="dot" style="background:'+COL[i]+'"></i>'+l+' · '+cnt[i]+'</button>').join('')+'</div>';
  if(!list.length)return h+emptyMsg('Nothing here yet. Share a video link to LearnVault, or tap ✦ then the link icon.');
  let last='';list.forEach(x=>{const d=dayLbl(x.t);if(d!==last){last=d;h+='<div class="serif" style="font-size:19px;margin:16px 2px 8px">'+d+'</div>'}h+=vrow(x)});return h};
-PGS.allnotes=()=>{const l=docs();if(!l.length)return emptyMsg('No notes yet. Count a video, or tap the orange ✦ button and choose “Write note”.');
+PGS.allnotes=()=>{const l=docs();if(!l.length)return emptyMsg('No notes yet. Count a video, or tap “+ Write a note” on the Notes tab.');
  return '<div class="grey sm" style="margin-bottom:12px">'+l.length+' notes. Tap one to open it.</div>'+l.map(d=>'<button class="v3res" data-a="'+d.k+':'+esc(d.id)+'"><div class="grey" style="font-size:11px">'+esc(d.sub)+' · '+human(d.t)+(d.fav?' · ★':'')+'</div><div class="serif" style="font-size:18px;margin-top:2px">'+esc(d.title)+'</div>'+((d.folder||d.tags.length)?'<div class="grey" style="font-size:12px;margin-top:3px">'+esc(d.folder)+(d.folder&&d.tags.length?' · ':'')+esc(tagStr(d.tags))+'</div>':'')+'</button>').join('')};
 
 /* ----- Add a link: always has a box to paste or type into ----- */
@@ -1137,7 +1168,7 @@ let LKT=null;document.addEventListener('input',e=>{if(!e.target||e.target.id!=='
 
 /* ===== edit a note: by hand (pencil), by instruction, or by talking ===== */
 function editBar(){if(!CUR)return '';const c=(a,t,i)=>'<button class="chip dk" data-a="'+a+'">'+(i?ic(i,15)+' ':'')+t+'</button>';
- return '<div class="edbar">'+c('etalk','Talk to edit','mic')+c('edq:Make it shorter and tighter','Shorter')+c('edq:Explain it in simpler words','Simpler')+c('edq:Add more detail and one clear example','More detail')+c('edq:Turn the key points into a short step-by-step list','Step by step')+c('edlang','Change language','globe')+c('edask','Tell what to change…','pencil')+(UNDO&&CUR&&UNDO.id===CUR.id?c('eundo','Undo'):'')+c('epdf','Make '+esc(S.cfg.fmt||'PDF'),'doc')+c('eqz','Quiz me','spark')+'</div>'}
+ return '<div class="edbar">'+c('etalk','Talk to edit','mic')+c('edq:Make it shorter and tighter','Shorter','pencil')+c('edq:Explain it in simpler words','Simpler','spark')+c('edq:Add more detail and one clear example','More detail','doc')+c('edq:Turn the key points into a short step-by-step list','Step by step','layers')+c('edlang','Change language','globe')+c('edask','Tell what to change…','pencil')+(UNDO&&CUR&&UNDO.id===CUR.id?c('eundo','Undo','back'):'')+c('epdf','Make '+esc(S.cfg.fmt||'PDF'),'share')+c('eqz','Quiz me','spark')+'</div>'}
 function lvAfterEdit(){recompute();const y=scrollY;render();scrollTo(0,y);if(PG==='item'||PG==='note'){const t=$('#pg').scrollTop;pg(PG);$('#pg').scrollTop=t}}
 function editRun(instr){if(!CUR||EDBUSY)return;if(!AIK){toast('Add your Gemini key in Settings first');return}
  let payload;if(CUR.k==='item'){const x=curItem();if(!x)return;if(!x.summary){toast('This note is not written yet');return}payload={title:x.title||'',summary:x.summary||'',points:x.points||[],terms:x.terms||[]}}
@@ -1168,29 +1199,38 @@ window.lvNoteFromImage=function(j,err){
 window.lvImgFail=function(m){if(m)toast(m)};
 
 /* ===== Talk (live voice with Gemini) ===== */
-var LV={on:false,st:'off',err:'',muted:false,dock:false,cur:null,msgs:[],lu:null,lm:null};
+var LV={on:false,st:'off',err:'',muted:false,dock:false,sheet:false,greet:false,greeted:false,cur:null,msgs:[],lu:null,lm:null};
+const LVICON='<svg class="i" viewBox="0 0 30 30" fill="currentColor"><path d="M7.5,12.25C7.5,11.56 8.06,11 8.75,11C9.44,11 10,11.56 10,12.25V19.75C10,20.44 9.44,21 8.75,21C8.06,21 7.5,20.44 7.5,19.75V12.25Z"/><path d="M13.5,9.25C13.5,8.56 14.06,8 14.75,8C15.44,8 16,8.56 16,9.25V22.75C16,23.44 15.44,24 14.75,24C14.06,24 13.5,23.44 13.5,22.75V9.25Z"/><path d="M20.75,10C20.75,9.308 20.881,8.658 21.144,8.05C21.406,7.442 21.763,6.912 22.212,6.463C22.663,6.012 23.192,5.656 23.8,5.394C24.408,5.131 25.058,5 25.75,5C25.058,5 24.408,4.869 23.8,4.606C23.192,4.344 22.663,3.987 22.212,3.537C21.763,3.088 21.406,2.558 21.144,1.95C20.881,1.342 20.75,0.692 20.75,0C20.75,0.692 20.619,1.342 20.356,1.95C20.094,2.558 19.737,3.088 19.288,3.537C18.837,3.987 18.308,4.344 17.7,4.606C17.092,4.869 16.442,5 15.75,5C16.442,5 17.092,5.131 17.7,5.394C18.308,5.656 18.837,6.012 19.288,6.463C19.737,6.912 20.094,7.442 20.356,8.05C20.619,8.658 20.75,9.308 20.75,10Z"/><path d="M19.5,14.25C19.5,13.56 20.06,13 20.75,13C21.44,13 22,13.56 22,14.25V17.75C22,18.44 21.44,19 20.75,19C20.06,19 19.5,18.44 19.5,17.75V14.25Z"/></svg>';
 const lvDigest=()=>docs().slice(0,40).map(d=>d.id+' | '+dlabel(d.t)+' | '+(d.k==='item'?'video':'note')+' | '+String(d.title||'').slice(0,70)+' | '+(d.folder||'')).join('\n');
 function lvCurrent(){if(!LV.cur)return '';const d=LV.cur.k==='item'?ITEMS.find(i=>i.id===LV.cur.id):S.notes.find(n=>n.id===LV.cur.id);return d?LV.cur.id+' | '+(d.title||''):''}
 function liveOpen(o,keep){o=o||{};if(!AIK){toast('Add your Gemini key in Settings first');return}
- LV.cur=o.cur||null;LV.dock=!!o.dock;LV.muted=false;if(!keep){LV.msgs=[]}LV.lu=LV.lm=null;
+ if(LV.on&&!keep)liveClose();LV.cur=o.cur||null;LV.dock=!!o.dock;LV.muted=false;LV.sheet=!!o.sheet;LV.greet=!!o.greet;if(!keep){LV.msgs=[];LV.greeted=false}LV.lu=LV.lm=null;
  let st='na';try{st=Android.liveStart(JSON.stringify({digest:lvDigest(),current:lvCurrent()}))}catch(e){}
  if(st==='nokey'){toast('Add your Gemini key in Settings first');return}
  if(st==='wifi'){toast('Connect to the internet (or Wi-Fi) first');return}
  if(st!=='ok'){toast('Talk works in the Android app');return}
- LV.on=true;LV.st='connecting';LV.err='';sheet(false);lvDraw();const el=$('#live');el.classList.add('open');el.classList.toggle('dock',LV.dock)}
-function liveClose(){try{Android.liveStop()}catch(e){}LV.on=false;LV.st='off';const el=$('#live');el.classList.remove('open','dock','on')}
+ LV.on=true;LV.st='connecting';LV.err='';
+ if(LV.sheet){$('#sheet').classList.add('chat');lvLog();lvStat();return}
+ sheet(false);lvDraw();const el=$('#live');el.classList.add('open');el.classList.toggle('dock',LV.dock)}
+function lvToDock(){if(LV.sheet){LV.sheet=false;$('#sheet').classList.remove('chat');sheet(false);lvDraw();$('#live').classList.add('open')}$('#live').classList.add('dock')}
+function liveClose(){try{Android.liveStop()}catch(e){}LV.on=false;LV.st='off';LV.sheet=false;const sh=$('#sheet');if(sh)sh.classList.remove('chat');const el=$('#live');el.classList.remove('open','dock','on');lvStat()}
 function lvMsgHtml(m){if(m.r==='t')return '<div class="lvm t">'+esc(m.t)+'</div>';return '<div class="lvm '+m.r+'">'+(m.img?'<img src="'+m.img+'" alt="">':'')+esc(m.t||'')+'</div>'}
 function lvStatTxt(){return {connecting:'Connecting…',live:LV.muted?'Mic is off':'Listening — just talk',error:LV.err||'Something went wrong',off:'Disconnected · tap the circle to reconnect'}[LV.st]||''}
-function lvLog(){const l=$('#lvlog');if(!l)return;l.innerHTML=LV.msgs.length?LV.msgs.map(lvMsgHtml).join(''):'<div class="grey" style="font-size:13.5px;line-height:1.7;padding:8px 2px">Try:<br>• “4 din pehle maine kya dekha tha?”<br>• “is note ko chhota karo”<br>• “iska PDF bana do”<br>• or send a photo and ask about it</div>';l.scrollTop=l.scrollHeight}
-function lvStat(){const e=$('#lvst');if(e)e.textContent=lvStatTxt();const el=$('#live');if(el)el.classList.toggle('on',LV.st==='live');const mb=$('#lvmb');if(mb)mb.textContent=LV.muted?'Unmute':'Mute'}
+function lvLog(){const sl=$('#slog');if(sl){sl.innerHTML=LV.msgs.length?LV.msgs.map(lvMsgHtml).join(''):'<div class="lvm t">'+esc(lvStatTxt())+'</div>';sl.scrollTop=sl.scrollHeight}const l=$('#lvlog');if(!l)return;l.innerHTML=LV.msgs.length?LV.msgs.map(lvMsgHtml).join(''):'<div class="grey" style="font-size:13.5px;line-height:1.7;padding:8px 2px">Try:<br>• “4 din pehle maine kya dekha tha?”<br>• “is note ko chhota karo”<br>• “iska PDF bana do”<br>• or send a photo and ask about it</div>';l.scrollTop=l.scrollHeight}
+function lvStat(){const e=$('#lvst');if(e)e.textContent=lvStatTxt();const el=$('#live');if(el)el.classList.toggle('on',LV.st==='live');const mb=$('#lvmb');if(mb)mb.textContent=LV.muted?'Unmute':'Mute';
+ const ab=$('#askb'),at=$('#askt');if(ab&&at){const on=LV.on&&LV.sheet;ab.classList.toggle('live',on);at.textContent=!on?'Ask LearnVault':LV.st==='live'?(LV.muted?'Mic is off':'Listening…'):LV.st==='connecting'?'Connecting…':'Tap to retry'}
+ if(LV.sheet&&!LV.msgs.length){const sl=$('#slog');if(sl)sl.innerHTML='<div class="lvm t">'+esc(lvStatTxt())+'</div>'}}
 function lvDraw(){const el=$('#live');
- el.innerHTML='<div class="lvbox"><div class="lvhead"><span class="lvdot"></span><div style="flex:1;min-width:0"><div class="serif" style="font-size:22px">Talk</div><div class="grey sm" id="lvst"></div></div><button class="circle" data-a="lvclose" aria-label="Close">'+ic('x')+'</button></div><div id="lvlog"></div><div class="lvorb" id="lvorb" data-a="lvint" aria-label="Tap to stop the voice">'+ic('mic')+'</div><div class="lvbar"><button class="chip dk" id="lvmb" data-a="lvmute">Mute</button><button class="chip dk" data-a="lvimg" aria-label="Send a photo">'+ic('img',16)+'</button><input id="lvtxt" placeholder="Or type here…" autocomplete="off"><button class="pill" data-a="lvsend" style="height:44px;padding:0 18px">Send</button></div></div>';
+ el.innerHTML='<div class="lvbox"><div class="lvhead"><span class="lvdot"></span><div style="flex:1;min-width:0"><div class="serif" style="font-size:22px">Talk</div><div class="grey sm" id="lvst"></div></div><button class="circle" data-a="lvclose" aria-label="Close">'+ic('x')+'</button></div><div id="lvlog"></div><div class="lvorb" id="lvorb" data-a="lvint" aria-label="Tap to stop the voice">'+LVICON+'</div><div class="lvbar"><button class="chip dk" id="lvmb" data-a="lvmute">Mute</button><button class="chip dk" data-a="lvimg" aria-label="Send a photo">'+ic('img',16)+'</button><input id="lvtxt" placeholder="Or type here…" autocomplete="off"><button class="pill" data-a="lvsend" style="height:44px;padding:0 18px">Send</button></div></div>';
  lvLog();lvStat()}
-window.lvLiveState=function(st,detail){LV.st=st;LV.err=detail||'';if(st==='error'||st==='off'){const o=$('#lvorb');if(o)o.style.setProperty('--lv',1)}lvStat();if(st==='error'&&detail)toast(detail)};
+window.lvLiveState=function(st,detail){LV.st=st;LV.err=detail||'';
+ if(st==='live'&&LV.greet&&!LV.greeted){LV.greeted=true;try{Android.liveText('Say only this, in Hindi, in a warm voice, then wait for me: “LearnVault में आपका स्वागत है। बताइए, आज क्या करना है?”')}catch(e){}}
+ if(st==='error'||st==='off'){const q=$('#sheet .orb');if(q)q.style.setProperty('--lv',1);const w=$('#askb');if(w)w.style.setProperty('--lv',1)}
+if(st==='error'||st==='off'){const o=$('#lvorb');if(o)o.style.setProperty('--lv',1)}lvStat();if(st==='error'&&detail)toast(detail)};
 window.lvLiveUser=function(t){if(!LV.on)return;if(LV.lu){LV.lu.t+=t}else{LV.lu={r:'u',t:t};LV.msgs.push(LV.lu)}LV.lm=null;lvLog()};
 window.lvLiveModel=function(t){if(!LV.on)return;if(LV.lm){LV.lm.t+=t}else{LV.lm={r:'m',t:t};LV.msgs.push(LV.lm)}LV.lu=null;lvLog()};
 window.lvLiveTurn=function(){LV.lu=LV.lm=null};
-window.lvLiveLevel=function(v,sp){const o=$('#lvorb');if(o)o.style.setProperty('--lv',(1+Math.min(1,v)*(sp?.55:.35)).toFixed(2))};
+window.lvLiveLevel=function(v,sp){const k=(1+Math.min(1,v)*(sp?.55:.35)).toFixed(2),o=$('#lvorb');if(o)o.style.setProperty('--lv',k);if(LV.sheet){const q=$('#sheet .orb'),w=$('#askb');if(q)q.style.setProperty('--lv',k);if(w)w.style.setProperty('--lv',k)}};
 window.lvLiveImage=function(url){if(!LV.on)return;LV.msgs.push({r:'u',img:url,t:''});LV.lu=LV.lm=null;lvLog()};
 
 /* tools the voice can use: all of them work on what is saved on this phone */
@@ -1210,7 +1250,7 @@ function lvRunTool(name,a){
  switch(name){
   case 'search_notes':return lvFind(a);
   case 'read_note':{const f=lvFull(String(a.id||''));return f||{error:'no such note'}}
-  case 'open_note':{const id=String(a.id||'');if(ITEMS.find(i=>i.id===id))openItem(id);else if(S.notes.find(n=>n.id===id))openNote(id);else return {error:'no such note'};LV.cur=CUR;LV.dock=true;$('#live').classList.add('dock');return {ok:true,message:'It is open on the screen now.'}}
+  case 'open_note':{const id=String(a.id||'');if(ITEMS.find(i=>i.id===id))openItem(id);else if(S.notes.find(n=>n.id===id))openNote(id);else return {error:'no such note'};LV.cur=CUR;LV.dock=true;lvToDock();return {ok:true,message:'It is open on the screen now.'}}
   case 'update_note':{const id=String(a.id||(LV.cur&&LV.cur.id)||(CUR&&CUR.id)||'');const x=ITEMS.find(i=>i.id===id);
    if(x){const f={};if(a.title)f.title=String(a.title);if(a.summary)f.summary=String(a.summary);if(Array.isArray(a.points))f.points=a.points.map(String);if(Array.isArray(a.terms))f.terms=a.terms.filter(z=>z&&z.w).map(z=>({w:String(z.w),m:String(z.m||'')}));
     if(!Object.keys(f).length)return {ok:false,error:'nothing to change'};
@@ -1224,7 +1264,8 @@ function lvRunTool(name,a){
    else{const r=lvRange(a);items=ITEMS.filter(x=>!r||(x.t>=r[0]&&x.t<r[1]));notes=S.notes.filter(n=>!r||(n.t>=r[0]&&n.t<r[1]))}
    if(!items.length&&!notes.length)return {ok:false,error:'nothing to put in the file'};
    const lg=lvLang(a.language),o=S.cfg.lang;if(lg)S.cfg.lang=lg;
-   try{const one=items.length+notes.length===1?(items[0]||notes[0]).title:'';sendExport(buildDoc(items.sort((p,q)=>p.t-q.t),notes.sort((p,q)=>p.t-q.t),one||('LearnVault · '+new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}))))}finally{S.cfg.lang=o}
+   if(!items.some(x=>x.summary)&&!notes.length)return {ok:false,error:'The note has no summary yet. Tell the learner it is not written yet, then call change_language for it, then make_pdf again.'};
+    try{const one=items.length+notes.length===1?(items[0]||notes[0]).title:'';sendExport(buildDoc(items.sort((p,q)=>p.t-q.t),notes.sort((p,q)=>p.t-q.t),one||('LearnVault · '+new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}))))}finally{S.cfg.lang=o}
    return {ok:true,message:'The file is being made. The share sheet opens in a moment.',items:items.length,notes:notes.length}}
   case 'change_language':{const id=String(a.id||''),lg=lvLang(a.language);if(!ITEMS.find(i=>i.id===id))return {ok:false,error:'only video notes can be rewritten in another language'};if(!lg)return {ok:false,error:'unknown language'};try{Android.reanalyze(id,lg)}catch(e){return {ok:false,error:'could not start'}}return {ok:true,message:'Rewriting it now, ready in a few seconds.'}}
   case 'add_video_link':{const lg=lvLang(a.language);let r;try{r=JSON.parse(lg&&Android.addLinkL?Android.addLinkL(String(a.url||''),lg):Android.addLink(String(a.url||'')))}catch(e){return {ok:false,error:'could not add it'}}
@@ -1242,6 +1283,8 @@ window.lvLiveTool=function(id,name,argsJson){let a={};try{a=JSON.parse(argsJson)
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const m=b.dataset.a.split(/:(.*)/s),a=m[0],arg=m[1];
  switch(a){
   case 'talk':liveOpen({});break;
+  case 'asklive':{if(LV.on&&LV.sheet)liveClose();else liveOpen({sheet:true,greet:true});break}
+  case 'ssend':{const t=$('#stxt');if(!t)break;const v=t.value.trim();if(!v)break;t.value='';LV.msgs.push({r:'u',t:v});LV.lu=LV.lm=null;lvLog();try{Android.liveText(v)}catch(er){}break}
   case 'etalk':if(CUR)liveOpen({cur:CUR,dock:true});break;
   case 'lvclose':liveClose();break;
   case 'lvmute':{LV.muted=!LV.muted;try{Android.liveMute(LV.muted)}catch(er){}lvStat();break}

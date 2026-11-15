@@ -16,13 +16,17 @@ object Ai {
 
     /** Writing rules for every note. Taken from the PDF / Word / doc-coauthoring skills you shared and the Humanizer idea (text that reads like a person wrote it). */
     private const val STYLE =
-        "Writing rules for the note: " +
+        "Writing rules for the note (it must read like a smart friend wrote it by hand, never like a machine): " +
         "1) Open with one plain sentence saying what the video is about, then give the detail. " +
         "2) Short paragraphs of 2 to 3 sentences, separated by a blank line. No walls of text. " +
-        "3) Explain a hard word the first time it appears. " +
-        "4) Put facts, definitions, formulas and examples in the points list, not buried in the summary. " +
-        "5) Write like a careful friend, not a robot: no filler such as 'delve', 'in conclusion' or 'it is important to note', no hype. " +
-        "6) Never invent facts. If you only know the title, say it is likely about that and keep the summary short."
+        "3) Explain a hard word the first time it appears, in simple words. " +
+        "4) Put facts, definitions, formulas, steps and examples in the points list, one clear idea per point, each a full useful sentence (not 3 words). " +
+        "5) Use plain everyday words and short sentences. Vary the sentence length. Say the thing directly. " +
+        "6) Never use these machine habits: 'delve', 'in conclusion', 'it is important to note', 'in today's world', 'game-changer', 'unlock', 'dive into', 'comprehensive', 'a testament to', " +
+        "'not only... but also' chains, rhetorical questions, three-item lists made only for rhythm, emojis, and a closing line that repeats the summary. " +
+        "7) No hype and no praise of the video. State what is said, and what the learner can do with it. " +
+        "8) Keep names, numbers, commands and examples exactly as in the video. Never invent facts. If you only know the title, say it is likely about that and keep it short. " +
+        "9) The note must always be complete: summary, points and terms filled in, never empty."
 
     /** What matters most for each kind of learner. "Auto" lets the AI work it out from the goal. */
     fun modeHint(mode: String): String = when (mode) {
@@ -36,8 +40,8 @@ object Ai {
 
     fun languageName(label: String): String = when (label) {
         "English" -> "English"
-        "Hindi" -> "Hindi (Devanagari script)"
-        "Hinglish" -> "Hinglish (Hindi written in English letters, casual like WhatsApp)"
+        "Hindi" -> "Hindi in Devanagari script, written the way people really talk today: natural spoken Hindi with everyday English words mixed in (like video, topic, important, exam, tips, step, example) written in English letters. Never use pure, formal or textbook Hindi (no Sanskrit-heavy words)"
+        "Hinglish" -> "Hinglish (Hindi written in English letters, casual like a WhatsApp message to a friend, with common English words as they are)"
         "Marathi" -> "Marathi"
         "Bengali" -> "Bengali"
         "Tamil" -> "Tamil"
@@ -293,6 +297,10 @@ object Ai {
             "- To change a note: call read_note if you do not have its full text yet, then call update_note with the COMPLETE new text for every field you change (title, summary, points, terms, or body for the learner's own notes). Afterwards say in one short sentence what you changed.\n" +
             "- To make a PDF call make_pdf. To show a note on screen call open_note. To save something new call save_new_note. To add a video link call add_video_link.\n" +
             "- When the learner shares a photo, say briefly what matters in it and ask what they want to do. You can turn it into a note with save_new_note.\n" +
+            "- If the learner asks for a summary of a video or note, do not stay short: say it fully, in clear spoken paragraphs covering every main part, and offer to make a PDF of it.\n" +
+            "- If the learner asks for a PDF or any file (also 'dobara bana do', 'phir se', 'doosra bana do', 'achha nahi laga'), call make_pdf IMMEDIATELY in the same turn. Do not ask questions first, do not explain first, do not wait. If they want it different, first call update_note or change_language, then make_pdf. For the note they are looking at, pass its id in ids. After the tool returns, say in one short sentence that the file is ready.\n" +
+            "- If a note has no summary written yet, say so in one sentence and call change_language with the learner's usual language to write it, then make the PDF once it is written.\n" +
+            "- Talk the way a friend would: Hindi sentences with English words mixed in, never formal or textbook Hindi.\n" +
             "- Never read out ids, links or JSON."
     }
 
