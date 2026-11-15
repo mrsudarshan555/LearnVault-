@@ -94,6 +94,35 @@ class MainActivity : AppCompatActivity() {
         catch (e: Exception) { js("window.lvTrackState&&lvTrackState(false,'Could not start tracking on this phone')") }
     }
 
+    // ---------- PDF reader ----------
+    private var pdfB64: String = ""
+    private var pdfFile: File? = null
+    private val pdfPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) loadPdf(uri) }
+
+    @Suppress("DEPRECATION")
+    private fun streamUri(i: Intent): Uri? = i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+
+    private fun loadPdf(uri: Uri) {
+        io.execute {
+            try {
+                val f = File(cacheDir, "open.pdf")
+                val ins = contentResolver.openInputStream(uri) ?: throw Exception("no stream")
+                ins.use { inp -> f.outputStream().use { out -> inp.copyTo(out) } }
+                if (f.length() > 18L * 1024 * 1024) { js("window.lvPdfFail&&lvPdfFail('This PDF is too big (limit 18 MB)')"); return@execute }
+                var name = "PDF"
+                try {
+                    contentResolver.query(uri, null, null, null, null)?.use { c ->
+                        val ix = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                        if (ix >= 0 && c.moveToFirst()) name = c.getString(ix) ?: name
+                    }
+                } catch (e: Exception) { }
+                pdfFile = f
+                pdfB64 = Base64.encodeToString(f.readBytes(), Base64.NO_WRAP)
+                js("window.lvPdfIn&&lvPdfIn(" + JSONObject.quote(name.removeSuffix(".pdf").removeSuffix(".PDF")) + ")")
+            } catch (e: Exception) { js("window.lvPdfFail&&lvPdfFail('Could not open this PDF')") }
+        }
+    }
+
     /** Photo picker for the profile picture (the system picker, needs no permission). */
     private var fileCb: ValueCallback<Array<Uri>>? = null
     private val picker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -410,6 +439,12 @@ class MainActivity : AppCompatActivity() {
 
     /** Share-to-Learn: a link shared from YouTube/Instagram/etc. is counted as one item. */
     private fun handleIntent(i: Intent?) {
+        if (i != null && (i.action == Intent.ACTION_SEND || i.action == Intent.ACTION_VIEW) && i.type == "application/pdf") {
+            val u: Uri? = if (i.action == Intent.ACTION_VIEW) i.data else streamUri(i)
+            i.action = null
+            if (u != null) loadPdf(u)
+            return
+        }
         if (i == null || i.action != Intent.ACTION_SEND || i.type?.startsWith("text/") != true) return
         val r = addText(i.getStringExtra(Intent.EXTRA_TEXT) ?: "", i.getStringExtra(Intent.EXTRA_SUBJECT))
         val msg = when (r) {
@@ -507,7 +542,12 @@ class MainActivity : AppCompatActivity() {
                 .put("why", d.optString("why").take(200))
             // a clear AI title only replaces a placeholder like "YouTube video"; the real title stays
             val generic = cur.optString("title").let { t -> t.isBlank() || t == platform || t.startsWith("$platform ") && t.length <= platform.length + 7 }
-            if (generic && d.optString("title").isNotBlank()) f.put("title", d.optString("title").take(100))
+            val chosenLang = lang != "Auto" && lang.isNotBlank()
+            if ((generic || chosenLang) && d.optString("title").isNotBlank()) {
+                if (!generic && cur.optString("otitle").isBlank()) f.put("otitle", cur.optString("title"))
+                f.put("title", d.optString("title").take(100))
+            }
+            d.optJSONArray("tags")?.let { tg -> val have = store.get(id)?.optJSONArray("tags"); if (tg.length() > 0 && (have == null || have.length() == 0)) f.put("tags", tg) }
             d.optJSONArray("points")?.let { f.put("points", it) }
             d.optJSONArray("terms")?.let { f.put("terms", it) }
             val latest = store.get(id)
@@ -774,6 +814,67 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun liveToolResult(id: String, name: String, json: String) {
             val r = try { JSONObject(json) } catch (e: Exception) { JSONObject().put("result", json) }
             live?.sendToolResult(id, name, r)
+        }
+
+        // ---------- PDF reader ----------
+        @JavascriptInterface fun pickPdf() {
+            runOnUiThread { try { pdfPicker.launch("application/pdf") } catch (e: Exception) { js("window.lvPdfFail&&lvPdfFail('No file picker found')") } }
+        }
+
+        /** Draws the first pages as pictures. Result comes back through lvPdfPages(json, totalPages). */
+        @JavascriptInterface fun pdfPages(max: Int) {
+            val f = pdfFile ?: return
+            io.execute {
+                try {
+                    val pfd = android.os.ParcelFileDescriptor.open(f, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+                    val r = android.graphics.pdf.PdfRenderer(pfd)
+                    val arr = JSONArray()
+                    val total = r.pageCount
+                    for (p in 0 until minOf(total, max.coerceIn(1, 8))) {
+                        val page = r.openPage(p)
+                        val w = 760
+                        val h = (w.toFloat() * page.height / page.width).toInt().coerceAtLeast(1)
+                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                        bmp.eraseColor(Color.WHITE)
+                        page.render(bmp, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        page.close()
+                        val bo = ByteArrayOutputStream()
+                        bmp.compress(Bitmap.CompressFormat.JPEG, 66, bo)
+                        bmp.recycle()
+                        arr.put("data:image/jpeg;base64," + Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP))
+                    }
+                    r.close(); pfd.close()
+                    js("window.lvPdfPages&&lvPdfPages(" + JSONObject.quote(arr.toString()) + "," + total + ")")
+                } catch (e: Exception) { js("window.lvPdfPages&&lvPdfPages('[]',0)") }
+            }
+        }
+
+        /** Ask about the open PDF. Gives "ok" now; the answer arrives through lvPdfAnswer(text, error). */
+        @JavascriptInterface fun pdfAsk(q: String, history: String): String {
+            if (store.key.isBlank()) return "nokey"
+            if (pdfB64.isBlank()) return "nopdf"
+            if (!networkOk()) return "wifi"
+            io.execute {
+                val r = Ai.askPdf(store.key, store.goal, store.lang, q.take(1500), history.take(4000), pdfB64)
+                val a = r.data?.optString("answer").orEmpty()
+                if (a.isNotBlank()) js("window.lvPdfAnswer&&lvPdfAnswer(" + JSONObject.quote(a) + ",'')")
+                else js("window.lvPdfAnswer&&lvPdfAnswer(''," + JSONObject.quote(r.error ?: "error") + ")")
+            }
+            return "ok"
+        }
+
+        /** Turns the open PDF into a note. Result arrives through lvPdfNote(json, error). */
+        @JavascriptInterface fun pdfNote(): String {
+            if (store.key.isBlank()) return "nokey"
+            if (pdfB64.isBlank()) return "nopdf"
+            if (!networkOk()) return "wifi"
+            io.execute {
+                val r = Ai.notePdf(store.key, store.goal, store.lang, pdfB64)
+                val d = r.data
+                if (d != null && d.optString("summary").isNotBlank()) js("window.lvPdfNote&&lvPdfNote(" + JSONObject.quote(d.toString()) + ",'')")
+                else js("window.lvPdfNote&&lvPdfNote(''," + JSONObject.quote(r.error ?: "error") + ")")
+            }
+            return "ok"
         }
 
         /** mode: "live" (send to the talk) or "note" (turn into a note). */

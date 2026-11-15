@@ -85,13 +85,14 @@ object Ai {
     }
 
     /** One Gemini call. [videoUrl] = a public YouTube watch link: Gemini then WATCHES the video itself. Errors: key, rate, network, format, "http N". */
-    private fun llm(key: String, system: String, user: String, maxTokens: Int, videoUrl: String? = null, imageB64: String? = null): Result {
-        val r = llmOnce(MODEL, key, system, user, maxTokens, videoUrl, imageB64)
-        return if (r.error == "http 404") llmOnce(FALLBACK, key, system, user, maxTokens, videoUrl, imageB64) else r
+    private fun llm(key: String, system: String, user: String, maxTokens: Int, videoUrl: String? = null, imageB64: String? = null, pdfB64: String? = null): Result {
+        val r = llmOnce(MODEL, key, system, user, maxTokens, videoUrl, imageB64, pdfB64)
+        return if (r.error == "http 404") llmOnce(FALLBACK, key, system, user, maxTokens, videoUrl, imageB64, pdfB64) else r
     }
 
-    private fun llmOnce(model: String, key: String, system: String, user: String, maxTokens: Int, videoUrl: String?, imageB64: String? = null): Result {
+    private fun llmOnce(model: String, key: String, system: String, user: String, maxTokens: Int, videoUrl: String?, imageB64: String? = null, pdfB64: String? = null): Result {
         val parts = JSONArray()
+        if (pdfB64 != null) parts.put(JSONObject().put("inlineData", JSONObject().put("mimeType", "application/pdf").put("data", pdfB64)))
         if (imageB64 != null) parts.put(JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", imageB64)))
         if (videoUrl != null) parts.put(JSONObject().put("fileData", JSONObject().put("fileUri", videoUrl)))
         parts.put(JSONObject().put("text", user))
@@ -107,7 +108,7 @@ object Ai {
             val (code, text) = http(
                 "POST", "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
                 mapOf("x-goog-api-key" to key, "content-type" to "application/json"), body,
-                if (videoUrl != null) 180000 else 45000
+                if (videoUrl != null || pdfB64 != null) 180000 else 45000
             )
             if (code == 401 || code == 403 || (code == 400 && text.contains("API_KEY_INVALID"))) return Result(null, "key")
             if (code == 429) return Result(null, "rate")
@@ -240,7 +241,7 @@ object Ai {
         val outLang = if (watching && (lang == "Auto" || lang.isBlank())) "the main language spoken in the video" else languageName(lang)
         val sys = "You help a learner decide which videos are worth their time and write study notes for them. " +
             "Reply with ONLY a JSON object, no other text: " +
-            "{\"cls\":0|1|2,\"title\":\"max 8 words, a clear title for this video\",\"topic\":\"max 3 words\",\"summary\":\"text with \\n\\n between paragraphs\",\"points\":[\"...\"],\"terms\":[{\"w\":\"word\",\"m\":\"meaning\"}],\"why\":\"one short sentence on why you gave this rating\"}. " +
+            "{\"cls\":0|1|2,\"title\":\"max 8 words, a clear natural title that YOU write after understanding the video, in the notes language (never copy the video's own title word for word)\",\"topic\":\"max 3 words, also the folder name\",\"tags\":[\"1 to 3 short tags\"],\"summary\":\"text with \\n\\n between paragraphs\",\"points\":[\"...\"],\"terms\":[{\"w\":\"word\",\"m\":\"meaning\"}],\"why\":\"one short sentence on why you gave this rating\"}. " +
             "RATING (cls): judge ONLY by what this learner wants to learn (their goal) and by the video's real content, never by its popularity. Work out their role from the goal (student, developer, video editor, researcher, or a general learner). " +
             "0 = Good: clearly helps the goal and teaches something real the learner can use. " +
             "1 = Medium: related to the goal but shallow, only partly useful, or mostly off-topic with one useful part. " +
@@ -283,10 +284,35 @@ object Ai {
         return llm(key, sys, "Make the note from this photo.", 6000, null, jpegB64)
     }
 
+    // ---------- PDF reader: ask questions about a PDF, or turn it into a note ----------
+
+    private fun pdfLang(lang: String): String =
+        if (lang == "Auto" || lang.isBlank()) "the language the learner writes in (if unclear, the language of the PDF)" else languageName(lang)
+
+    fun askPdf(key: String, goal: String, lang: String, question: String, history: String, pdfB64: String): Result {
+        val sys = "You are Saathi, the study partner inside the LearnVault app. The learner opened the attached PDF and asks about it. " +
+            "Answer from the PDF. Be specific and complete: when they ask for a summary or an explanation, cover every main part in short paragraphs. " +
+            "If the PDF does not contain the answer, say that in one plain sentence, then help briefly from general knowledge. Never invent page numbers or quotes. " +
+            "Reply with ONLY a JSON object: {\"answer\":\"the full answer, with \\n\\n between paragraphs\"}. " +
+            "Write the answer in ${pdfLang(lang)}. Sound like a friend explaining, plain everyday words, no filler, no hype, no emojis. " +
+            "If you write Hindi, write natural spoken Hindi with everyday English words mixed in, never formal textbook Hindi."
+        val user = (if (goal.isBlank()) "" else "Learner's goal: ${goal.take(100)}\n") +
+            (if (history.isBlank()) "" else "Earlier in this chat:\n$history\n\n") + "Question: $question"
+        return llm(key, sys, user, 6000, null, null, pdfB64)
+    }
+
+    fun notePdf(key: String, goal: String, lang: String, pdfB64: String): Result {
+        val sys = "You turn the attached PDF into a study note for a learner. Reply with ONLY a JSON object: " +
+            "{\"title\":\"max 8 words, a clear title you write yourself\",\"topic\":\"max 3 words\",\"tags\":[\"1 to 3 short tags\"],\"summary\":\"text with \\n\\n between paragraphs\",\"points\":[\"...\"],\"terms\":[{\"w\":\"word\",\"m\":\"meaning\"}]}. " +
+            "Write a detailed summary of 8 to 12 sentences in short paragraphs, give 5 to 8 key points, and explain hard words in terms. Cover the whole document, not only the start. " +
+            "Write everything in ${pdfLang(lang)}. $STYLE"
+        return llm(key, sys, "Make the note from this PDF." + (if (goal.isBlank()) "" else "\nLearner's goal: ${goal.take(100)}"), 9000, null, null, pdfB64)
+    }
+
     // ---------- the live voice helper ----------
 
     fun livePrompt(goal: String, digest: String, current: String): String {
-        return "You are the voice of LearnVault, a learning notebook app. You talk with the learner out loud, so keep every answer short and natural (1 to 3 sentences), like a friendly study partner.\n" +
+        return "You are Saathi, the voice of LearnVault, a learning notebook app. You talk with the learner out loud, so keep every answer short and natural (1 to 3 sentences), like a friendly study partner.\n" +
             "Language: speak the way the learner speaks. If they use Hindi or Hinglish, answer in Hinglish (Hindi in Roman letters with common English words). If they use English, answer in English. Never say you are an AI model and never mention Gemini or Google.\n" +
             (if (goal.isNotBlank()) "The learner's goal: ${goal.take(100)}.\n" else "") +
             (if (current.isNotBlank()) "The learner is looking at this note right now (\"this note\" means it): $current\n" else "") +
