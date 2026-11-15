@@ -56,7 +56,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var store: Store
     private var pageReady = false
     private var pending: Intent? = null
-    private val io = Executors.newFixedThreadPool(3)       // notes for several videos are written at the same time, none waits for another
+    private val io = Executors.newFixedThreadPool(2)
+    private val watchLock = java.util.concurrent.Semaphore(1)   // Gemini watches one video at a time: four at once go over the free limit and all but one fail
     private val inFlight = java.util.Collections.synchronizedSet(HashSet<String>())
 
     /** The phone's own voice-typing screen (needs no permission from us). */
@@ -397,7 +398,19 @@ class MainActivity : AppCompatActivity() {
 
     /** Counts a shared / copied link. Gives {"r":"ok"|"dup"|"bad","id":...}. */
     private fun addLinkJson(text: String, subject: String?, olang: String = ""): JSONObject {
+        val all = LinkParser.parseAll(text)
+        if (all.size > 1) {
+            // several links pasted together: every one is counted and gets its own note
+            val ids = JSONArray(); var dup = 0
+            for (q in all) { val o = addParsed(q, olang); if (o.optString("r") == "ok") ids.put(o.getString("id")) else dup++ }
+            if (ids.length() == 0) return JSONObject().put("r", "dup").put("n", 0)
+            return JSONObject().put("r", "ok").put("id", ids.getString(0)).put("ids", ids).put("n", ids.length()).put("dup", dup)
+        }
         val p = LinkParser.parse(text, subject) ?: return JSONObject().put("r", "bad")
+        return addParsed(p, olang)
+    }
+
+    private fun addParsed(p: LinkParser.Parsed, olang: String): JSONObject {
         store.findToday(p.url)?.let { return JSONObject().put("r", "dup").put("id", it.optString("id")) }
         val now = System.currentTimeMillis()
         val o = JSONObject()
@@ -522,7 +535,8 @@ class MainActivity : AppCompatActivity() {
         var r: Ai.Result
         NoteProgress.step(id, 60)
         if (watch != null) {
-            r = Ai.analyze(key, store.goal, lang, title, channel, platform, kind, "", "title", recent(id), store.mode, watch)
+            watchLock.acquireUninterruptibly()
+            r = try { Ai.analyze(key, store.goal, lang, title, channel, platform, kind, "", "title", recent(id), store.mode, watch) } finally { watchLock.release() }
             if (r.data != null) src = "video"
             else if (r.error != "key" && r.error != "rate" && r.error != "network") {
                 Ai.youtubeText(url)?.let { (k, t) -> src = k; extra = t }
@@ -648,7 +662,7 @@ class MainActivity : AppCompatActivity() {
             val p = LinkParser.parse(text, null) ?: return JSONObject().put("ok", 0).put("err", "bad").toString()
             return JSONObject().put("ok", 1).put("text", text).put("url", p.url).put("platform", p.platform)
                 .put("kind", p.kind).put("title", p.title).put("thumb", p.thumb)
-                .put("dup", if (store.findToday(p.url) != null) 1 else 0).toString()
+                .put("dup", if (store.findToday(p.url) != null) 1 else 0).put("n", LinkParser.parseAll(text).size).toString()
         }
 
         /** Looks up the real title and picture of the copied link, then tells the preview card. */

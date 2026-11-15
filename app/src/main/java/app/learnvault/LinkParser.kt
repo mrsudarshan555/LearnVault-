@@ -8,6 +8,10 @@ object LinkParser {
 
     private val urlRe = Regex("""https?://\S+""")
 
+    /** Every different link found in a pasted text (the learner may paste several at once). */
+    fun parseAll(text: String): List<Parsed> =
+        urlRe.findAll(text).map { it.value.trimEnd('.', ',', ')', '"') }.distinct().mapNotNull { parse(it, null) }.distinctBy { it.url }.toList()
+
     fun parse(text: String, subject: String?): Parsed? {
         val m = urlRe.find(text) ?: return null
         val url = m.value.trimEnd('.', ',', ')', '"')

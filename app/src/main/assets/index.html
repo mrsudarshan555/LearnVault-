@@ -185,6 +185,19 @@ input:focus,textarea:focus{border-color:var(--orange)}
 #sheet.full .sfull{top:calc(12px + env(safe-area-inset-top,0px))}
 #sheet.full .orb{margin-top:10vh}
 #sheet.full .tool{margin-top:auto}
+.shist{display:none;position:absolute;top:12px;left:12px;width:36px;height:36px;border-radius:50%;place-items:center;background:var(--bar);color:var(--ink);z-index:2}
+#sheet.full .shist{display:grid;top:calc(12px + env(safe-area-inset-top,0px))}
+#chd{display:none;position:absolute;inset:0;z-index:6}#chd.open{display:block}
+.chs{position:absolute;inset:0;background:rgba(0,0,0,.38)}
+.chp{position:absolute;top:0;bottom:0;left:0;width:82%;max-width:330px;background:#fbfaf8;color:var(--ink);padding:calc(16px + env(safe-area-inset-top,0px)) 14px calc(14px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;box-shadow:8px 0 30px rgba(0,0,0,.18);overflow:hidden}
+.chp .circle{width:34px;height:34px;font-size:22px;line-height:1}
+#chl{flex:1;overflow:auto;min-height:0}
+.chg{font-size:11.5px;color:var(--grey);margin:14px 8px 4px;text-transform:uppercase;letter-spacing:.06em}
+.chi{display:flex;align-items:center;gap:6px;padding:11px 10px;border-radius:12px;font-size:14.5px;cursor:pointer}
+.chi.on{background:var(--chip)}.chi .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chi .x{color:var(--grey);padding:4px 6px;font-size:17px;line-height:1}
+#sheet.hist .sbar{display:none}
+:root[data-theme="dark"] .chp{background:#121212}
 .orb{position:relative;width:150px;height:150px;margin:0 auto 8px;display:grid;place-items:center}
 .orb::before{content:"";position:absolute;width:128px;height:128px;border-radius:50%;background:radial-gradient(circle,#FFA08A,#FFD6C6 60%,transparent 72%);filter:blur(14px);animation:pulse 1.8s ease-in-out infinite alternate}
 @keyframes pulse{from{transform:scale(.9)}to{transform:scale(1.08)}}
@@ -306,7 +319,9 @@ details{background:var(--card);border:1px solid var(--line);border-radius:18px;p
 </div>
 <div id="scrim" data-a="close"></div>
 <div id="sheet">
+  <div id="chd"><div class="chs" data-a="chx"></div><div class="chp"><div class="row sb" style="align-items:center;margin-bottom:10px"><div class="serif" style="font-size:22px">Chats</div><button class="circle" data-a="chx" aria-label="Close">×</button></div><button class="pill full" data-a="chnew" style="margin-bottom:8px">New chat</button><div id="chl"></div></div></div>
   <div class="sheetcard">
+    <button class="shist" data-a="chlist" aria-label="Chats"><svg class="i" viewBox="0 0 24 24" width="20" height="20"><path d="M4 7h16M4 12h10M4 17h16"/></svg></button>
     <button class="sfull" data-a="sfull" aria-label="Full screen"><svg class="i" id="sfi" viewBox="0 0 24 24" width="18" height="18"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     <div class="orb"><div class="ico"><img src="lv_mark.png" alt="" class="omark"></div></div>
     <div class="serif hd" style="font-size:30px;line-height:1.15;color:var(--ink)"><div style="color:#9a9a9a">Instant Notes</div><div>From What You Watch</div></div>
@@ -629,7 +644,7 @@ function animateGauge(){
 }
 
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),1600)}
-function sheet(open){if(!open){sfull(false);if(window.LV&&LV.sheet)liveClose()}$('#sheet').classList.toggle('open',open);$('#scrim').classList.toggle('open',open);$('#screens').classList.toggle('blur',open);$('#nav').classList.toggle('hide',open||!S.ob)}
+function sheet(open){if(!open){chReset();sfull(false);if(window.LV&&LV.sheet)liveClose()}$('#sheet').classList.toggle('open',open);$('#scrim').classList.toggle('open',open);$('#screens').classList.toggle('blur',open);$('#nav').classList.toggle('hide',open||!S.ob)}
 function write(open){$('#write').classList.toggle('open',open);if(open){$('#nt').value='';$('#nb').value='';setTimeout(()=>$('#nb').focus(),300)}}
 function setTab(t){S.tab=t;sheet(false);render();scrollTo(0,0)}
 
@@ -854,7 +869,8 @@ function peekDraw(){const el=$('#peek');if(!PK){el.classList.remove('open');el.i
  const kind=KIND[PK.kind||0],pdf=PK.mode==='pdf';
  el.innerHTML='<div class="pkbox"><div class="pkcard"><div class="pkimg">'+ic('vid',34)+(PK.thumb?'<img alt="" src="'+esc(PK.thumb)+'" onerror="this.remove()">':'')+'</div>'+
   '<div class="pkt">'+esc(PK.title||'')+'</div><div class="pks">'+esc(PK.platform)+' · '+kind+(PK.channel?' · '+esc(PK.channel):'')+'</div></div>'+
-  (PK.dup?'<div class="grey" style="font-size:12.5px;margin:12px 4px 0">This link is already counted today.</div>':'')+
+  (PK.n>1?'<div class="grey" style="font-size:12.5px;margin:12px 4px 0"><b style="color:var(--ink)">+'+(PK.n-1)+' more links</b> found. All '+PK.n+' will be counted and each gets its own note.</div>':'')+
+  (PK.dup&&!(PK.n>1)?'<div class="grey" style="font-size:12.5px;margin:12px 4px 0">This link is already counted today.</div>':'')+
   '<div class="grey" style="font-size:11.5px;margin:12px 4px 6px">Notes language</div><div style="display:flex;gap:8px;overflow-x:auto;flex-wrap:nowrap;padding-bottom:2px">'+LG.map(l=>'<button class="chip'+((PK.lang||S.cfg.lang)===l[0]?' on':'')+'" style="flex:none" data-a="pklang:'+l[0]+'">'+l[1]+'</button>').join('')+'</div>'+
   '<div style="margin-top:14px">'+
   (pdf?'<button class="pill full" data-a="pkpdf">Make PDF · '+esc(S.cfg.fmt||'PDF')+'</button><button class="pill full" data-a="pkadd" style="margin-top:10px;background:var(--chip);color:var(--ink);box-shadow:none;border:1px solid var(--line)">'+(PK.dup?'Close':'Only count it')+'</button>'
@@ -867,12 +883,19 @@ function peekOpen(mode){sheet(false);let r;try{r=JSON.parse(Android.peek())}catc
 window.lvPeekMore=function(s){try{const j=JSON.parse(s);if(!PK||PK.url!==j.url)return;if(j.title)PK.title=j.title;if(j.thumb)PK.thumb=j.thumb;if(j.channel)PK.channel=j.channel;peekDraw()}catch(e){}};
 function itemById(id){return ITEMS.find(x=>x.id===id)}
 function pdfNow(x){const o=S.cfg.lang;if(x.olang&&x.olang!=='Auto'&&LG.some(l=>l[0]===x.olang))S.cfg.lang=x.olang;try{sendExport(buildDoc([x],[],x.title||'LearnVault'))}finally{S.cfg.lang=o}}
-window.pdfCheck=function(){if(!PDFWAIT)return;const x=itemById(PDFWAIT);if(!x){PDFWAIT=null;return}
+var PDFMULTI=null;
+window.pdfCheck=function(){if(PDFMULTI){const xs=PDFMULTI.map(itemById).filter(Boolean);if(xs.length&&xs.every(x=>x.summary||x.aiErr)){PDFMULTI=null;const ok=xs.filter(x=>x.summary);if(!ok.length){toast('Could not write the notes, so no PDF.');return}try{sendExport(buildDoc(ok,[],'LearnVault notes'))}catch(e){toast('Could not make the PDF')}}return}
+ if(!PDFWAIT)return;const x=itemById(PDFWAIT);if(!x){PDFWAIT=null;return}
  if(x.summary&&(!PDFNEW||x.ai===1)){PDFWAIT=null;PDFNEW=false;pdfNow(x)}else if(x.aiErr){PDFWAIT=null;toast('Could not write the note, so no PDF. Try “Write summary again”.')}};
 function pkAdd(wantPdf){if(!PK)return;const t=PK.text,was=PK;PK=null;peekDraw();
  const lg=was.lang||'';let r;try{r=JSON.parse(lg&&Android.addLinkL?Android.addLinkL(t,lg):Android.addLink(t))}catch(e){toast('Not available here');return}
  if(r.r==='bad'){toast('No video link found');return}
  PDFNEW=false;
+ if(r.ids&&r.ids.length>1){
+  if(wantPdf){if(!AIK){recompute();render();toast('Counted '+r.n+' ✓ Add your Gemini key in Settings, then try PDF again');return}
+   PDFMULTI=r.ids.slice();recompute();render();toast('Counted '+r.n+' ✓ Writing the notes, then one PDF…');setTimeout(()=>{recompute();pdfCheck()},400);return}
+  lvRefresh('Counted '+r.n+' ✓ '+(AIK?'Writing your notes one by one':'Add your Gemini key in Settings to get notes'));return}
+ if(r.r==='dup'&&r.n===0){lvRefresh('All these links are already counted today');return}
  if(r.r==='dup'&&lg){const old=itemById(r.id);if(old&&(old.olang||S.cfg.lang)!==lg){try{Android.reanalyze(r.id,lg);PDFNEW=true}catch(e){}}}
  if(wantPdf){
   if(!AIK){recompute();render();toast('Counted ✓ Add your Gemini key in Settings, then try PDF again');return}
@@ -1410,6 +1433,34 @@ function TSORT(){return LS('lv_tsort')||'most'}
 function TRKC(){try{const j=JSON.parse(Android.trackChoice());return {v:j.v?1:0,r:j.r?1:0}}catch(e){}try{return JSON.parse(LS('lv_trk_c')||'{"v":1,"r":1}')}catch(e){return {v:1,r:1}}}
 function TRKSAVE(c){LS('lv_trk_c',JSON.stringify(c));try{Android.setTrackChoice(!!c.v,!!c.r)}catch(e){}}
 function sfull(on){const e=$('#sheet');if(!e)return;e.classList.toggle('full',on);const i=$('#sfi');if(i)i.innerHTML=on?'<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>':'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'}
+
+/* ===== saved chats (left drawer in full screen) ===== */
+var CHS=[],CHV=null,chT=0;
+function chLoad(){try{CHS=JSON.parse(localStorage.getItem('lvchats')||'[]');if(!Array.isArray(CHS))CHS=[]}catch(e){CHS=[]}}
+function chSave(){try{CHS=CHS.sort((a,b)=>b.u-a.u).slice(0,40);localStorage.setItem('lvchats',JSON.stringify(CHS))}catch(e){}}
+chLoad();
+function chStore(){clearTimeout(chT);chT=setTimeout(()=>{
+ const ms=LV.msgs.filter(m=>m.t||m.img).slice(-80).map(m=>({r:m.r,t:(m.img&&!m.t)?'📷 Photo':String(m.t||'').slice(0,4000)}));if(!ms.length)return;
+ if(!LV.cid)LV.cid='c'+Date.now();
+ let c=CHS.find(x=>x.id===LV.cid);const f=ms.find(m=>m.r==='u'&&m.t.trim())||ms[0];
+ if(!c){c={id:LV.cid,t:Date.now()};CHS.unshift(c)}
+ c.u=Date.now();c.msgs=ms;c.title=f.t.replace(/\s+/g,' ').trim().slice(0,42)||'Chat';chSave()},700)}
+const _lvLog=lvLog;lvLog=function(){if(!CHV)_lvLog();chStore()};
+const _liveOpen=liveOpen;liveOpen=function(o,keep){if(!keep){LV.cid=null;chReset()}return _liveOpen(o,keep)};
+function chReset(){CHV=null;const e=$('#chd');if(e)e.classList.remove('open');const sh=$('#sheet');if(sh){sh.classList.remove('hist');if(!(window.LV&&LV.on&&LV.sheet))sh.classList.remove('chat')}}
+function chDraw(){const l=$('#chl');if(!l)return;const dy=n=>{const d=new Date(n);d.setHours(0,0,0,0);return d.getTime()},td=dy(Date.now());let h='',last='';
+ CHS.slice().sort((a,b)=>b.u-a.u).forEach(c=>{const g=dy(c.u)>=td?'Today':dy(c.u)>=td-6*864e5?'Last 7 days':'Earlier';if(g!==last){h+='<div class="chg">'+g+'</div>';last=g}
+  h+='<div class="chi'+(CHV===c.id?' on':'')+'" data-a="chopen:'+c.id+'"><span class="t">'+esc(c.title||'Chat')+'</span><button class="x" data-a="chdel:'+c.id+'" aria-label="Delete">×</button></div>'});
+ l.innerHTML=h||'<div class="grey" style="font-size:13.5px;line-height:1.5;padding:10px 8px">No chats yet. Talk to Saathi and the chat is saved here, with its topic.</div>'}
+function chView(id){const c=CHS.find(x=>x.id===id);if(!c)return;CHV=id;const sh=$('#sheet');sh.classList.add('chat','hist');
+ const sl=$('#slog');if(sl){sl.innerHTML=c.msgs.map(m=>'<div class="lvm '+m.r+'">'+esc(m.t)+'</div>').join('')+'<div style="align-self:center;margin-top:10px"><button class="chip dk" data-a="chnew">Start a new chat</button></div>';sl.scrollTop=0}$('#chd').classList.remove('open')}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const m=b.dataset.a.split(/:(.*)/s),a=m[0],arg=m[1];
+ if(a==='chlist'){chLoad();chDraw();$('#chd').classList.add('open')}
+ else if(a==='chx'){$('#chd').classList.remove('open')}
+ else if(a==='chopen'){chView(arg)}
+ else if(a==='chdel'){e.stopPropagation();CHS=CHS.filter(x=>x.id!==arg);chSave();if(CHV===arg)chReset();chDraw()}
+ else if(a==='chnew'){const was=window.LV&&LV.on&&LV.sheet;chReset();if(was)liveClose();$('#chd').classList.remove('open');toast('New chat. Tap the mic to start talking')}
+},true);
 function trackGate(){if(S.track||TRKSEEN()){trackToggle();return}trackSheet()}
 function trackSheet(){const c=TRKC();sheet(false);
  $('#dlg').innerHTML='<div class="box"><div class="serif" style="font-size:24px">What should we track?</div><p class="grey" style="font-size:13.5px;line-height:1.5;margin:8px 0 0">Choose what LearnVault counts while it listens. You can change this later.</p><div class="tkrow"><button class="chip dk'+(c.v?' on':'')+'" data-a="tkp:v">Videos</button><button class="chip dk'+(c.r?' on':'')+'" data-a="tkp:r">Reels &amp; Shorts</button></div><p class="grey" style="font-size:12.5px;margin:0 0 16px">'+(c.v&&c.r?'All videos &amp; all reels/shorts':c.v?'Only videos':c.r?'Only reels &amp; shorts':'Pick at least one')+'</p><button class="pill full" data-a="tkgo"'+(c.v||c.r?'':' disabled style="opacity:.5"')+'>Start</button><button class="pill full" data-a="dlgno" style="margin-top:10px;background:var(--chip);color:var(--ink);box-shadow:none;border:1px solid var(--line)">Not now</button></div>';$('#dlg').classList.add('open')}

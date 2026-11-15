@@ -66,8 +66,8 @@ object Ai {
     }
 
 
-    /** Older stable model. Used once, automatically, if MODEL gives "404" (name retired / not open to this key). */
-    const val FALLBACK = "gemini-2.5-flash"
+    /** Each model has its own free quota, so when one is busy (429/503) or gone (404) the next one is tried. */
+    val CHAIN = listOf(MODEL, "gemini-3.6-flash", "gemini-3.5-flash-lite")
 
     /** The plain watch-link of a YouTube video (also from /shorts/, youtu.be, /live/). Gemini can open only this kind of link. */
     fun ytWatchUrl(u: String): String? {
@@ -86,8 +86,20 @@ object Ai {
 
     /** One Gemini call. [videoUrl] = a public YouTube watch link: Gemini then WATCHES the video itself. Errors: key, rate, network, format, "http N". */
     private fun llm(key: String, system: String, user: String, maxTokens: Int, videoUrl: String? = null, imageB64: String? = null, pdfB64: String? = null): Result {
-        val r = llmOnce(MODEL, key, system, user, maxTokens, videoUrl, imageB64, pdfB64)
-        return if (r.error == "http 404") llmOnce(FALLBACK, key, system, user, maxTokens, videoUrl, imageB64, pdfB64) else r
+        var last = Result(null, "network")
+        for (round in 0..2) {
+            var busy = false
+            for (m in CHAIN) {
+                val r = llmOnce(m, key, system, user, maxTokens, videoUrl, imageB64, pdfB64)
+                if (r.data != null || r.error == "key") return r
+                last = r
+                if (r.error == "rate" || r.error == "http 503" || r.error == "http 500") busy = true
+                else if (r.error != "http 404") return r          // network / format: another model will not help
+            }
+            if (!busy) return last                                 // every model said "not found"
+            if (round < 2) try { Thread.sleep(if (round == 0) 8000L else 20000L) } catch (e: InterruptedException) { return last }
+        }
+        return last
     }
 
     private fun llmOnce(model: String, key: String, system: String, user: String, maxTokens: Int, videoUrl: String?, imageB64: String? = null, pdfB64: String? = null): Result {
