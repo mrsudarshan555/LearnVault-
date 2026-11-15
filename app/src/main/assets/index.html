@@ -73,6 +73,53 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
 .serif{font-family:var(--serif);font-weight:400}
+/* ===== Community, measured from the reference (522 px wide phone). 1 unit q = 1 reference px ===== */
+.screen.cmv{box-sizing:border-box;width:100%;overflow-x:hidden;--q:calc(min(100vw,393px)/522);padding:calc(var(--q)*25) calc(var(--q)*20) 150px calc(var(--q)*18)}
+body:has(.cmv) #bg{opacity:0}body:has(.cmv){background:#fafafa}:root[data-theme="dark"] body:has(.cmv){background:#000}
+.cmv .cmhd{display:flex;justify-content:space-between;align-items:center;height:calc(var(--q)*64)}
+.cmv h1{font-family:var(--serif);font-weight:400;font-size:calc(var(--q)*35);line-height:1;margin:0}
+.cmv .cmfb{width:calc(var(--q)*64);height:calc(var(--q)*64);border-radius:50%;background:var(--card);display:grid;place-items:center;color:var(--ink);padding:calc(var(--q)*14);box-sizing:border-box;box-shadow:0 2px 12px rgba(0,0,0,.04)}
+.cmv .cmchips{display:flex;gap:calc(var(--q)*11);overflow-x:auto;margin:calc(var(--q)*25) calc(var(--q)*-20) 0 calc(var(--q)*-18);padding:0 calc(var(--q)*18);scrollbar-width:none}.cmv .cmchips::-webkit-scrollbar{display:none}
+.cmv .cmd{flex:none;height:calc(var(--q)*54);padding:0 calc(var(--q)*17);border-radius:999px;background:var(--card);color:var(--ink);font-size:max(10.5px,calc(var(--q)*15.2));font-family:var(--sans)}
+.cmv .cmd.on{background:#090909;color:#fff;font-weight:500}
+.cmv .cmc{position:relative;margin-top:calc(var(--q)*24);border-radius:calc(var(--q)*36);padding:calc(var(--q)*24) calc(var(--q)*25) calc(var(--q)*25);background-color:var(--card);box-shadow:0 1px 14px rgba(0,0,0,.03);background-image:radial-gradient(100% 34% at 98% 0,#d6dacb 0,rgba(214,218,203,0) 100%),radial-gradient(80% 36% at 52% 0,#f8e5c9 0,rgba(248,229,201,0) 100%),radial-gradient(60% 30% at 8% 0,#fdf3ea 0,rgba(253,243,234,0) 100%)}
+.cmv #feed .cmc:first-child{margin-top:calc(var(--q)*24)}
+.cmv .cmh{display:flex;align-items:flex-start;gap:calc(var(--q)*15)}
+.cmv .cmh .avs{width:calc(var(--q)*52)!important;height:calc(var(--q)*52)!important}
+.cmv .cmt{flex:1;min-width:0}
+.cmv .cml{font-size:max(9.5px,calc(var(--q)*13.3));line-height:calc(var(--q)*22);color:var(--grey)}
+.cmv .cmn{padding-top:calc(var(--q)*2);font-family:var(--serif);font-size:calc(var(--q)*23.8);line-height:calc(var(--q)*30);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmv .cmbm{flex:none;width:calc(var(--q)*53);height:calc(var(--q)*53);border-radius:50%;background:var(--card);display:grid;place-items:center;box-shadow:0 1px 8px rgba(0,0,0,.05)}
+.cmv .cmbm i{width:calc(var(--q)*20);height:calc(var(--q)*23);display:block}.cmv .cmbm.on i{transform:scale(1.12)}
+.cmv .cmi{margin-top:calc(var(--q)*30);border-radius:calc(var(--q)*34);background:var(--chip2,#f9f9f9);padding:calc(var(--q)*18) calc(var(--q)*20) calc(var(--q)*19)}
+.cmv .cmb{font-family:var(--serif);font-size:calc(var(--q)*29.6);line-height:calc(var(--q)*33);color:var(--ink);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.cmv .cmfile{display:flex;align-items:center;gap:calc(var(--q)*12);margin-top:calc(var(--q)*26);height:calc(var(--q)*76);box-sizing:border-box;padding:calc(var(--q)*8) calc(var(--q)*10);border-radius:calc(var(--q)*22);background:var(--card);text-decoration:none;color:var(--ink)}
+.cmv .cmft{flex:none;width:calc(var(--q)*58);height:calc(var(--q)*62);border-radius:calc(var(--q)*18);background:var(--chip2,#f7f7f7);display:grid;place-items:center}
+.cmv .cmft i{width:calc(var(--q)*23);height:calc(var(--q)*28);display:block}
+.cmv .cmfx{min-width:0;display:block}.cmv .cmfx b{display:block;font-weight:400;font-size:max(10px,calc(var(--q)*13.1));line-height:calc(var(--q)*22);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmv .cmfx em{display:block;font-style:normal;font-size:max(9px,calc(var(--q)*11.4));line-height:calc(var(--q)*20);color:var(--grey)}
+.cmv .cmimg{width:100%;border-radius:calc(var(--q)*22);margin-top:calc(var(--q)*20);display:block}
+.cmv .cmf{display:flex;align-items:center;margin-top:calc(var(--q)*20)}
+.cmv .avs{box-sizing:border-box}.cmv .cma{flex:none}.cmv .cma .avs{border:calc(var(--q)*2) solid var(--card);margin-left:calc(var(--q)*-5.5)}.cmv .cma .avs:first-child{margin-left:0}
+.cmv .cmf .avs{width:calc(var(--q)*25)!important;height:calc(var(--q)*25)!important}
+.cmv .cmm{margin-left:calc(var(--q)*8);font-size:max(9px,calc(var(--q)*10.9));color:var(--grey);white-space:nowrap}
+.cmv .cmsp{flex:1}.cmv .cmx{color:var(--grey);margin-right:10px}
+.cmv .cmsh{width:calc(var(--q)*17);height:calc(var(--q)*17);color:#8a8a8a;display:block;flex:none}
+.cmv .cmq2{font-family:var(--serif);font-weight:400;font-size:calc(var(--q)*24.1);line-height:calc(var(--q)*30);margin:calc(var(--q)*30) 0 0}
+.cmv .cmq2+#cmquiz .cmc:first-child{margin-top:calc(var(--q)*20)}
+.cmv .cmq{background-image:linear-gradient(180deg,var(--card) 4%,rgba(255,255,255,0) 52%),linear-gradient(100deg,#f5d6c8 0%,#fdeee8 24%,#eaf4fc 62%,#d4e8f6 100%)}
+.cmv .cmq .cmh .avs{width:calc(var(--q)*51)!important;height:calc(var(--q)*51)!important}
+.cmv .cmq .cml{line-height:calc(var(--q)*18);padding-top:calc(var(--q)*1)}
+.cmv .cmq .cmn{line-height:calc(var(--q)*34)}
+.cmv .cmk{flex:none;display:flex;flex-direction:column;gap:calc(var(--q)*3);width:calc(var(--q)*20);align-items:center;padding-top:calc(var(--q)*4)}.cmv .cmk u{width:calc(var(--q)*4.5);height:calc(var(--q)*4.5);border-radius:50%;background:#8d8d8d}
+.cmv .cmplay{display:block;width:100%;height:calc(var(--q)*47);margin-top:calc(var(--q)*26);border-radius:999px;background:#020202;color:#fff;font-weight:500;font-size:max(11px,calc(var(--q)*14.3));box-shadow:0 6px 16px rgba(0,0,0,.25),inset 0 0 0 1px #1c1c1c}
+.cmv .cmpl{display:flex;align-items:center;justify-content:center;margin-top:calc(var(--q)*14)}.cmv .cmpl .avs{width:calc(var(--q)*24)!important;height:calc(var(--q)*24)!important}
+.cmv .cmempty{color:var(--grey);text-align:center;font-size:14px;padding:30px 20px;background-image:none}
+.cmv .cmcomp{margin-top:calc(var(--q)*34);background-image:none}
+:root[data-theme="dark"] .cmv .cmc{background-image:radial-gradient(100% 30% at 98% 0,rgba(214,218,203,.14) 0,transparent 100%),radial-gradient(80% 30% at 52% 0,rgba(248,229,201,.12) 0,transparent 100%)}
+:root[data-theme="dark"] .cmv .cmq{background-image:linear-gradient(100deg,rgba(245,214,200,.16),rgba(212,232,246,.14))}
+:root[data-theme="dark"] .cmv .cmi{background:#222}:root[data-theme="dark"] .cmv .cmft{background:#2a2a2a}
+:root[data-theme="dark"] .cmv .cmplay{background:#fff;color:#000}
 .screen{padding:16px 20px 150px;transition:filter .3s}
 .blur{filter:blur(10px)}
 .pill{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:56px;padding:0 28px;border-radius:999px;background:var(--pill);color:var(--pilltext);font-weight:500;font-size:16px;box-shadow:0 8px 20px rgba(0,0,0,.18)}
@@ -766,9 +813,9 @@ function avatarSvg(i,s){i=((i%5)+5)%5;const f=FACES[i];
  if(f.st==='glass')extra='<g fill="none" stroke="#222" stroke-width=".8"><circle cx="17" cy="17.6" r="2.4"/><circle cx="23" cy="17.6" r="2.4"/><path d="M19.4 17.6h1.2"/></g>';
  if(f.st==='beard')extra='<path d="M12.6 19c.4 5 3.4 7.2 7.4 7.2s7-2.2 7.4-7.2c-1.6 1.6-3.4 2-7.4 2s-5.8-.4-7.4-2z" fill="'+f.hair+'" opacity=".9"/>';
  return '<svg class="avs" viewBox="0 0 40 40" style="width:'+s+'px;height:'+s+'px"><defs><linearGradient id="ag'+i+'" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="'+f.bg[0]+'"/><stop offset="1" stop-color="'+f.bg[1]+'"/></linearGradient><clipPath id="ac'+i+'"><circle cx="20" cy="20" r="20"/></clipPath></defs><g clip-path="url(#ac'+i+')"><rect width="40" height="40" fill="url(#ag'+i+')"/>'+back+'<path d="M5 41c1-8.5 7.5-12 15-12s14 3.500 15 12z" fill="'+f.shirt+'"/><rect x="17.8" y="22" width="4.4" height="8" rx="2" fill="'+f.skin+'"/><circle cx="20" cy="17.5" r="7.6" fill="'+f.skin+'"/>'+front+'<circle cx="17.2" cy="18" r=".95" fill="#222"/><circle cx="22.8" cy="18" r=".95" fill="#222"/>'+extra+(f.st==='beard'?'':'<path d="M17.6 21.4q2.4 2 4.800 0" fill="none" stroke="#7a3b2a" stroke-width=".9" stroke-linecap="round"/>')+'</g></svg>'}
-const AVP=['men/32','women/44','men/75','women/68','men/46'];
-function avatar(i,s){i=((i%5)+5)%5;return '<img class="avs" alt="" src="https://randomuser.me/api/portraits/'+AVP[i]+'.jpg" onerror="this.outerHTML=avatarSvg('+i+','+s+')" style="width:'+s+'px;height:'+s+'px;border-radius:50%;object-fit:cover;flex:none;display:block">'}
-function cavatar(i,s){i=((i%5)+5)%5;return '<img class="avs" alt="" referrerpolicy="no-referrer" src="https://randomuser.me/api/portraits/'+AVP[i]+'.jpg" onerror="this.outerHTML=avatarSvg('+i+','+s+')" style="width:'+s+'px;height:'+s+'px;border-radius:50%;object-fit:cover;flex:none;display:block">'}
+const AVP=['women/44','men/32','women/68','men/75','women/65','men/46','women/26','men/52','women/90','men/22'];
+function avatar(i,s){i=((i%10)+10)%10;return '<img class="avs" alt="" src="https://randomuser.me/api/portraits/'+AVP[i]+'.jpg" onerror="this.onerror=null;this.removeAttribute(\'src\')" style="background:#e6e2dc;width:'+s+'px;height:'+s+'px;border-radius:50%;object-fit:cover;flex:none;display:block">'}
+function cavatar(i,s){i=((i%10)+10)%10;return '<img class="avs" alt="" referrerpolicy="no-referrer" src="https://randomuser.me/api/portraits/'+AVP[i]+'.jpg" onerror="this.onerror=null;this.removeAttribute(\'src\')" style="background:#e6e2dc;width:'+s+'px;height:'+s+'px;border-radius:50%;object-fit:cover;flex:none;display:block">'}
 const NOW=Date.now(),FAKE=[
  {seed:1,name:'Aarav S.',av:0,n:321,m:243,title:'Polity – Fundamental Rights',text:'Articles 12–35 in 5 lines. Equality is the base: remember 14 to 18 first.',at:NOW-36e5},
  {seed:1,name:'Priya M.',av:1,n:318,m:128,title:'Video Editing – J & L Cuts',text:'J-cut: audio leads the picture. L-cut: audio trails it. Use both for smooth dialogue.',at:NOW-5*36e5},
@@ -776,16 +823,31 @@ const NOW=Date.now(),FAKE=[
  {seed:1,name:'Sneha T.',av:3,n:297,m:57,title:'English – Phrasal Verbs',text:'Give up = quit. Look into = investigate. Carry on = continue.',at:NOW-26*36e5}];
 function initShared(){if(typeof claude==='undefined'||!claude.use)return;Promise.all([claude.use('db'),claude.use('user'),claude.use('assets')]).then(async r=>{const db=r[0];USR=r[1];ASSETS=r[2];if(!db){feed();return}DB=db;try{if(USR){ME=await USR.id();OWN=await USR.isOwner()}}catch(e){}SHARED=true;db.collection('posts').orderBy('at','desc').limit(100).onSnapshot(s=>{POSTS=s.docs.map(d=>Object.assign({id:d.id},d.data()));feed()},()=>{SHARED=false;feed()});feed()}).catch(()=>{})}
 function fsize(n){return n>1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round((n||0)/1024))+' KB'}
+const PDFIC='<svg viewBox="0 0 24 29" width="100%" height="100%"><path d="M3 0h12l9 9v17a3 3 0 0 1-3 3H3a3 3 0 0 1-3-3V3a3 3 0 0 1 3-3z" fill="#E5484D"/><path d="M15 0l9 9h-6a3 3 0 0 1-3-3z" fill="#F29A9D"/><text x="12" y="23" text-anchor="middle" font-size="7.2" font-weight="700" fill="#fff" font-family="Inter,Arial,sans-serif">PDF</text></svg>';
+const SHAREIC='<svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4l7 6.5-7 6.5v-4c-5 0-8 1.5-10 5 .5-5.5 3.5-9 10-9.5z"/></svg>';
+const BMIC='<svg viewBox="0 0 24 24" width="100%" height="100%"><path d="M6 2.5h12a1 1 0 0 1 1 1V22l-7-4.6L5 22V3.5a1 1 0 0 1 1-1z" fill="#F0A064"/></svg>';
+function kfmt(n){return n>=1000?(n/1000).toFixed(n>=100000?0:1).replace(/\.0$/,'')+'K':String(n)}
 function postHtml(p){const mine=!p.seed&&(!SHARED||(p.uid&&p.uid===ME)||String(p.id||'').charAt(0)==='l');
- const nm=p.seed?p.name:mine?'You':(p.uid&&NAMES[p.uid])||'Someone';const f=p.file;let fh='';
- if(f&&f.url){fh=String(f.type||'').indexOf('image/')===0?`<img src='${esc(f.url)}' alt='' style='width:100%;border-radius:16px;margin-top:10px;display:block'>`:`<a class='filerow' href='${esc(f.url)}' target='_blank' rel='noopener'>${ic('doc',22)}<span><b>${esc(f.name||'File')}</b><i>${fsize(f.size)}</i></span></a>`}
+ const f=p.file;let fh='';
+ if(f&&f.url){fh=String(f.type||'').indexOf('image/')===0?`<img src='${esc(f.url)}' alt='' class='cmimg'>`:`<a class='cmfile' href='${esc(f.url)}' target='_blank' rel='noopener'><span class='cmft'><i>${PDFIC}</i></span><span class='cmfx'><b>${esc(f.name||'File')}</b><em>File size: ${fsize(f.size)}</em></span></a>`}
  let a=p.av;if(a==null){a=mine?4:0;String(p.uid||p.id||'x').split('').forEach(c=>a+=c.charCodeAt(0))}
- const del=(!p.seed&&(mine||OWN))?`<button class='grey' data-a='delpost:${esc(p.id)}' aria-label='Delete post'>${ic('trash',18)}</button>`:'';
- const when=new Date(p.at||Date.now()).toLocaleString('en-US',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
  const ttl=p.title||String(p.text||'').split('\n')[0].slice(0,50)||'Untitled note';
- const mem=p.m>0?`<span class='avg'>${cavatar(a,24)}${cavatar(a+1,24)}${cavatar(a+2,24)}</span><span style='font-size:13px;margin-left:8px'>+${p.m}</span>`:`<span class='avg'>${cavatar(a,24)}</span><span class='grey' style='font-size:12px;margin-left:8px'>Just shared</span>`;
- return `<div class='post'><div class='row' style='gap:10px;margin:0 4px 12px'>${cavatar(a,42)}<div style='flex:1;min-width:0'><div style='font-weight:500;font-size:14px'>${esc(nm)}</div><div class='grey' style='font-size:11px'>Shared a note · ${when}</div></div>${del}</div><div class='ncard'><div class='row sb'><span class='grey' style='font-size:12px'>Note no: ${p.n||'—'}</span>${ic('bm',20)}</div><div class='serif ntitle'>${esc(ttl)}</div>${p.text&&p.title?`<div class='ntxt'>${esc(p.text)}</div>`:''}${fh}<div class='row' style='margin-top:16px'>${mem}</div><span class='deco'>${ic('doc',58)}</span></div></div>`}
-async function feed(){const list=(SHARED?POSTS:localPosts()).concat(FAKE);const ids=[];list.forEach(p=>{if(p.uid&&ids.indexOf(p.uid)<0)ids.push(p.uid)});if(USR&&ids.length){try{const ps=await USR.profiles(ids);ids.forEach(i=>{NAMES[i]=(ps[i]&&ps[i].name)||''})}catch(e){}}const f=$('#feed');if(!f)return;const m=$('#cmode');if(m)m.textContent=SHARED?'Shared live with everyone who opens this link':'Notes you share stay on this device for now';const ab=$('[data-a=attach]');if(ab)ab.style.display=ASSETS?'grid':'none';f.innerHTML=list.map(postHtml).join('')}
+ const lab=p.seed||!mine?'Study Community':((S.prof.comm&&S.prof.comm[0])||'Study Community');
+ const mem=p.m>0?kfmt(p.m)+'+ Members':'Just shared';
+ const del=(!p.seed&&(mine||OWN))?`<button class='cmx' data-a='delpost:${esc(p.id)}' aria-label='Delete post'>${ic('trash',16)}</button>`:'';
+ return `<div class='cmc'><div class='cmh'>${cavatar(a,52)}<div class='cmt'><div class='cml'>${esc(lab)}</div><div class='cmn'>${esc(ttl)}</div></div><button class='cmbm' data-a='cmbm' aria-label='Save'><i>${BMIC}</i></button></div>
+ <div class='cmi'>${p.text?`<div class='cmb'>${esc(p.text)}</div>`:''}${fh}</div>
+ <div class='cmf'><span class='avg cma'>${cavatar(a,25)}${cavatar(a+1,25)}${cavatar(a+2,25)}</span><span class='cmm'>${mem}</span><span class='cmsp'></span>${del}<button class='cmsh' data-a='cmshare:${esc(p.id||'')}' aria-label='Share'>${SHAREIC}</button></div></div>`}
+const FAKEQ=[{t:'Human Anatomy Challenge',n:15,p:12200,av:2},{t:'Indian Polity Basics',n:20,p:8400,av:0},{t:'Stock Market Starter',n:12,p:5100,av:1}];
+let CMD=0,CMF='all';
+const dayKey=t=>{const d=new Date(t);return d.getFullYear()*372+d.getMonth()*31+d.getDate()};
+function quizHtml(q,i){return `<div class='cmc cmq'><div class='cmh'>${cavatar(q.av,51)}<div class='cmt'><div class='cml'>${q.n} Questions</div><div class='cmn'>${esc(q.t)}</div></div><button class='cmk' data-a='cmbm' aria-label='More'><u></u><u></u><u></u></button></div><button class='cmplay' data-a='cmplay'>Play Now</button><div class='cmpl'><span class='avg cma'>${cavatar(q.av,24)}${cavatar(q.av+1,24)}${cavatar(q.av+2,24)}</span><span class='cmm'>${kfmt(q.p).replace(/(\d)K/,'$1K')} plays</span></div></div>`}
+function chipsHtml(){let h='';for(let o=-3;o<=3;o++){const d=new Date(Date.now()+o*864e5);h+=`<button class='cmd${o===CMD?' on':''}' data-a='cmday:${o}'>${o===0?'Today':d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})}</button>`}return h}
+async function feed(){let list=(SHARED?POSTS:localPosts()).concat(FAKE.slice(0,1));const ids=[];list.forEach(p=>{if(p.uid&&ids.indexOf(p.uid)<0)ids.push(p.uid)});if(USR&&ids.length){try{const ps=await USR.profiles(ids);ids.forEach(i=>{NAMES[i]=(ps[i]&&ps[i].name)||''})}catch(e){}}const f=$('#feed');if(!f)return;const m=$('#cmode');if(m)m.textContent=SHARED?'Shared live with everyone who opens this link':'Notes you share stay on this device for now';const ab=$('[data-a=attach]');if(ab)ab.style.display=ASSETS?'grid':'none';
+ const want=dayKey(Date.now()+CMD*864e5);list=list.filter(p=>dayKey(p.at||Date.now())===want);
+ if(CMF==='mine')list=list.filter(p=>!p.seed&&(!SHARED||(p.uid&&p.uid===ME)||String(p.id||'').charAt(0)==='l'));if(CMF==='file')list=list.filter(p=>p.file&&p.file.url);
+ f.innerHTML=list.length?list.map(postHtml).join(''):`<div class='cmc cmempty'>${CMD>0?'Nothing here yet.':'No notes shared on this day.'}</div>`;
+ const q=$('#cmquiz');if(q)q.innerHTML=FAKEQ.map(quizHtml).join('');const ch=$('#cmchips');if(ch){ch.innerHTML=chipsHtml();const on=ch.querySelector('.on');if(on)ch.scrollLeft=on.offsetLeft-(ch.clientWidth-on.offsetWidth)/2}}
 function showFile(){const e=$('#pfname');if(e)e.innerHTML=FILE?`<div class='chip' style='margin-top:8px;display:inline-flex;gap:8px;align-items:center'>${esc(FILE.name)}<button data-a='rmfile' aria-label='Remove file'>✕</button></div>`:''}
 async function doPost(){const t=$('#ptxt').value.trim(),ti=$('#ptit').value.trim();if(!t&&!ti&&!FILE){toast('Write something or attach a file');return}const btn=$('#pbtn');btn.disabled=true;
  try{let file=null;if(FILE&&ASSETS){if(FILE.size>20971520){toast('File is too big (max 20 MB)');btn.disabled=false;return}try{const r=await ASSETS.upload(FILE);file={url:r.url,name:FILE.name,type:FILE.type||r.contentType||'',size:r.sizeBytes||FILE.size}}catch(e){toast('File could not upload; sharing the text only')}}
@@ -794,7 +856,15 @@ async function doPost(){const t=$('#ptxt').value.trim(),ti=$('#ptit').value.trim
   if(!ok){post.id='l'+post.at;MEM.unshift(post);saveLocal()}
   $('#ptxt').value='';$('#ptit').value='';FILE=null;showFile();toast(ok?'Shared with everyone':'Shared');feed()}catch(err){toast('Could not share, please try again')}btn.disabled=false}
 async function delPost(id){try{if(String(id).charAt(0)==='l'||!SHARED){MEM=MEM.filter(p=>p.id!==id);saveLocal();feed()}else{await DB.doc('posts/'+id).delete()}}catch(e){toast('Could not delete')}}
-function community(){return `<div class='screen'>${hdr(`<div><div class='serif' style='font-size:32px;margin-top:2px'>Community</div><div id='cmode' class='grey sm'></div></div>`)}<div class='card' style='padding:14px;margin:14px 0 22px'><div class='row' style='gap:10px;margin-bottom:10px'>${cavatar(4,42)}<input id='ptit' maxlength='80' placeholder='Note title, e.g. Polity – Fundamental Rights' autocomplete='off' style='border-radius:16px;padding:12px 14px;min-width:0'></div><textarea id='ptxt' rows='3' maxlength='2000' placeholder='Share a note, summary or tip with everyone…' style='resize:none;border-radius:16px'></textarea><div id='pfname'></div><div class='row sb' style='margin-top:10px'><button class='circle' data-a='attach' aria-label='Attach image or file' style='display:${ASSETS?'grid':'none'}'>${ic('clip')}</button><span></span><button id='pbtn' class='pill sm' data-a='post'>Share ${ic('chev')}</button></div><input type='file' id='pfile' hidden accept='image/*,.pdf,.txt,.md,.csv,.json'></div><div class='serif' style='font-size:20px;margin-bottom:14px'>Latest from everyone</div><div id='feed'></div></div>`}
+function community(){return `<div class='screen cmv'><div class='cmhd'><h1>Community</h1><button class='cmfb' data-a='cmflt' aria-label='Filter'><svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 8h16M7 12h10M10 16h4"/></svg></button></div><div id='cmchips' class='cmchips'></div><div id='feed'></div><h2 class='cmq2'>Popular Quizzes</h2><div id='cmquiz'></div><div class='cmc cmcomp'><div class='cml' id='cmode' style='margin-bottom:10px'></div><div class='row' style='gap:10px;margin-bottom:10px'>${cavatar(4,40)}<input id='ptit' maxlength='80' placeholder='Note title, e.g. Polity – Fundamental Rights' autocomplete='off' style='border-radius:16px;padding:12px 14px;min-width:0'></div><textarea id='ptxt' rows='3' maxlength='2000' placeholder='Share a note, summary or tip with everyone…' style='resize:none;border-radius:16px'></textarea><div id='pfname'></div><div class='row sb' style='margin-top:10px'><button class='circle' data-a='attach' aria-label='Attach image or file' style='display:${ASSETS?'grid':'none'}'>${ic('clip')}</button><span></span><button id='pbtn' class='pill sm' data-a='post'>Share ${ic('chev')}</button></div><input type='file' id='pfile' hidden accept='image/*,.pdf,.txt,.md,.csv,.json'></div></div>`}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const m=b.dataset.a.split(/:(.*)/s),a=m[0],arg=m[1];
+ if(a==='cmday'){CMD=+arg;feed()}
+ else if(a==='cmflt'){const o=(k,l)=>'<button class="opt'+(CMF===k?' on':'')+'" data-a="cmset:'+k+'">'+l+(CMF===k?' ✓':'')+'</button>';$('#dlg').innerHTML='<div class="box tmenu"><div class="serif" style="font-size:22px;margin-bottom:6px">Show</div>'+o('all','All notes')+o('mine','My notes')+o('file','Notes with a file')+'<button class="pill full" data-a="dlgno" style="margin-top:14px;background:var(--chip);color:var(--ink);box-shadow:none;border:1px solid var(--line)">Close</button></div>';$('#dlg').classList.add('open')}
+ else if(a==='cmset'){CMF=arg;$('#dlg').classList.remove('open');feed()}
+ else if(a==='cmbm'){b.classList.toggle('on');toast(b.classList.contains('on')?'Saved':'Removed')}
+ else if(a==='cmplay'){if((S.notes&&S.notes.length)||(typeof ITEMS!=='undefined'&&ITEMS.length)){try{act('rstart')}catch(er){toast('Quiz opens from Home')}}else toast('Save a note first, then play a quiz')}
+ else if(a==='cmshare'){const c=b.closest('.cmc'),t=c?((c.querySelector('.cmn')||{}).textContent||'')+'\n'+((c.querySelector('.cmb')||{}).textContent||''):'';try{navigator.clipboard.writeText(t).then(()=>toast('Copied to share'),()=>toast('Could not copy'))}catch(er){toast('Could not copy')}}
+},true);
 document.addEventListener('change',e=>{if(e.target&&e.target.id==='pfile'){FILE=e.target.files[0]||null;showFile()}});
 
 const nb=(tab,label,icon)=>'<button class="nb'+(S.tab===tab?' on':'')+'" data-a="tab:'+tab+'" aria-label="'+label+'">'+ic(icon,22)+'<span>'+label+'</span></button>';
