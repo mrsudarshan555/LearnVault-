@@ -39,15 +39,40 @@ object Ai {
     }
 
     fun languageName(label: String): String = when (label) {
-        "English" -> "English"
-        "Hindi" -> "Hindi in Devanagari script, written the way people really talk today: natural spoken Hindi with everyday English words mixed in (like video, topic, important, exam, tips, step, example) written in English letters. Never use pure, formal or textbook Hindi (no Sanskrit-heavy words)"
-        "Hinglish" -> "Hinglish (Hindi written in English letters, casual like a WhatsApp message to a friend, with common English words as they are)"
-        "Marathi" -> "Marathi"
-        "Bengali" -> "Bengali"
-        "Tamil" -> "Tamil"
-        "Telugu" -> "Telugu"
-        "Gujarati" -> "Gujarati"
+        "English" -> "English only. Every sentence in English; no Hindi or Hinglish words"
+        "Hindi" -> "Hindi written in Devanagari script (हिन्दी). Every sentence must be in Devanagari letters, in easy everyday spoken Hindi, not heavy textbook Hindi. NEVER write Hindi in English letters (that would be Hinglish, which is wrong here). Only well-known English words (video, exam, topic, AI) may stay in English letters"
+        "Hinglish" -> "Hinglish: Hindi written in English (Roman) letters only, casual like a WhatsApp message to a friend, with common English words as they are. Never use Devanagari letters"
+        "Marathi" -> "Marathi in Devanagari script (not in English letters)"
+        "Bengali" -> "Bengali in Bengali script (not in English letters)"
+        "Tamil" -> "Tamil in Tamil script (not in English letters)"
+        "Telugu" -> "Telugu in Telugu script (not in English letters)"
+        "Gujarati" -> "Gujarati in Gujarati script (not in English letters)"
         else -> "the same language as the video title"
+    }
+
+    /** Share of the letters in [s] that fall in the Unicode block lo..hi. */
+    private fun share(s: String, lo: Int, hi: Int): Float {
+        var letters = 0; var hit = 0
+        for (ch in s) if (ch.isLetter()) { letters++; if (ch.code in lo..hi) hit++ }
+        return if (letters == 0) 1f else hit.toFloat() / letters
+    }
+
+    /** True when the note really is in the language the learner chose (right script). Used to catch Hinglish given for Hindi and the like. */
+    fun scriptOk(lang: String, d: JSONObject?): Boolean {
+        if (d == null) return true
+        val sb = StringBuilder(d.optString("summary"))
+        val pts = d.optJSONArray("points")
+        if (pts != null) for (i in 0 until pts.length()) sb.append(' ').append(pts.optString(i))
+        val s = sb.toString()
+        return when (lang) {
+            "Hindi", "Marathi" -> share(s, 0x900, 0x97F) >= 0.5f
+            "Bengali" -> share(s, 0x980, 0x9FF) >= 0.5f
+            "Gujarati" -> share(s, 0xA80, 0xAFF) >= 0.5f
+            "Tamil" -> share(s, 0xB80, 0xBFF) >= 0.5f
+            "Telugu" -> share(s, 0xC00, 0xC7F) >= 0.5f
+            "English", "Hinglish" -> share(s, 0x900, 0x97F) < 0.1f
+            else -> true
+        }
     }
 
     private fun http(method: String, url: String, headers: Map<String, String>, body: String?, readMs: Int = 45000): Pair<Int, String> {
@@ -317,7 +342,14 @@ object Ai {
             (if (recent.isBlank()) "" else "\nThings this learner saved recently (mention a link to them only if truly related):\n$recent") +
             "\nPlatform: $platform ($kind)\nTitle: $title\nChannel: " + channel.ifBlank { "unknown" } +
             (if (extra.isBlank()) "" else "\n\n${extraKind.uppercase()}:\n$extra")
-        return llm(key, sys, user, if (watching) 10000 else 8000, videoUrl)
+        val tokens = if (watching) 10000 else 8000
+        var res = llm(key, sys, user, tokens, videoUrl)
+        // the learner chose a language: if the answer came back in another one (for example Hinglish for Hindi), ask once more, firmly
+        if (res.error == null && lang != "Auto" && lang.isNotBlank() && !scriptOk(lang, res.data)) {
+            val again = llm(key, "$sys IMPORTANT: your last answer was NOT in the language the learner chose. Write title, topic, summary, points, terms and why again, completely in ${languageName(lang)}.", user, tokens, videoUrl)
+            if (again.error == null && scriptOk(lang, again.data)) res = again
+        }
+        return res
     }
 
     // ---------- edit a saved note by instruction ----------

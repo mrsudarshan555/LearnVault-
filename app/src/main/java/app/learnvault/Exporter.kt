@@ -3,13 +3,20 @@ package app.learnvault
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.os.Build
 import android.provider.MediaStore
+import android.text.SpannableStringBuilder
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.text.style.StyleSpan
 import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
 import org.json.JSONArray
@@ -232,12 +239,38 @@ object Exporter {
         Typeface.createFromAsset(ctx.assets, "fonts/InstrumentSerif-Regular.ttf")
     } catch (e: Throwable) { Typeface.SERIF }
 
+    /**
+     * The example in "How a PDF will look" is a white paper (title 17, headings 12.5, text 11.5, details 10.5, footer 9.5, all in px, paper 319 px wide)
+     * lying on the soft peach / blue / green page background. The PDF copies it exactly: every size, margin and gap of the example is multiplied by PDF_SCALE,
+     * so on an A4 page the paper has the same proportions and, opened on a phone, looks the same as the example.
+     * (Want smaller print? Lower PDF_SCALE. 1.66 = same as the example on a phone, 1.0 = small print.)
+     */
+    private const val PDF_SCALE = 1.66f
+
+    private fun drawBackdrop(c: Canvas, w: Float, h: Float) {
+        c.drawColor(0xFFF7F6F4.toInt())
+        fun blob(cx: Float, cy: Float, r: Float, col: Int) {
+            val p = Paint(Paint.ANTI_ALIAS_FLAG)
+            p.shader = RadialGradient(cx, cy, r, col, col and 0x00FFFFFF, Shader.TileMode.CLAMP)
+            c.drawCircle(cx, cy, r, p)
+        }
+        blob(0f, h * 0.48f, w * 0.95f, 0xBFFFC4A0.toInt())   // peach
+        blob(w, h * 0.06f, w * 0.85f, 0xBFCEE2FA.toInt())    // blue
+        blob(w, h * 0.66f, w * 0.80f, 0xB3C4E2D0.toInt())    // green
+        blob(w * 0.45f, h * 0.62f, w * 0.55f, 0x8CFFECC8.toInt()) // cream
+        blob(0f, h, w * 0.95f, 0xCCFFDEC8.toInt())           // peach, bottom
+    }
+
     private fun writePdf(ctx: Context, doc: JSONObject, out: File) {
+        val K = PDF_SCALE
         val pw = 595; val ph = 842
-        val m = 48f
+        val inset = 33f                       // the page background that shows around the paper (about 5.5 percent each side, like the example)
+        val m = inset + 20f * K               // text starts 20 px inside the paper in the example
         val cw = pw - 2 * m
         val accent = 0xFFE8772E.toInt(); val accentDark = 0xFFC25A14.toInt()
         val ink = 0xFF1C1B1A.toInt(); val soft = 0xFF6B6760.toInt()
+        val footLineY = ph - inset - 14f * K - 6f * K - 9.5f * K * 1.25f
+        val bottom = footLineY - 10f * K
 
         fun paint(size: Float, bold: Boolean, col: Int): TextPaint {
             val p = TextPaint(Paint.ANTI_ALIAS_FLAG)
@@ -246,31 +279,32 @@ object Exporter {
             p.typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             return p
         }
-        // sizes copied from the example page (title 17, headings 12.5, text 11.5, details 10.5, footer 9.5) scaled so the text stays 11 pt
-        val titleP = paint(16.3f, false, ink).apply { typeface = titleFace(ctx); isFakeBoldText = true }
-        val h2P = paint(12f, true, accentDark)
-        val h3P = paint(12.5f, true, ink)
-        val bodyP = paint(11f, false, ink)
-        val metaP = paint(10f, false, soft)
+        // the title: Instrument Serif (the page's title font), regular weight made semi-bold, 17 px of the example
+        val titleP = paint(17f * K, false, ink).apply { typeface = titleFace(ctx); isFakeBoldText = true }
+        val metaP = paint(10.5f * K, false, soft)
+        val h2P = paint(12.5f * K, true, accentDark)
+        val h3P = paint(11.5f * K, true, ink)
+        val bodyP = paint(11.5f * K, false, ink)
+        val footP = paint(9.5f * K, false, 0xFF8A857D.toInt())
 
         val pages = ArrayList<ArrayList<Item>>()
         var cur = ArrayList<Item>()
         pages.add(cur)
-        var y = 30f
-        val bottom = ph - m - 26f
+        val top0 = inset + 22f * K
+        var y = top0
 
-        fun newPage() { cur = ArrayList(); pages.add(cur); y = m }
-        fun put(text: String, p: TextPaint, x: Float, w: Float, before: Float, after: Float, dot: Boolean) {
+        fun newPage() { cur = ArrayList(); pages.add(cur); y = top0 }
+        fun put(text: CharSequence, p: TextPaint, x: Float, w: Float, before: Float, after: Float, dot: Boolean, spacing: Float = 1.5f, keep: Float = 0f) {
             if (text.isBlank()) return
             val l = StaticLayout.Builder.obtain(text, 0, text.length, p, w.toInt())
-                .setLineSpacing(0f, 1.3f).setIncludePad(false).build()
+                .setLineSpacing(0f, spacing).setIncludePad(false).build()
             var top = y + before
-            if (top + l.height > bottom) { newPage(); top = y }
+            if (top + l.height + keep > bottom) { newPage(); top = y }
             cur.add(Item(l, x, top, 0))
-            if (dot) cur.add(Item(null, x - 10f, top + p.textSize * 0.55f, 2))
+            if (dot) cur.add(Item(null, x - 9f * K, top + l.getLineBottom(0) * 0.5f, 2))
             y = top + l.height + after
         }
-        fun rule(gap: Float) { cur.add(Item(null, m, y + gap, 1)); y += gap + 8f }
+        fun rule(kind: Int, gapBefore: Float, gapAfter: Float) { cur.add(Item(null, m, y + gapBefore, kind)); y += gapBefore + K + gapAfter }
         fun bars(x: JSONObject) {
             val lg = (0 until 3).map { i -> x.optJSONArray("legend")?.optString(i) ?: listOf("Good", "Medium", "Useless")[i] }
             val r = x.optJSONArray("rows") ?: return
@@ -287,41 +321,65 @@ object Exporter {
             y += 6f
         }
 
-        put(doc.optString("title"), titleP, m, cw, 18f, 4f, false)
-        put(doc.optString("sub"), metaP, m, cw, 0f, 2f, false)
-        rule(4f)
+        // title, one detail line, a thin rule: the same order and gaps as the example
+        put(doc.optString("title"), titleP, m, cw, 4f * K, 0f, false, 1.25f)
+        put(doc.optString("sub"), metaP, m, cw, 2f * K, 0f, false)
+        rule(1, 8f * K, 8f * K)
 
         val b = blocks(doc)
         for (i in 0 until b.length()) {
             val x = b.getJSONObject(i)
             val s = x.optString("s")
             when (x.optString("t")) {
-                "h2" -> { put(s, h2P, m, cw, 20f, 3f, false); rule(0f) }
-                "h3" -> put(s, h3P, m, cw, 14f, 2f, false)
-                "li" -> for (part in splitText(s)) put(part, bodyP, m + 16f, cw - 16f, 0f, 4f, true)
-                "meta" -> put(s, metaP, m, cw, 0f, 4f, false)
+                "h2" -> { put(s, h2P, m, cw, 14f * K, 3f * K, false, 1.3f, keep = 40f * K); rule(5, 0f, 3f * K) }
+                "h3" -> put(s, h3P, m, cw, 12f * K, 2f * K, false, 1.3f, keep = 30f * K)
+                "li" -> if (x.optInt("term") == 1 && x.optString("w").isNotBlank()) {
+                    // "Words to know": a plain paragraph with the word in bold, like the example
+                    val sp = SpannableStringBuilder(s)
+                    val wl = minOf(x.optString("w").length, s.length)
+                    sp.setSpan(StyleSpan(Typeface.BOLD), 0, wl, 0)
+                    put(sp, bodyP, m, cw, 0f, 3f * K, false)
+                } else {
+                    for (part in splitText(s)) put(part, bodyP, m + 16f * K, cw - 16f * K, 0f, 1f * K, true)
+                }
+                "meta" -> put(s, metaP, m, cw, 2f * K, 3f * K, false)
                 "bars" -> bars(x)
-                else -> for (part in splitText(s)) put(part, bodyP, m, cw, 0f, 7f, false)
+                else -> for (part in splitText(s)) put(part, bodyP, m, cw, 0f, 3f * K, false)
             }
         }
 
         val bar = Paint(); bar.color = accent
-        val line = Paint(); line.color = 0x33000000; line.strokeWidth = 0.8f
-        val dotP = Paint(Paint.ANTI_ALIAS_FLAG); dotP.color = accent
-        val footP = paint(9f, false, soft)
+        val line = Paint(); line.color = 0xFFDDDDDD.toInt(); line.strokeWidth = K
+        val hline = Paint(); hline.color = 0xFFEADFD6.toInt(); hline.strokeWidth = K
+        val dotP = Paint(Paint.ANTI_ALIAS_FLAG); dotP.color = ink
         val chartCols = intArrayOf(0xFF2E9E5B.toInt(), 0xFFF4B400.toInt(), 0xFFE5484D.toInt())
         val chartP = Paint(Paint.ANTI_ALIAS_FLAG)
         val labP = paint(8.5f, false, soft)
+        val white = Paint(Paint.ANTI_ALIAS_FLAG); white.color = 0xFFFFFFFF.toInt()
+        val shadow = Paint(Paint.ANTI_ALIAS_FLAG)
+        val card = RectF(inset, inset, pw - inset, ph - inset)
+        val radius = 6f * K
         val total = pages.size
         val pdf = PdfDocument()
         for (n in 0 until total) {
             val page = pdf.startPage(PdfDocument.PageInfo.Builder(pw, ph, n + 1).create())
             val c = page.canvas
-            if (n == 0) c.drawRect(0f, 0f, pw.toFloat(), 8f, bar)
+            drawBackdrop(c, pw.toFloat(), ph.toFloat())
+            for (k in 6 downTo 1) {
+                shadow.color = 0x0C000000
+                c.drawRoundRect(RectF(card.left - k * 1.6f, card.top - k * 1.2f + 5f, card.right + k * 1.6f, card.bottom + k * 1.6f + 5f), radius + k, radius + k, shadow)
+            }
+            c.drawRoundRect(card, radius, radius, white)
+            c.save()
+            val clip = Path(); clip.addRoundRect(card, radius, radius, Path.Direction.CW)
+            c.clipPath(clip)
+            c.drawRect(card.left, card.top, card.right, card.top + 5f * K, bar)
+            c.restore()
             for (p in pages[n]) {
                 when (p.kind) {
                     0 -> { c.save(); c.translate(p.x, p.y); p.layout?.draw(c); c.restore() }
                     1 -> c.drawLine(p.x, p.y, pw - m, p.y, line)
+                    5 -> c.drawLine(p.x, p.y, pw - m, p.y, hline)
                     3 -> {
                         val v = p.vals!!
                         c.drawText(p.text ?: "", p.x, p.y + 9f, labP)
@@ -343,12 +401,12 @@ object Exporter {
                             xx += 24f + labP.measureText(nm)
                         }
                     }
-                    else -> c.drawCircle(p.x, p.y, 2f, dotP)
+                    else -> c.drawCircle(p.x, p.y, 11.5f * K * 0.16f, dotP)
                 }
             }
-            c.drawLine(m, ph - m, pw - m, ph - m, line)
-            val ft = doc.optString("foot", "LearnVault") + "   ·   " + doc.optString("pageWord", "Page") + " " + (n + 1) + " " + doc.optString("ofWord", "of") + " " + total
-            c.drawText(ft, m, ph - m + 14f, footP)
+            c.drawLine(m, footLineY, pw - m, footLineY, line)
+            val ft = doc.optString("foot", "LearnVault") + " · " + doc.optString("pageWord", "Page") + " " + (n + 1) + " " + doc.optString("ofWord", "of") + " " + total
+            c.drawText(ft, (pw - footP.measureText(ft)) / 2f, footLineY + 6f * K + 9.5f * K * 0.9f, footP)
             pdf.finishPage(page)
         }
         FileOutputStream(out).use { pdf.writeTo(it) }

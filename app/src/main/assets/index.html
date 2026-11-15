@@ -4,6 +4,10 @@
 .v3res .serif{font-size:16px!important;line-height:1.35}
 .itemttl{font-size:22px;margin:6px 0 12px;line-height:1.3}
 .ntitle{font-size:20px!important;line-height:1.3}
+/* the note page (#pg) gets the same soft peach / blue / green background as the format example, not a flat colour */
+html #pg{background:radial-gradient(70% 38% at -5% 48%,rgba(255,196,160,.75),transparent 72%),radial-gradient(60% 34% at 105% 6%,rgba(206,226,250,.75),transparent 72%),radial-gradient(55% 34% at 108% 66%,rgba(196,226,208,.7),transparent 72%),radial-gradient(50% 30% at 45% 62%,rgba(255,236,200,.55),transparent 72%),radial-gradient(70% 30% at 0% 104%,rgba(255,222,200,.8),transparent 72%),#F7F6F4}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #pg{background:var(--base)}}
+:root[data-theme="dark"] #pg{background:var(--base)}
 
 /* community: photo avatars come back; dark mode cards */
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .ncard{background:#161616;box-shadow:0 10px 30px rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.08)}
@@ -953,7 +957,7 @@ function buildDoc(items,notes,title){const H=dx().H,B=[],lg=lc(S.cfg.lang),G=lg=
  const link=x=>{if(x.url)B.push({t:'meta',s:H.src+': '+x.url})};
  const body=(x,hd)=>{const h=hd||'h2';if(x.summary){B.push({t:h,s:H.sum});String(x.summary).split(/\n{2,}/).forEach(q=>{q=q.trim();if(q)B.push({t:'p',s:q})})}
   if(x.points&&x.points.length){B.push({t:h,s:H.pts});x.points.forEach(q=>B.push({t:'li',s:q}))}
-  if(x.terms&&x.terms.length){B.push({t:h,s:H.terms});x.terms.forEach(z=>B.push({t:'li',s:z.w+' — '+z.m}))}};
+  if(x.terms&&x.terms.length){B.push({t:h,s:H.terms});x.terms.forEach(z=>B.push({t:'li',s:z.w+' — '+z.m,term:1,w:z.w}))}};
  items=items.filter(x=>x.summary);
  if(!items.length&&!notes.length)return null;
  /* one video, nothing else: the simple layout of the sample (title, one line, Summary, Key points, Words to know, link once at the end) */
@@ -1079,8 +1083,8 @@ function docView(x){const H=dx().H,f=(FM.find(z=>z[0]===(S.cfg.fmt||'PDF'))||FM[
  meta=['LearnVault',H.r[x.cls||0],x.platform,x.channel||''].filter(Boolean).join(' · '),
  lnk=x.url?'<div class="v3m" style="margin-top:12px;word-break:break-all">'+H.src+': '+esc(x.url)+'</div>':'';
  const body=(h)=>(pars.length?h(H.sum)+pars.map(q=>'<p>'+esc(q)+'</p>').join(''):'')+(pts.length?h(H.pts)+'<ul>'+pts.map(q=>'<li>'+esc(q)+'</li>').join('')+'</ul>':'')+(tm.length?h(H.terms)+tm.map(z=>'<p><b>'+esc(z.w)+'</b> — '+esc(z.m)+'</p>').join(''):'');
- if(f==='pdf')return '<div class="v3paper" style="font-size:13.5px"><div class="v3bar"></div><div style="font-family:var(--sans);font-size:20px;font-weight:700;line-height:1.3;margin-top:4px">'+esc(T)+'</div><div class="v3m">'+esc(meta)+'</div><hr class="v3r">'+body(t=>'<div class="v3h">'+t+'</div>')+lnk+'<div class="v3ft">LearnVault · '+H.page+' 1 '+H.of+' 1</div></div>';
- if(f==='html')return '<div class="v3web"><div class="v3tb"><i></i><i></i><i></i><span>notes.html</span></div><div class="v3pg" style="font-size:13.5px"><h1 style="font-family:var(--sans);font-size:22px;margin:4px 0">'+esc(T)+'</h1><div class="v3m">'+esc(meta)+'</div>'+body(t=>'<h2>'+t+'</h2>')+lnk+'</div></div>';
+ if(f==='pdf')return '<div class="v3paper"><div class="v3bar"></div><div class="serif" style="font-size:17px;font-weight:600;margin-top:4px">'+esc(T)+'</div><div class="v3m">'+esc(meta)+'</div><hr class="v3r">'+body(t=>'<div class="v3h">'+t+'</div>')+lnk+'<div class="v3ft">LearnVault · '+H.page+' 1 '+H.of+' 1</div></div>';
+ if(f==='html')return '<div class="v3web"><div class="v3tb"><i></i><i></i><i></i><span>notes.html</span></div><div class="v3pg"><h1 class="serif">'+esc(T)+'</h1><div class="v3m">'+esc(meta)+'</div>'+body(t=>'<h2>'+t+'</h2>')+lnk+'</div></div>';
  const nl='\n';
  if(f==='md')return '<pre class="v3md">'+esc('# '+T+nl+nl+'_'+meta+'_'+nl+nl+(pars.length?'## '+H.sum+nl+pars.join(nl+nl)+nl+nl:'')+(pts.length?'## '+H.pts+nl+pts.map(q=>'- '+q).join(nl)+nl+nl:'')+(tm.length?'## '+H.terms+nl+tm.map(z=>'- **'+z.w+'** — '+z.m).join(nl)+nl:'')+(x.url?nl+H.src+': '+x.url:''))+'</pre>';
  return '<pre class="v3tx">'+esc(T+nl+'='.repeat(Math.min(Math.max(T.length,3),40))+nl+meta+nl+nl+(pars.length?H.sum.toUpperCase()+nl+pars.join(nl+nl)+nl+nl:'')+(pts.length?H.pts.toUpperCase()+nl+pts.map(q=>'  * '+q).join(nl)+nl+nl:'')+(tm.length?H.terms.toUpperCase()+nl+tm.map(z=>'  * '+z.w+' — '+z.m).join(nl)+nl:'')+(x.url?nl+H.src+': '+x.url:''))+'</pre>'}
