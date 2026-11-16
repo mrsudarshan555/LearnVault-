@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
+        android:src="@drawable/widget_bg" android:scaleType="fitXY" android:contentDescription="@null" />
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="vertical" android:padding="12dp">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            android:orientation="horizontal">
+
+            <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+                android:orientation="vertical">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="Today" android:textSize="10sp" android:textColor="@color/w_grey" />
+                <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:orientation="horizontal" android:layout_marginTop="2dp">
+                    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:orientation="vertical" android:layout_marginEnd="14dp">
+                        <TextView android:id="@+id/w_nv" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:text="0" android:textSize="22sp" android:textStyle="bold" android:textColor="@color/w_ink" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:text="Videos" android:textSize="10sp" android:textColor="@color/w_grey" />
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:orientation="vertical" android:layout_marginEnd="14dp">
+                        <TextView android:id="@+id/w_nr" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:text="0" android:textSize="22sp" android:textStyle="bold" android:textColor="@color/w_ink" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:text="Reels" android:textSize="10sp" android:textColor="@color/w_grey" />
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:orientation="vertical">
+                        <TextView android:id="@+id/w_ns" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:text="0" android:textSize="22sp" android:textStyle="bold" android:textColor="@color/w_ink" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:text="Shorts" android:textSize="10sp" android:textColor="@color/w_grey" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="match_parent"
+                android:orientation="vertical" android:gravity="end">
+                <LinearLayout android:id="@+id/w_trk" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:orientation="horizontal" android:gravity="center_vertical"
+                    android:background="@drawable/w_btn" android:paddingStart="10dp" android:paddingEnd="12dp"
+                    android:paddingTop="7dp" android:paddingBottom="7dp">
+                    <ImageView android:id="@+id/w_trk_i" android:layout_width="14dp" android:layout_height="14dp"
+                        android:src="@drawable/w_ic_play" android:contentDescription="@null" />
+                    <TextView android:id="@+id/w_trk_t" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp" android:text="Start tracking" android:textSize="12sp"
+                        android:textStyle="bold" android:textColor="@color/w_btn_fg" />
+                </LinearLayout>
+                <TextView android:id="@+id/w_st" android:layout_width="130dp" android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp" android:gravity="end" android:maxLines="2"
+                    android:text="Start tracking to get your notes" android:textSize="9sp" android:textColor="@color/w_grey" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="36dp"
+            android:orientation="horizontal" android:layout_marginTop="4dp">
+            <LinearLayout android:id="@+id/w_ask" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+                android:background="@drawable/w_pill" android:gravity="center_vertical"
+                android:orientation="horizontal" android:paddingStart="8dp" android:paddingEnd="8dp">
+                <ImageView android:layout_width="22dp" android:layout_height="22dp"
+                    android:src="@drawable/widget_logo" android:contentDescription="@null" />
+                <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                    android:layout_marginStart="7dp" android:text="अपनी मेमोरी से पूछिए"
+                    android:textSize="12sp" android:textColor="@color/w_ink" android:maxLines="1" android:ellipsize="end" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/w_link" android:layout_width="wrap_content" android:layout_height="match_parent"
+                android:layout_marginStart="6dp" android:background="@drawable/w_pill" android:gravity="center_vertical"
+                android:orientation="horizontal" android:paddingStart="10dp" android:paddingEnd="11dp">
+                <ImageView android:layout_width="17dp" android:layout_height="17dp"
+                    android:src="@drawable/w_ic_link" android:contentDescription="@null" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp" android:text="Link" android:textSize="12sp" android:textColor="@color/w_ink" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/w_notes" android:layout_width="wrap_content" android:layout_height="match_parent"
+                android:layout_marginStart="6dp" android:background="@drawable/w_pill" android:gravity="center_vertical"
+                android:orientation="horizontal" android:paddingStart="10dp" android:paddingEnd="11dp">
+                <ImageView android:layout_width="17dp" android:layout_height="17dp"
+                    android:src="@drawable/w_ic_doc" android:contentDescription="@null" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp" android:text="Notes" android:textSize="12sp" android:textColor="@color/w_ink" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

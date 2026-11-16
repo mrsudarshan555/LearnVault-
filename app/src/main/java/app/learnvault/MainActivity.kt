@@ -301,7 +301,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    override fun onDestroy() { stopLive(); Tracker.onChange = null; Tracker.onItem = null; try { recognizer?.destroy() } catch (e: Exception) { }; super.onDestroy() }
+    override fun onDestroy() { stopLive(); LvWidget.onState = null; Tracker.onChange = null; Tracker.onItem = null; try { recognizer?.destroy() } catch (e: Exception) { }; super.onDestroy() }
 
     @SuppressLint("SetJavaScriptEnabled")
     @Suppress("DEPRECATION")
@@ -372,6 +372,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         Reminder.schedule(applicationContext)
+        Tracker.onWidget = { LvWidget.refresh(applicationContext) }
         Tracker.onChange = { js("window.lvTrackState&&lvTrackState(" + Tracker.on + "," + JSONObject.quote(Tracker.msg) + ")"); if (pageReady) js("window.lvRefresh&&lvRefresh()") }
         Tracker.onItem = { id -> io.execute { enrich(id) } }
         web.addJavascriptInterface(Bridge(), "Android")
@@ -404,8 +405,24 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (waitingOverlay) { waitingOverlay = false; if (pageReady) js("window.lvOverlayBack&&lvOverlayBack(" + canOverlay() + ")") }
-        if (pageReady) js("window.lvRefresh&&lvRefresh()")
+        LvWidget.onState = { pushWidgetState() }
+        if (pageReady) { pushWidgetState(); js("window.lvRefresh&&lvRefresh()") }
         enrichAll()
+    }
+
+    /** {"added","canPin","sdk","ever","dismissed","back"} for the widget teaching card. */
+    private fun widgetJson(): String {
+        val added = LvWidget.isAdded(this)
+        if (added && !store.widgetAdded) store.widgetAdded = true
+        val canPin = Build.VERSION.SDK_INT >= 26 && try {
+            android.appwidget.AppWidgetManager.getInstance(this).isRequestPinAppWidgetSupported()
+        } catch (e: Throwable) { false }
+        return JSONObject().put("added", added).put("canPin", canPin).put("sdk", Build.VERSION.SDK_INT)
+            .put("ever", store.widgetAdded).put("dismissed", store.widgetDismissed).put("back", store.widgetBack).toString()
+    }
+
+    private fun pushWidgetState() {
+        if (pageReady) js("window.lvWidgetState&&lvWidgetState(" + JSONObject.quote(widgetJson()) + ")")
     }
 
     private fun js(code: String) { web.post { web.evaluateJavascript(code, null) } }
@@ -497,6 +514,14 @@ class MainActivity : AppCompatActivity() {
 
     /** Share-to-Learn: a link shared from YouTube/Instagram/etc. is counted as one item. */
     private fun handleIntent(i: Intent?) {
+        // taps on the home-screen widget
+        val wa = i?.action
+        if (i != null && wa != null && (wa == LvWidget.ACT_ASK || wa == LvWidget.ACT_LINK || wa == LvWidget.ACT_NOTES || wa == LvWidget.ACT_TRACK)) {
+            i.action = null
+            if (wa == LvWidget.ACT_TRACK) store.watch = true
+            js("window.lvWidget&&lvWidget(" + JSONObject.quote(wa.substringAfterLast('.').lowercase()) + ")")
+            return
+        }
         if (i != null && (i.action == Intent.ACTION_SEND || i.action == Intent.ACTION_VIEW) && i.type == "application/pdf") {
             val u: Uri? = if (i.action == Intent.ACTION_VIEW) i.data else streamUri(i)
             i.action = null
@@ -838,6 +863,26 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun trackChoice(): String = JSONObject().put("v", if (store.trkVideos) 1 else 0).put("r", if (store.trkReels) 1 else 0).toString()
         @JavascriptInterface fun setTrackChoice(v: Boolean, r: Boolean) { if (v || r) { store.trkVideos = v; store.trkReels = r } }
         @JavascriptInterface fun stopTracking() { startService(Intent(applicationContext, CaptureService::class.java).setAction("STOP")) }
+        // ---------- home-screen widget teaching ----------
+        @JavascriptInterface fun widgetState(): String = widgetJson()
+
+        /** Asks the system to show its own "Add widget?" box. Gives false at once when this phone cannot do that (Android 7, 8 without launcher support). */
+        @JavascriptInterface fun addWidget(): Boolean {
+            if (Build.VERSION.SDK_INT < 26) return false
+            runOnUiThread {
+                try {
+                    val am = android.appwidget.AppWidgetManager.getInstance(this@MainActivity)
+                    if (am.isRequestPinAppWidgetSupported()) {
+                        am.requestPinAppWidget(android.content.ComponentName(this@MainActivity, LvWidget::class.java), null, null)
+                    }
+                } catch (e: Throwable) { }
+            }
+            return try { android.appwidget.AppWidgetManager.getInstance(this@MainActivity).isRequestPinAppWidgetSupported() } catch (e: Throwable) { false }
+        }
+
+        /** The learner closed the card with the small x. */
+        @JavascriptInterface fun widgetDismiss() { store.widgetDismissed = store.widgetDismissed + 1 }
+
         @JavascriptInterface fun trackState(): String = Tracker.stateJson()
         /** Reel counter (Accessibility Service): is it switched on in the phone settings, and open that screen. */
         @JavascriptInterface fun reelWatchOn(): Boolean = try {

@@ -304,6 +304,23 @@ class TrackOverlay(private val ctx: Context, private val onStop: () -> Unit) {
         card.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         paintChips()
 
+        // c2. the same shortcuts as the home-screen widget: Ask / Link / Notes
+        val row2 = LinearLayout(ctx); row2.orientation = LinearLayout.HORIZONTAL
+        fun go(act: String?) {
+            main.post {
+                try {
+                    val i = if (act == null) Intent(ctx, AskStartActivity::class.java)
+                        else Intent(ctx, MainActivity::class.java).setAction(act).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (e: Throwable) { }
+            }
+        }
+        row2.addView(chip("Ask") { go(null) }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(3) })
+        row2.addView(chip("Link") { go(LvWidget.ACT_LINK) }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(3); marginEnd = dp(3) })
+        row2.addView(chip("Notes") { go(LvWidget.ACT_NOTES) }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(3) })
+        for (i in 0 until row2.childCount) row2.getChildAt(i).background = GradientDrawable().apply { setColor(Color.parseColor("#14110F0D")); cornerRadius = dpf(18f) }
+        card.addView(row2, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+
         // d. Cut / Hide
         val hide = label("Cut / Hide", 13f, true, ink)
         hide.gravity = Gravity.CENTER

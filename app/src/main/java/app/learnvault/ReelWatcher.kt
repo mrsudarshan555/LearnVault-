@@ -42,7 +42,7 @@ class ReelWatcher : AccessibilityService() {
 
     private fun on(): Boolean {
         val n = System.currentTimeMillis()
-        if (n - enabledAt > 3000) { enabledAt = n; enabled = Store(this).trkReels }
+        if (recheck || n - enabledAt > 3000) { recheck = false; enabledAt = n; val st = Store(this); enabled = st.trkReels && st.watch }
         return enabled
     }
 
@@ -77,6 +77,8 @@ class ReelWatcher : AccessibilityService() {
     }
 
     private fun check() {
+        // Stop was pressed: finish quietly, read nothing more, schedule nothing more
+        if (!on()) { if (inReel) leave(); return }
         val root = rootInActiveWindow ?: return
         if (root.packageName?.toString() != pkg) return
         val s = Scan(pkg, resources.displayMetrics.heightPixels, resources.displayMetrics.widthPixels)
@@ -176,6 +178,8 @@ class ReelWatcher : AccessibilityService() {
     }
 
     companion object {
+        /** Set whenever the Start/Stop switch changes, so the service obeys at once (not after the old 3 second cache). */
+        @Volatile var recheck = true
         val APPS = setOf("com.google.android.youtube", "com.instagram.android", "com.instagram.lite", "com.facebook.katana",
             "com.facebook.lite", "com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.snapchat.android")
         val NAMES = mapOf("com.google.android.youtube" to "YouTube", "com.instagram.android" to "Instagram", "com.instagram.lite" to "Instagram",

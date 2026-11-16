@@ -1,0 +1,164 @@
+package app.learnvault
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import android.view.View
+import android.widget.RemoteViews
+import java.util.Calendar
+
+/**
+ * Home-screen widget (4 x 2): today's Videos / Reels / Shorts, Start / Stop tracking, "ask your memory", Link, Notes.
+ * Android 10+: Start asks for permissions on the home screen itself (see-through QuickStartActivity) and never opens the app. Android 9 and older (no audio capture): tracking = the
+ * Reel counter (Accessibility service); Start turns it on, or opens the Accessibility settings if it is not enabled yet.
+ */
+class LvWidget : AppWidgetProvider() {
+    override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) {
+        hook(ctx)
+        for (id in ids) m.updateAppWidget(id, build(ctx))
+        notifyState()
+    }
+
+    /** First widget put on the home screen. */
+    override fun onEnabled(ctx: Context) {
+        try { Store(ctx).widgetAdded = true } catch (e: Throwable) { }
+        notifyState()
+    }
+
+    /** Last widget taken off the home screen. */
+    override fun onDisabled(ctx: Context) {
+        try { val s = Store(ctx); s.widgetBack = s.widgetBack + 1 } catch (e: Throwable) { }
+        notifyState()
+    }
+
+    override fun onDeleted(ctx: Context, ids: IntArray) {
+        notifyState()
+    }
+
+    override fun onReceive(ctx: Context, i: Intent) {
+        super.onReceive(ctx, i)
+        hook(ctx)
+        if (i.action == ACTION_TOGGLE) {
+            val st = Store(ctx)
+            if (isOn(ctx)) {
+                // stop
+                st.watch = false
+                try { ctx.startService(Intent(ctx, CaptureService::class.java).setAction("STOP")) } catch (e: Throwable) { }
+                if (Build.VERSION.SDK_INT < 29) Tracker.set(false, "Idle")
+            } else if (Build.VERSION.SDK_INT < 29 && accessibilityOn(ctx)) {
+                st.watch = true
+                Tracker.set(true, "Counting reels and shorts")
+            }
+            refresh(ctx)
+        }
+    }
+
+    companion object {
+        const val ACTION_TOGGLE = "app.learnvault.WIDGET_TOGGLE"
+        const val ACT_ASK = "app.learnvault.ASK"
+        const val ACT_LINK = "app.learnvault.LINK"
+        const val ACT_NOTES = "app.learnvault.NOTES"
+        const val ACT_TRACK = "app.learnvault.TRACK"
+
+        /** The app sets this while it is open, so the teaching card can appear / disappear at once. */
+        @Volatile var onState: (() -> Unit)? = null
+
+        private fun notifyState() { try { onState?.invoke() } catch (e: Throwable) { } }
+
+        fun isAdded(ctx: Context): Boolean = try {
+            val app = ctx.applicationContext
+            AppWidgetManager.getInstance(app).getAppWidgetIds(ComponentName(app, LvWidget::class.java)).isNotEmpty()
+        } catch (e: Throwable) { false }
+
+        private fun hook(ctx: Context) {
+            val app = ctx.applicationContext
+            if (Tracker.onWidget == null) Tracker.onWidget = { refresh(app) }
+        }
+
+        fun accessibilityOn(ctx: Context): Boolean = try {
+            val s = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+            s.contains(ctx.packageName + "/") && s.contains("ReelWatcher")
+        } catch (e: Exception) { false }
+
+        /** Tracking is on: audio tracking is running, or (Android 9 and older) the Reel counter is enabled and not switched off here. */
+        fun isOn(ctx: Context): Boolean =
+            Tracker.on || (Build.VERSION.SDK_INT < 29 && accessibilityOn(ctx) && Store(ctx).watch)
+
+        fun refresh(ctx: Context) {
+            try {
+                val app = ctx.applicationContext
+                val m = AppWidgetManager.getInstance(app)
+                val ids = m.getAppWidgetIds(ComponentName(app, LvWidget::class.java))
+                if (ids.isEmpty()) return
+                val rv = build(app)
+                for (id in ids) m.updateAppWidget(id, rv)
+            } catch (e: Throwable) { }
+        }
+
+        private fun flags() = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
+
+        private fun openApp(ctx: Context, action: String, code: Int): PendingIntent =
+            PendingIntent.getActivity(ctx, code,
+                Intent(ctx, MainActivity::class.java).setAction(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), flags())
+
+        private fun counts(ctx: Context): IntArray {
+            val c = IntArray(3)
+            try {
+                val day = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
+                val a = Store(ctx).all()
+                for (i in 0 until a.length()) {
+                    val x = a.optJSONObject(i) ?: continue
+                    if (x.optLong("t") >= day) c[x.optInt("kind", 0).coerceIn(0, 2)]++
+                }
+            } catch (e: Throwable) { }
+            return c
+        }
+
+        fun build(ctx: Context): RemoteViews {
+            val rv = RemoteViews(ctx.packageName, R.layout.widget_lv)
+            val c = counts(ctx)
+            rv.setTextViewText(R.id.w_nv, c[0].toString())
+            rv.setTextViewText(R.id.w_nr, c[1].toString())
+            rv.setTextViewText(R.id.w_ns, c[2].toString())
+            val on = isOn(ctx)
+            val old = Build.VERSION.SDK_INT < 29
+            if (on) {
+                rv.setInt(R.id.w_trk, "setBackgroundResource", R.drawable.w_btn_on)
+                rv.setImageViewResource(R.id.w_trk_i, R.drawable.w_ic_stop)
+                rv.setTextViewText(R.id.w_trk_t, "Stop")
+                rv.setTextColor(R.id.w_trk_t, 0xFFFFFFFF.toInt())
+                rv.setTextViewText(R.id.w_st, if (old) "● Counting reels and shorts" else "● Listening · notes are being made")
+                rv.setOnClickPendingIntent(R.id.w_trk, PendingIntent.getBroadcast(ctx, 1,
+                    Intent(ctx, LvWidget::class.java).setAction(ACTION_TOGGLE), flags()))
+            } else {
+                rv.setInt(R.id.w_trk, "setBackgroundResource", R.drawable.w_btn)
+                rv.setImageViewResource(R.id.w_trk_i, R.drawable.w_ic_play)
+                rv.setTextViewText(R.id.w_trk_t, "Start tracking")
+                rv.setTextColor(R.id.w_trk_t, ctx.resources.getColor(R.color.w_btn_fg))
+                if (old && !accessibilityOn(ctx)) {
+                    rv.setTextViewText(R.id.w_st, "Turn on LearnVault in Accessibility to start")
+                    rv.setOnClickPendingIntent(R.id.w_trk, PendingIntent.getActivity(ctx, 2,
+                        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags()))
+                } else if (old) {
+                    rv.setTextViewText(R.id.w_st, "Start tracking to get your notes")
+                    rv.setOnClickPendingIntent(R.id.w_trk, PendingIntent.getBroadcast(ctx, 1,
+                        Intent(ctx, LvWidget::class.java).setAction(ACTION_TOGGLE), flags()))
+                } else {
+                    rv.setTextViewText(R.id.w_st, "Start tracking to get your notes")
+                    rv.setOnClickPendingIntent(R.id.w_trk, PendingIntent.getActivity(ctx, 3,
+                        Intent(ctx, QuickStartActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION), flags()))
+                }
+            }
+            rv.setOnClickPendingIntent(R.id.w_ask, PendingIntent.getActivity(ctx, 4,
+                Intent(ctx, AskStartActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION), flags()))
+            rv.setOnClickPendingIntent(R.id.w_link, openApp(ctx, ACT_LINK, 5))
+            rv.setOnClickPendingIntent(R.id.w_notes, openApp(ctx, ACT_NOTES, 6))
+            return rv
+        }
+    }
+}

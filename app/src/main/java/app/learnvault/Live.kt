@@ -139,9 +139,9 @@ class LiveSession(
             .put("model", MODELS[modelIx])
             .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", sys))))
             .put("generation_config", gen)
-            .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", tools)))
             .put("input_audio_transcription", JSONObject())
             .put("output_audio_transcription", JSONObject())
+        if (tools.length() > 0) setup.put("tools", JSONArray().put(JSONObject().put("functionDeclarations", tools)))
         return JSONObject().put("setup", setup).toString()
     }
 

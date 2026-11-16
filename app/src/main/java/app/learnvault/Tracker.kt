@@ -38,7 +38,10 @@ object Tracker {
     /** The floating panel is told about every change worth redrawing (set by the overlay while it is shown). */
     @Volatile var onOverlay: (() -> Unit)? = null
 
-    fun set(isOn: Boolean, m: String) { on = isOn; msg = m; onChange?.invoke(); onOverlay?.invoke() }
+    /** The home-screen widget is told about every change (set by the widget itself). */
+    @Volatile var onWidget: (() -> Unit)? = null
+
+    fun set(isOn: Boolean, m: String) { on = isOn; msg = m; onChange?.invoke(); onOverlay?.invoke(); onWidget?.invoke() }
     fun stateJson(): String = JSONObject().put("on", on).put("msg", msg).put("skipped", skipped).toString()
 
     private val q = ArrayBlockingQueue<Pair<ShortArray, Long>>(3)

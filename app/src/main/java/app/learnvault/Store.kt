@@ -8,6 +8,8 @@ import java.util.Calendar
 
 /** Counted videos/reels/shorts + small settings, kept as JSON in private app storage. */
 class Store(ctx: Context) {
+    private val app: Context = ctx.applicationContext
+    private fun tell() { try { LvWidget.refresh(app) } catch (e: Throwable) { } }
     private val sp = ctx.getSharedPreferences("lv_native", Context.MODE_PRIVATE)
     private val shots = File(ctx.filesDir, "shots")
     private fun dropShot(id: String) { try { File(shots, "$id.jpg").delete() } catch (e: Exception) { } }
@@ -29,7 +31,7 @@ class Store(ctx: Context) {
             val x = a.getJSONObject(i)
             if (x.optString("url") == o.optString("url") && x.optLong("t") >= day) return false
         }
-        a.put(o); save(a); return true
+        a.put(o); save(a); tell(); return true
     }
 
     /** The item with this link that was counted today, if any. */
@@ -70,7 +72,7 @@ class Store(ctx: Context) {
         dropShot(id)
         val a = all(); val n = JSONArray()
         for (i in 0 until a.length()) if (a.getJSONObject(i).optString("id") != id) n.put(a.getJSONObject(i))
-        save(n)
+        save(n); tell()
     }
 
     @Synchronized fun clear() { sp.edit().remove("items").apply(); try { shots.listFiles()?.forEach { it.delete() } } catch (e: Exception) { } }
@@ -141,6 +143,21 @@ class Store(ctx: Context) {
         }
         return c
     }
+
+    /** Tracking switch for the Reel counter (Accessibility). The widget's Stop turns it off, Start turns it on. */
+    /** Home-screen widget teaching: ever added, how many times the card was closed, how many times it was removed again. */
+    var widgetAdded: Boolean
+        get() = sp.getBoolean("w_added", false)
+        set(v) { sp.edit().putBoolean("w_added", v).apply() }
+    var widgetDismissed: Int
+        get() = sp.getInt("w_dismiss", 0)
+        set(v) { sp.edit().putInt("w_dismiss", v).apply() }
+    var widgetBack: Int
+        get() = sp.getInt("w_back", 0)
+        set(v) { sp.edit().putInt("w_back", v).apply() }
+    var watch: Boolean
+        get() = sp.getBoolean("watch", true)
+        set(v) { sp.edit().putBoolean("watch", v).apply(); ReelWatcher.recheck = true }
 
     var wifiOnly: Boolean
         get() = sp.getBoolean("wifi", false)
