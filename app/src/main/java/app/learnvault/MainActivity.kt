@@ -331,6 +331,7 @@ class MainActivity : AppCompatActivity() {
 
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/shots/", WebViewAssetLoader.InternalStoragePathHandler(this, Shots.dir(this)))
             .build()
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
@@ -381,6 +382,17 @@ class MainActivity : AppCompatActivity() {
                 web.evaluateJavascript("(window.lvBack&&lvBack())") { r -> if (r != "true") finish() }
             }
         })
+    }
+
+    private fun pdfPageCount(path: String): Int {
+        var pfd: android.os.ParcelFileDescriptor? = null
+        return try {
+            pfd = android.os.ParcelFileDescriptor.open(File(path), android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+            val r = android.graphics.pdf.PdfRenderer(pfd)
+            val n = r.pageCount
+            r.close()
+            n
+        } catch (e: Throwable) { 0 } finally { try { pfd?.close() } catch (e: Throwable) { } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -532,6 +544,16 @@ class MainActivity : AppCompatActivity() {
      * YouTube: Gemini watches the video itself (topic, summary, key points, rating). If it cannot open the video
      * (private, too long, blocked) we fall back to captions / description. Other apps: only title + preview are public.
      */
+    /** Tells the page how far the note is (0..100), or -1 to hide the bar. */
+    private fun pct(id: String, p: Int, t: String) { js("window.lvPct&&lvPct(" + JSONObject.quote(id) + "," + p + "," + JSONObject.quote(t) + ")") }
+
+    /** No safe way to write this note: keep the item counted, but no note and it is left out of PDFs. */
+    private fun noteSkipped(id: String, why: String) {
+        store.update(id, JSONObject().put("ai", 1).put("nopdf", 1).put("summary", why).put("src", "none").put("topic", "").put("points", JSONArray()).put("terms", JSONArray()))
+        NoteProgress.problem(id, "No note: could not hear it"); pct(id, -1, "")
+        js("window.lvRefresh&&lvRefresh()")
+    }
+
     private fun enrich(id: String) {
         if (!inFlight.add(id)) return        // the same video is never written twice at once
         try { enrichNow(id) } finally { inFlight.remove(id) }
@@ -542,17 +564,32 @@ class MainActivity : AppCompatActivity() {
         if (cur.optInt("ai") == 1 || cur.optInt("aiErr") == 1) return
         val key = store.key
         if (key.isBlank()) NoteProgress.problem(id, "Add your Gemini key to write notes")
-        else if (!networkOk()) NoteProgress.problem(id, "No internet, note will wait")
-        if (key.isBlank() || !networkOk()) { js("window.lvRefresh&&lvRefresh()"); return }
+        else if (!networkOk()) NoteProgress.problem(id, "No internet, note will wait"); pct(id, -1, "")
+        if (key.isBlank() || !networkOk()) { pct(id, -1, ""); js("window.lvRefresh&&lvRefresh()"); return }
+        pct(id, 5, "Starting")
 
         var title = cur.optString("title")
         var channel = cur.optString("channel")
-        val url = cur.optString("url")
+        var url = cur.optString("url")
         val platform = cur.optString("platform")
-        val audio = cur.optInt("aud") == 1
+        var audio = cur.optInt("aud") == 1
         val lang = cur.optString("olang").ifBlank { store.lang }
         val kind = listOf("video", "reel", "short")[cur.optInt("kind").coerceIn(0, 2)]
-        if (!audio && platform == "YouTube" && channel.isEmpty()) {
+        // A reel the phone could not hear: NEVER write a note from its on-screen title alone (that is how wrong notes appear).
+        // Find the very same video on YouTube and let Gemini WATCH it. If it cannot be found, say so and make no note.
+        if (!audio && cur.optInt("rl") == 1 && url.isBlank()) {
+            if (platform != "YouTube") { noteSkipped(id, "This reel could not be heard, so no note was written. Paste its link to get a full note."); return }
+            pct(id, 12, "Finding the video")
+            val found = Ai.findOnYoutube(title.ifBlank { cur.optString("cap") }, channel)
+            if (found == null) { noteSkipped(id, "This short could not be heard or found, so no note was written. Paste its link to get a full note."); return }
+            url = found
+            store.update(id, JSONObject().put("url", found))
+            // now the real length is known: a short watched for less than 60% of it gets no note (and no PDF)
+            val len = Ai.youtubeLength(found)
+            val seen = cur.optInt("dur")
+            if (len > 0 && cur.optDouble("prog", -1.0) < 0.0 && seen < len * 0.6) { store.delete(id); pct(id, -1, ""); js("window.lvRefresh&&lvRefresh()"); return }
+        }
+        if (!audio && platform == "YouTube" && (channel.isEmpty() || cur.optInt("rl") == 1)) {
             Ai.youtubeInfo(url)?.let { (t, c) ->
                 if (t.isNotBlank()) title = t
                 channel = c
@@ -560,13 +597,13 @@ class MainActivity : AppCompatActivity() {
                 NoteProgress.title(id, title)
             }
         }
-        NoteProgress.step(id, 35)
+        NoteProgress.step(id, 35); pct(id, 35, "Video found")
 
         var src = "title"
         var extra = ""
         val watch = if (!audio && platform == "YouTube") Ai.ytWatchUrl(url) else null
         var r: Ai.Result
-        NoteProgress.step(id, 60)
+        NoteProgress.step(id, 60); pct(id, 60, "Gemini is watching it")
         if (watch != null) {
             watchLock.acquireUninterruptibly()
             r = try { Ai.analyze(key, store.goal, lang, title, channel, platform, kind, "", "title", recent(id), store.mode, watch) } finally { watchLock.release() }
@@ -578,43 +615,49 @@ class MainActivity : AppCompatActivity() {
         } else {
             if (audio) { extra = cur.optString("tx"); src = "transcript" }
             else if (platform == "YouTube") Ai.youtubeText(url)?.let { (k, t) -> src = k; extra = t }
-            r = Ai.analyze(key, store.goal, lang, title, channel, platform, kind, extra, src, recent(id), store.mode)
+            // a reel's on-screen title is not trusted: with real words the note comes from the words only
+            val aiTitle = if (audio && cur.optInt("rl") == 1) "" else title
+            r = Ai.analyze(key, store.goal, lang, aiTitle, if (aiTitle.isEmpty()) "" else channel, platform, kind, extra, src, recent(id), store.mode)
         }
 
         val d = r.data
         if (d != null && d.optString("summary").isNotBlank()) {
             val topic = d.optString("topic").take(40)
             val f = JSONObject().put("ai", 1).put("src", src).put("topic", topic)
-                .put("summary", d.optString("summary").take(3500))
+                .put("summary", d.optString("summary").take(9000))
                 .put("why", d.optString("why").take(200))
             // a clear AI title only replaces a placeholder like "YouTube video"; the real title stays
             val generic = cur.optString("title").let { t -> t.isBlank() || t == platform || t.startsWith("$platform ") && t.length <= platform.length + 7 }
             val chosenLang = lang != "Auto" && lang.isNotBlank()
-            if ((generic || chosenLang) && d.optString("title").isNotBlank()) {
+            if ((generic || chosenLang || (audio && cur.optInt("rl") == 1)) && d.optString("title").isNotBlank()) {
                 if (!generic && cur.optString("otitle").isBlank()) f.put("otitle", cur.optString("title"))
                 f.put("title", d.optString("title").take(100))
             }
             d.optJSONArray("tags")?.let { tg -> val have = store.get(id)?.optJSONArray("tags"); if (tg.length() > 0 && (have == null || have.length() == 0)) f.put("tags", tg) }
             d.optJSONArray("points")?.let { f.put("points", it) }
             d.optJSONArray("terms")?.let { f.put("terms", it) }
+            d.optJSONArray("sections")?.let { f.put("sections", it) }
+            d.optJSONArray("todo")?.let { f.put("todo", it) }
+            if (d.optString("sh").isNotBlank()) f.put("sh", d.optString("sh").take(40))
+            if (d.optString("th").isNotBlank()) f.put("th", d.optString("th").take(40))
             val latest = store.get(id)
             if (latest != null && latest.optInt("manual") != 1) f.put("cls", d.optInt("cls", 1).coerceIn(0, 2))
             if (latest != null && latest.optString("folder").isBlank()) f.put("folder", topic)
             store.update(id, f)
-            NoteProgress.done(id, f.optString("title", ""))
+            NoteProgress.done(id, f.optString("title", "")); pct(id, 100, "Note ready")
             js("window.lvRefresh&&lvRefresh()")
         } else if (r.error == "key") {
-            NoteProgress.problem(id, "Gemini key was rejected")
+            NoteProgress.problem(id, "Gemini key was rejected"); pct(id, -1, "")
             js("window.lvRefresh&&lvRefresh('Gemini key was rejected. Check it in Settings.')")
         } else if (r.error == "rate") {
-            NoteProgress.problem(id, "Gemini is busy, will retry")
+            NoteProgress.problem(id, "Gemini is busy, will retry"); pct(id, -1, "")
             js("window.lvRefresh&&lvRefresh('Gemini is busy (free limit). It will try again when you open the app.')")
         } else if (r.error == "network") {
             NoteProgress.problem(id, "No internet, note will wait")
             js("window.lvRefresh&&lvRefresh('No internet. AI will try again when you open the app.')")
         } else {
             store.update(id, JSONObject().put("aiErr", 1))
-            NoteProgress.problem(id, "Note could not be written")
+            NoteProgress.problem(id, "Note could not be written"); pct(id, -1, "")
             js("window.lvRefresh&&lvRefresh(" + JSONObject.quote("AI could not finish this one (" + (r.error ?: "format") + "). Use “Write summary again”.") + ")")
         }
     }
@@ -820,6 +863,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun setClass(id: String, cls: Int) = store.setClass(id, cls)
         @JavascriptInterface fun deleteItem(id: String) = store.delete(id)
         @JavascriptInterface fun wipe() = store.clear()
+        @JavascriptInterface fun clearShots() = store.clearShots()
         @JavascriptInterface fun hasKey(): Boolean = store.key.isNotBlank()
 
         @JavascriptInterface fun setKey(k: String) {
@@ -1010,15 +1054,59 @@ class MainActivity : AppCompatActivity() {
         }
 
         /** Builds PDF / Markdown / HTML / text from the model the page sends, then opens the share sheet. */
+        @JavascriptInterface fun pdfPages(path: String): Int = pdfPageCount(path)
+
+        /** One page of a PDF as a JPEG data URL (white background), [w] pixels wide. Empty text if it cannot be drawn. */
+        @JavascriptInterface fun pdfPage(path: String, i: Int, w: Int): String {
+            var pfd: android.os.ParcelFileDescriptor? = null
+            var r: android.graphics.pdf.PdfRenderer? = null
+            try {
+                pfd = android.os.ParcelFileDescriptor.open(File(path), android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+                r = android.graphics.pdf.PdfRenderer(pfd)
+                if (i < 0 || i >= r.pageCount) return ""
+                val pg = r.openPage(i)
+                try {
+                    val ww = w.coerceIn(300, 1400)
+                    val hh = (ww.toFloat() * pg.height / pg.width).toInt()
+                    val bmp = Bitmap.createBitmap(ww, hh, Bitmap.Config.ARGB_8888)
+                    bmp.eraseColor(android.graphics.Color.WHITE)
+                    pg.render(bmp, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    val bo = ByteArrayOutputStream()
+                    bmp.compress(Bitmap.CompressFormat.JPEG, 88, bo)
+                    bmp.recycle()
+                    return "data:image/jpeg;base64," + Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP)
+                } finally { pg.close() }
+            } catch (e: Throwable) { return "" }
+            finally { try { r?.close() } catch (e: Throwable) { }; try { pfd?.close() } catch (e: Throwable) { } }
+        }
+
+        /** mode "share" = share sheet, "view" = open in another app. */
+        @JavascriptInterface fun fileAction(path: String, mime: String, mode: String): Boolean {
+            return try {
+                val f = File(path)
+                if (!f.exists()) return false
+                val uri = FileProvider.getUriForFile(applicationContext, applicationContext.packageName + ".files", f)
+                val i = if (mode == "view") Intent(Intent.ACTION_VIEW).apply { setDataAndType(uri, mime); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                        else Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = mime; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "LearnVault").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                runOnUiThread { try { startActivity(i) } catch (e: Exception) { js("toast(" + JSONObject.quote("No app found to open this file") + ")") } }
+                true
+            } catch (e: Exception) { false }
+        }
+
         @JavascriptInterface fun exportDoc(fmt: String, json: String) {
             Thread {
                 try {
                     val res = Exporter.export(applicationContext, fmt, JSONObject(json))
                     runOnUiThread {
-                        try {
-                            startActivity(Intent.createChooser(res.share, "LearnVault").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-                        } catch (e: Exception) { }
-                        js("lvRefresh(" + JSONObject.quote(res.msg) + ")")
+                        if (res.file.name.endsWith(".pdf") && pdfPageCount(res.file.absolutePath) > 0) {
+                            // a PDF opens inside LearnVault (viewer page); sharing is a button there
+                            js("lvPdfOpen(" + JSONObject.quote(res.file.absolutePath) + "," + JSONObject.quote(res.file.name) + "," + JSONObject.quote(res.mime) + "," + JSONObject.quote(res.msg) + ")")
+                        } else {
+                            try {
+                                startActivity(Intent.createChooser(res.share, "LearnVault").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                            } catch (e: Exception) { }
+                            js("lvRefresh(" + JSONObject.quote(res.msg) + ")")
+                        }
                     }
                 } catch (e: Exception) {
                     js("lvRefresh(" + JSONObject.quote("Export failed: " + (e.message ?: "error")) + ")")

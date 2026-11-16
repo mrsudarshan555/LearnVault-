@@ -3,11 +3,14 @@ package app.learnvault
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.Calendar
 
 /** Counted videos/reels/shorts + small settings, kept as JSON in private app storage. */
 class Store(ctx: Context) {
     private val sp = ctx.getSharedPreferences("lv_native", Context.MODE_PRIVATE)
+    private val shots = File(ctx.filesDir, "shots")
+    private fun dropShot(id: String) { try { File(shots, "$id.jpg").delete() } catch (e: Exception) { } }
 
     @Synchronized fun all(): JSONArray =
         try { JSONArray(sp.getString("items", "[]")) } catch (e: Exception) { JSONArray() }
@@ -64,12 +67,19 @@ class Store(ctx: Context) {
         update(id, JSONObject().put("cls", cls.coerceIn(0, 2)).put("manual", 1))
 
     @Synchronized fun delete(id: String) {
+        dropShot(id)
         val a = all(); val n = JSONArray()
         for (i in 0 until a.length()) if (a.getJSONObject(i).optString("id") != id) n.put(a.getJSONObject(i))
         save(n)
     }
 
-    @Synchronized fun clear() { sp.edit().remove("items").apply() }
+    @Synchronized fun clear() { sp.edit().remove("items").apply(); try { shots.listFiles()?.forEach { it.delete() } } catch (e: Exception) { } }
+
+    /** Remove all saved reel pictures but keep the notes. */
+    @Synchronized fun clearShots() {
+        try { shots.listFiles()?.forEach { it.delete() } } catch (e: Exception) { }
+        val a = all(); for (i in 0 until a.length()) { val x = a.getJSONObject(i); if (x.optString("thumb").contains("/shots/")) x.remove("thumb") }; save(a)
+    }
 
     var key: String
         get() = sp.getString("gkey", "") ?: ""   // Gemini key (the old "key" was a Claude key and is ignored)

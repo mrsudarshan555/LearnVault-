@@ -256,6 +256,62 @@ object Ai {
     }
 
     /** YouTube title + channel (no key needed). Null for other sites or on failure. */
+    // ---------- find the same video on YouTube from its on-screen title ----------
+
+    private fun words(t: String): Set<String> =
+        t.lowercase().replace(Regex("#\\S+"), " ").replace("…", " ").replace("...", " ")
+            .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }.toSet()
+
+    /** 0..1: how much of the SHORTER title is found in the other one (the on-screen title is often cut with "…"). */
+    private fun overlap(a: String, b: String): Float {
+        val x = words(a); val y = words(b)
+        if (x.size < 2 || y.size < 2) return 0f
+        return x.intersect(y).size.toFloat() / minOf(x.size, y.size)
+    }
+
+    /**
+     * The phone could not hear this reel (Android 9, or silent), so find the SAME video on YouTube by its title and
+     * channel. Returns a watch link only when the title really matches (and the channel, if we know it), else null,
+     * so a note is never written about a wrong video.
+     */
+    fun findOnYoutube(title: String, channel: String): String? = try {
+        val q = (title.replace(Regex("#\\S+"), " ").replace("…", " ").replace("...", " ") + " " + channel).trim().take(120)
+        if (words(title).size < 2) null else {
+            val (code, html) = http("GET", "https://www.youtube.com/results?search_query=" + URLEncoder.encode(q, "UTF-8"),
+                mapOf("User-Agent" to UA, "Accept-Language" to "en-US,en;q=0.9", "Cookie" to "CONSENT=YES+1; SOCS=CAI"), null)
+            if (code != 200) null else {
+                // every result: its video id and the title written next to it
+                val seen = LinkedHashSet<String>(); var bestId = ""; var best = 0f
+                for (m in Regex("\"videoId\":\"([A-Za-z0-9_-]{11})\"").findAll(html)) {
+                    val id = m.groupValues[1]
+                    if (!seen.add(id) || seen.size > 12) { if (seen.size > 12) break else continue }
+                    val tail = html.substring(m.range.last, minOf(html.length, m.range.last + 900))
+                    val t = Regex("(?:\"text\":\"|\"simpleText\":\"|\"headline\":\\{\"simpleText\":\")((?:[^\"\\\\]|\\\\.)*)\"").find(tail)?.groupValues?.get(1) ?: continue
+                    val tt = try { JSONObject("{\"a\":\"$t\"}").optString("a") } catch (e: Exception) { t }
+                    val sc = overlap(title, tt)
+                    if (sc > best) { best = sc; bestId = id }
+                }
+                if (best < 0.7f || bestId.isEmpty()) null else {
+                    val link = "https://www.youtube.com/watch?v=$bestId"
+                    val info = youtubeInfo(link)
+                    // the real title of that video must match too, and so must the channel when the phone gave one
+                    if (info == null || overlap(title, info.first) < 0.7f) null
+                    else if (channel.isNotBlank() && info.second.isNotBlank() &&
+                        !info.second.lowercase().replace(" ", "").let { a -> val c = channel.lowercase().replace("@", "").replace(" ", ""); a.contains(c) || c.contains(a) }) null
+                    else link
+                }
+            }
+        }
+    } catch (e: Exception) { null }
+
+    /** Length of a YouTube video in seconds, or 0 when unknown. */
+    fun youtubeLength(videoUrl: String): Int = try {
+        val (code, html) = http("GET", videoUrl, mapOf("User-Agent" to UA, "Accept-Language" to "en-US,en;q=0.9", "Cookie" to "CONSENT=YES+1; SOCS=CAI"), null)
+        if (code != 200) 0 else Regex("\"lengthSeconds\":\"(\\d+)\"").find(html)?.groupValues?.get(1)?.toInt() ?: 0
+    } catch (e: Exception) { 0 }
+
+    private const val DEEP = " LAYOUT OF THE NOTE (follow it for every note with real content): (1) summary = 4 to 5 short paragraphs: what the video is, the story or argument step by step, the main lesson, and what it means for the learner. (2) points = 8 to 12 key points, each a full sentence with names and numbers exactly as said. (3) sections = 4 to 6 parts under the heading in sh, each with a short heading and 2 to 4 sentences that explain one idea fully: what was said, why it matters, a small example, and how to use it. Write like a patient teacher explaining to a friend, not like a news summary. When you add a well-known fact that the video itself did not say, begin that sentence with a phrase meaning \"Beyond the video:\" in the notes language, and never invent facts. If the video states something that is doubtful or differs from well-known facts, say so politely in that section. (4) terms = 3 to 6 words worth knowing. (5) todo = 3 to 5 short actions the learner can try, under the heading in th. If you only know the title, make sections and todo empty lists."
+
     fun youtubeInfo(videoUrl: String): Pair<String, String>? = try {
         val u = "https://www.youtube.com/oembed?format=json&url=" + URLEncoder.encode(videoUrl, "UTF-8")
         val (code, text) = http("GET", u, emptyMap(), null)
@@ -322,15 +378,15 @@ object Ai {
         val watching = videoUrl != null
         val audioNote = if (platform == "Phone audio") " The text is a machine transcript of the audio the phone played (Hindi, English or a mix) and may have wrong words; quietly fix obvious mistakes, and do not mention the transcript in the note." else ""
         val detail = audioNote + if (watching)
-            "You can WATCH the real video (picture and sound). Watch it and decide for yourself what its topic is; do not rely on the title. Write a detailed summary of 8 to 12 sentences in short paragraphs and give 5 to 8 key points. If the video is long, cover all its main parts, not only the start."
+            "You can WATCH the real video (picture and sound). Watch it and decide for yourself what its topic is; do not rely on the title. Write a very detailed summary of 15 to 22 sentences in short paragraphs, going through the video in order, and give 8 to 12 key points. Include every name, number, example, step and claim that is said. If the video is long, cover all its main parts, not only the start."+DEEP
         else if (extra.isBlank())
             "You only know the title, channel and platform, so write 4 to 6 sentences that say what the video is likely about."
         else
-            "You have the video's $extraKind. Write a detailed summary of 8 to 12 sentences in short paragraphs, and give 5 to 8 key points."
+            "You have the video's $extraKind. Write a very detailed summary of 15 to 22 sentences in short paragraphs, and give 8 to 12 key points. Include every name, number, example and step that is said."+DEEP
         val outLang = if (watching && (lang == "Auto" || lang.isBlank())) "the main language spoken in the video" else languageName(lang)
         val sys = "You help a learner decide which videos are worth their time and write study notes for them. " +
             "Reply with ONLY a JSON object, no other text: " +
-            "{\"cls\":0|1|2,\"title\":\"max 8 words, a clear natural title that YOU write after understanding the video, ALWAYS in the notes language and script, even when the video is in another language (never copy the video's own title word for word)\",\"topic\":\"max 3 words, also the folder name\",\"tags\":[\"1 to 3 short tags\"],\"summary\":\"text with \\n\\n between paragraphs\",\"points\":[\"...\"],\"terms\":[{\"w\":\"word\",\"m\":\"meaning\"}],\"why\":\"one short sentence on why you gave this rating\"}. " +
+            "{\"cls\":0|1|2,\"title\":\"max 8 words, a clear natural title that YOU write after understanding the video, ALWAYS in the notes language and script, even when the video is in another language (never copy the video's own title word for word)\",\"topic\":\"max 3 words, also the folder name\",\"tags\":[\"1 to 3 short tags\"],\"summary\":\"text with \\n\\n between paragraphs\",\"points\":[\"...\"],\"sh\":\"a short heading for the sections part, for example Deeper understanding\",\"sections\":[{\"h\":\"short heading\",\"p\":\"2 to 4 sentences, may use \\n\\n\"}],\"terms\":[{\"w\":\"word\",\"m\":\"meaning\"}],\"th\":\"a short heading for the actions, for example What to do with this\",\"todo\":[\"one short action the learner can do\"],\"why\":\"one short sentence on why you gave this rating\"}. " +
             "RATING (cls): judge ONLY by what this learner wants to learn (their goal) and by the video's real content, never by its popularity. Work out their role from the goal (student, developer, video editor, researcher, or a general learner). " +
             "0 = Good: clearly helps the goal and teaches something real the learner can use. " +
             "1 = Medium: related to the goal but shallow, only partly useful, or mostly off-topic with one useful part. " +
@@ -344,7 +400,7 @@ object Ai {
             (if (recent.isBlank()) "" else "\nThings this learner saved recently (mention a link to them only if truly related):\n$recent") +
             "\nPlatform: $platform ($kind)\nTitle: $title\nChannel: " + channel.ifBlank { "unknown" } +
             (if (extra.isBlank()) "" else "\n\n${extraKind.uppercase()}:\n$extra")
-        val tokens = if (watching) 10000 else 8000
+        val tokens = if (watching) 16000 else 12000
         var res = llm(key, sys, user, tokens, videoUrl)
         // the learner chose a language: if the answer came back in another one (for example Hinglish for Hindi), ask once more, firmly
         if (res.error == null && lang != "Auto" && lang.isNotBlank() && !scriptOk(lang, res.data)) {

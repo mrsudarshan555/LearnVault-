@@ -11,8 +11,8 @@ android {
         applicationId = "app.learnvault"
         minSdk = 24            // Android 7+ (your Oppo A21 on Android 9 works)
         targetSdk = 34
-        versionCode = 12
-        versionName = "9.1-dropdown-voice"
+        versionCode = 16
+        versionName = "10.5-deep-notes"
         // Vosk and JNA ship native libraries for 4 processor types. Phones need only these two: this cuts the app by about half.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }

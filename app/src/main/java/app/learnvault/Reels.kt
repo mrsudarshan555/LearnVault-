@@ -13,6 +13,7 @@ object ReelSessions {
     class Rec(val id: String, val start: Long, val platform: String, val kind: Int, val caption: String, val author: String) {
         @Volatile var end = 0L
         @Volatile var done = false
+        @Volatile var prog = -1f      // furthest the video's progress bar got (0..1), -1 = not known
         val audio = StringBuilder()
     }
 
@@ -23,6 +24,11 @@ object ReelSessions {
     private const val GRACE_SEC = 5L
 
     private fun titleOf(c: String): String = c.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(80) ?: ""
+
+    @Synchronized fun currentId(): String? = open?.id
+
+    /** The video's own progress bar was seen at [f] (0..1). */
+    @Synchronized fun progress(f: Float) { open?.let { if (f > it.prog) it.prog = f } }
 
     fun touch() { lastSeen = System.currentTimeMillis() }
 
@@ -37,7 +43,7 @@ object ReelSessions {
         while (recs.size > 10) recs.removeAt(0)
         open = r; lastSeen = now
         st.add(JSONObject().put("id", r.id).put("t", now).put("url", "").put("platform", platform).put("kind", kind)
-            .put("title", titleOf(r.caption)).put("channel", r.author).put("cls", 1).put("aud", 1).put("tx", "").put("dur", 0).put("rl", 1))
+            .put("title", titleOf(r.caption)).put("channel", r.author).put("cls", 1).put("aud", 0).put("tx", "").put("dur", 0).put("rl", 1))
         Tracker.onChange?.invoke(); Tracker.onOverlay?.invoke()
     }
 
@@ -57,14 +63,20 @@ object ReelSessions {
         val st = Store(app)
         val dwell = ((r.end - r.start) / 1000).toInt()
         val cap = r.caption
-        if (spoken.isBlank() && cap.length < 3) {
-            if (dwell < 2) st.delete(r.id)       // swiped past: not watched
-            else st.update(r.id, JSONObject().put("ai", 1).put("summary", "No speech or text was found in this reel.").put("topic", "").put("dur", dwell))
+        val words = spoken.split(Regex("\\s+")).count { it.isNotBlank() }
+        // Only a reel that was really watched gets a note: at least 60% of it. The video's own progress bar tells how far it got;
+        // when the app shows none, the time on screen is used (see MainActivity.enrichNow for the exact check once the length is known).
+        val watched = if (r.prog >= 0f) (r.prog >= 0.6f || dwell >= 45) else dwell >= 8
+        if (!watched) {                            // skipped / swiped past: not watched, no note, no PDF
+            st.delete(r.id)
             Tracker.onChange?.invoke(); Tracker.onOverlay?.invoke()
             return
         }
-        val tx = (if (cap.isNotBlank()) "On-screen text: $cap\n" else "") + (if (spoken.isNotBlank()) "Spoken: $spoken" else "")
-        st.update(r.id, JSONObject().put("tx", tx.takeLast(24000)).put("dur", dwell).put("ai", 0).put("aiErr", 0))
+        // Only the real spoken words make a note. The on-screen caption is never enough on its own:
+        // with no words the note is written by finding and WATCHING the same video (see MainActivity.enrichNow).
+        val f = JSONObject().put("tx", if (words >= 3) spoken.takeLast(24000) else "").put("cap", cap).put("dur", dwell).put("prog", r.prog.toDouble()).put("ai", 0).put("aiErr", 0)
+            .put("aud", if (words >= 3) 1 else 0)
+        st.update(r.id, f)
         Tracker.onChange?.invoke(); Tracker.onOverlay?.invoke()
         Tracker.onItem?.invoke(r.id)
     }
@@ -92,7 +104,7 @@ object ReelSessions {
         val st = Store(app)
         val cur = st.get(r.id) ?: return true
         val tx = (cur.optString("tx") + " " + text).takeLast(24000)
-        st.update(r.id, JSONObject().put("tx", tx).put("ai", 0).put("aiErr", 0))
+        st.update(r.id, JSONObject().put("tx", tx).put("aud", 1).put("ai", 0).put("aiErr", 0).put("nopdf", 0))
         Tracker.onItem?.invoke(r.id)
         return true
     }
