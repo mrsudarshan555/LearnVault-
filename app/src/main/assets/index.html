@@ -171,6 +171,8 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .logo{display:flex;align-items:center;gap:8px;font-family:var(--serif);font-size:20px}
 .logo b{width:28px;height:28px;border-radius:9px;background:linear-gradient(#FFA45C,#FF7A1A);display:grid;place-items:center}
 .logo svg{width:18px;height:18px;stroke:#fff;fill:none;stroke-width:2}
+.logo .lgi{height:34px;width:auto;max-width:none;display:block;object-fit:contain}
+.sugs:empty{display:none}
 .skip{background:var(--chip);padding:9px 18px;border-radius:999px;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.06)}
 .ob .stage{flex:1;position:relative;display:flex;flex-direction:column}
 .float{position:absolute;animation:bob 3s ease-in-out infinite alternate}
@@ -469,7 +471,7 @@ const TYPES=[['Videos','vid',0],['Reels','reel',0],['Shorts','short',0]];
 function vthumb(th,kind,plat){const p=String(plat||'').toLowerCase(),b=p.indexOf('youtube')>=0?'#FF0033':p.indexOf('instagram')>=0?'#E1306C':p.indexOf('facebook')>=0?'#1877F2':'',k=TYPES[kind||0][1];
  return '<span class="vth"><span class="vph">'+ic(k,18)+'</span>'+(th?'<img alt="" loading="lazy" referrerpolicy="no-referrer" src="'+esc(th)+'" onerror="this.remove()">':'')+(b?'<i class="vbd" style="background:'+b+'">'+ic(k,9)+'</i>':'')+'</span>'}
 let CLIPS=[];
-const CHIPS=["UPSC","Coding","Video editing","English","Stock market"];
+const CHIPS=["UPSC","Coding","Video editing","English","Stock market","Fitness"];
 const RM=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 const P={
  spark:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
@@ -514,10 +516,10 @@ function onboarding(){
    '<div class="float circle" style="right:6px;top:110px;width:46px;height:46px;box-shadow:0 8px 20px rgba(0,0,0,.1)">'+ic('book',22)+'</div></div>'+
    '<div class="hero1 serif">LearnVault</div><div class="hero2 serif">Whatever we saw and learned, count it and save the notes on your phone.</div>';
  else if(p===1) stage='<div style="flex:1;display:flex;flex-direction:column;justify-content:center"><div class="serif" style="font-size:32px">Your learning goal</div><p class="grey" style="font-size:14px;margin:6px 0 24px">We use it to decide which videos are Good, Medium or Useless for you.</p>'+
-   '<input id="goal" placeholder="What are you trying to learn?" value="'+esc(S.goal)+'" autocomplete="off"><div class="chips">'+CHIPS.map(c=>'<button class="chip'+(S.goal===c?' on':'')+'" data-a="chip:'+c+'">'+c+'</button>').join('')+'</div></div>';
+   '<input id="goal" placeholder="What are you trying to learn?" value="'+esc(S.goal)+'" autocomplete="off"><div class="chips">'+CHIPS.map(c=>'<button class="chip'+(S.goal===c?' on':'')+'" data-a="chip:'+c+'">'+c+'</button>').join('')+'<button class="chip" data-gc="1">✎ Custom</button></div></div>';
  else if(p===2) stage=fmtStage();
  else stage=polStage();
- return '<div class="ob"><div class="obblob"></div><div class="row sb"><div class="logo"><b><svg viewBox="0 0 24 24"><circle cx="12" cy="11" r="5"/><path d="M8 19h8"/></svg></b>LearnVault</div>'+(p<3?'<button class="skip" data-a="skip">Skip</button>':'')+'</div>'+
+ return '<div class="ob"><div class="obblob"></div><div class="row sb"><div class="logo"><img class="lgi" src="lv_logo.png" alt="" draggable="false">LearnVault</div>'+(p<3?'<button class="skip" data-a="skip">Skip</button>':'')+'</div>'+
   '<div class="stage">'+stage+'</div><div class="dots">'+[0,1,2,3].map(i=>'<i class="'+(i===p?'on':'')+'"></i>').join('')+'</div>'+
   '<button class="pill full" data-a="next">'+(p===3?polSH().go:['Get started','Continue','Continue'][p])+'</button></div>';
 }
@@ -769,7 +771,7 @@ const pav=s=>S.prof.photo?'<img class="avs" src="'+S.prof.photo+'" alt="" style=
 function applyTheme(){try{Android.setBar(S.cfg.theme)}catch(e){}const r=document.documentElement;if(S.cfg.theme==='system')r.removeAttribute('data-theme');else r.setAttribute('data-theme',S.cfg.theme)}
 
 function signin(){const d=SI?' disabled':'',b=(k,c,h)=>'<button class="sb2 '+c+'" data-a="sign:'+k+'"'+d+'>'+h+'</button>';
- return '<div class="ob"><div class="obblob"></div><div class="row sb"><div class="logo"><b><svg viewBox="0 0 24 24"><circle cx="12" cy="11" r="5"/><path d="M8 19h8"/></svg></b>LearnVault</div></div>'+
+ return '<div class="ob"><div class="obblob"></div><div class="row sb"><div class="logo"><img class="lgi" src="lv_logo.png" alt="" draggable="false">LearnVault</div></div>'+
  '<div class="stage" style="justify-content:center"><div class="hero1 serif">LearnVault</div><div class="hero2 serif">Whatever we saw and learned, count it and save the notes on your phone.</div></div>'+
  '<div class="serif row" style="justify-content:center;gap:10px;font-size:22px;margin-bottom:8px">'+(SI?'<i class="spin"></i>Signing you in…':'Sign in to continue')+'</div>'+
  b('google','w',GICO+'Continue with Google')+b('apple','k',AICO+'Continue with Apple')+b('email','w',ic('mail',20)+'Continue with email or phone')+
@@ -780,7 +782,7 @@ function settings(){const p=S.prof,c=S.cfg;
  return '<div class="screen">'+hdr('<div class="serif" style="font-size:32px;margin-top:2px">Settings</div>')+
  '<button class="card pf" data-a="pg:profile">'+pav(58)+'<span style="flex:1;min-width:0"><b class="serif" style="font-size:22px;font-weight:400;display:block">'+esc(p.name||'Your name')+(S.prem?' ✦':'')+'</b><i class="grey sm" style="font-style:normal;display:block;overflow:hidden;text-overflow:ellipsis">'+esc(p.email||'Guest account')+'</i>'+p.comm.slice(0,2).map(x=>'<span class="cm">'+x+'</span>').join('')+(p.comm.length>2?'<span class="cm">+'+(p.comm.length-2)+'</span>':'')+'</span>'+ic('chev',18)+'</button>'+
  '<button class="card prem" data-a="pg:premium"><span class="blue" style="background:linear-gradient(#FFC08A,#FF7A1A)">'+ic('crown')+'</span><span style="flex:1"><b>'+(S.prem?'Premium is active':'Go Premium')+'</b><i>'+(S.prem?'Thank you for supporting LearnVault':'Unlimited notes, Hindi PDFs and more')+'</i></span>'+ic('chev',18)+'</button>'+
- '<div class="gl">Learning goal</div><div class="card" style="padding:14px"><input id="goal" placeholder="What are you trying to learn?" value="'+esc(S.goal)+'" autocomplete="off"><div class="chips" style="margin-top:12px">'+CHIPS.map(x=>'<button class="chip'+(S.goal===x?' on':'')+'" data-a="chip:'+x+'">'+x+'</button>').join('')+'</div><button class="pill full sm" style="margin-top:14px" data-a="savegoal">Save goal</button></div>'+
+ '<div class="gl">Learning goal</div><div class="card" style="padding:14px"><input id="goal" placeholder="What are you trying to learn?" value="'+esc(S.goal)+'" autocomplete="off"><div class="chips" style="margin-top:12px">'+CHIPS.map(x=>'<button class="chip'+(S.goal===x?' on':'')+'" data-a="chip:'+x+'">'+x+'</button>').join('')+'<button class="chip" data-gc="1">✎ Custom</button></div><button class="pill full sm" style="margin-top:14px" data-a="savegoal">Save goal</button></div>'+
  grp('Tracking and notes',rw('bell','Notifications','Show tracking status in the notification bar','tg:notif',tgv(c.notif))+rw('doc','Daily summary PDF','Saved to Downloads/LearnVault','tg:pdf',tgv(c.pdf))+rw('clock','PDF time','When the daily PDF is made','cyc:pdfT',val(c.pdfT))+rw('globe','Summary language','Auto follows the video','cyc:lang',val(c.lang))+rw('wifi','Summaries on Wi-Fi only','Saves mobile data','tg:wifi',tgv(c.wifi))+rw('doc','Notes format','Used when you export notes','cyc:fmt',val(esc(c.fmt||'PDF')))+rw('flask','Gemini key','Needed for summaries and Good / Medium / Useless','pg:aikey',val(AIK?'Added':'Not set'))+rw('mic','Saathi voice','The voice you hear from Saathi','cyc:voice',val(c.voice||'Aoede'))+rw('mic','Tracking speech language','Which language the phone audio is turned into text in','cyc:slang',val(SLN()))+rw('shield','Floating panel','Small panel on the screen edge while tracking','ovset',val(OVS()))+rw('shield','Phone calls are never captured','Only media playback is listened to','',''))+
  grp('Learning style',rw('book','Profile mode','Changes how notes, ratings and quizzes are written','cyc:mode',val(c.mode||'Auto'))+rw('bell','Revision reminder','A daily nudge when quiz questions are ready','cyc:rtime',val(c.rtime||'Off')))+
  grp('Appearance',rw('moon','Theme','','cyc:theme',val(THL[c.theme])))+
@@ -795,7 +797,7 @@ const PGS={
   return '<div style="display:grid;place-items:center;margin-bottom:8px"><div style="position:relative">'+pav(104)+'<button class="circle" data-a="pic" aria-label="Change photo" style="position:absolute;right:-4px;bottom:-4px;width:36px;height:36px;color:var(--orange)">'+ic('camera',18)+'</button></div>'+(p.photo?'<button class="grey sm" style="margin-top:10px" data-a="rmpic">Remove photo</button>':'<div class="grey sm" style="margin-top:10px">Add a photo</div>')+'<input type="file" id="pic" accept="image/*" hidden>'+(p.photo?'':'<div class="row" style="gap:10px;margin-top:14px">'+[0,1,2,3,4].map(i=>'<button data-a="avi:'+i+'" aria-label="Avatar '+(i+1)+'" style="border-radius:50%;padding:2px;border:2px solid '+((p.avi|0)===i?'var(--orange)':'transparent')+'">'+avatar(i,40)+'</button>').join('')+'</div>')+'</div>'+
   L('Name','<input id="pn" maxlength="40" value="'+esc(p.name)+'" placeholder="Your name" autocomplete="off">')+L('Username','<input id="pu" maxlength="20" value="'+esc(p.user)+'" placeholder="@username" autocomplete="off">')+
   L('About you','<textarea id="pb" rows="3" maxlength="140" placeholder="Short bio" style="resize:none">'+esc(p.bio)+'</textarea>')+L('City','<input id="pc" maxlength="40" value="'+esc(p.city)+'" placeholder="Your city" autocomplete="off">')+
-  L('Your communities','<div class="chips" style="margin-top:0">'+COMM.map(x=>'<button class="chip'+(p.comm.includes(x)?' on':'')+'" data-a="comm:'+x+'">'+x+'</button>').join('')+'</div>')+
+  L('Your communities','<div class="chips" style="margin-top:0">'+COMM.concat(p.comm.filter(x=>COMM.indexOf(x)<0)).map(x=>'<button class="chip'+(p.comm.includes(x)?' on':'')+'" data-a="comm:'+x+'">'+x+'</button>').join('')+'</div><input id="commq" maxlength="30" style="margin-top:12px" placeholder="Search or add your own community" autocomplete="off">')+
   '<div class="card grp" style="margin-top:20px">'+rw('layers','Show me in Community','Others can see your name and photo','tgp',tgv(p.show))+'</div>'+
   L('Account','<div class="card grp">'+rw('mail',esc(p.email||'Guest account'),p.via?'Signed in with '+p.via:'Not signed in','','')+rw('crown',S.prem?'Premium':'Free plan','','pg:premium')+'</div>')+
   '<button class="pill full" style="margin-top:22px" data-a="saveprof">Save profile</button>'},
@@ -1151,7 +1153,8 @@ window.lvWidget=function(w){
  if(PDFV.on)pdfClose();if(window.LV&&LV.on)liveClose();
  if(w==='ask'){sheet(true);setTimeout(()=>liveOpen({sheet:true,greet:true}),400)}
  else if(w==='link'){sheet(false);setTab('home');setTimeout(()=>peekOpen('add'),250)}
- else if(w==='notes'){pg(null);setTab('library')}\n else if(w==='pdf'){pg(null);setTab('library');setTimeout(()=>{S.day=6;doExport('day')},350)}
+ else if(w==='notes'){pg(null);setTab('library')}
+ else if(w==='pdf'){pg(null);setTab('library');setTimeout(()=>{S.day=6;doExport('day')},350)}
  else if(w==='track'){sheet(false);setTab('home');setTimeout(()=>trackGate(),250)}};
 function lvBack(){if(window.PDFV&&PDFV.on){pdfClose();return true}if(window.LV&&LV.on){liveClose();return true}
  if(typeof VOX!=='undefined'&&VOX){try{Android.cancelListen()}catch(e){}voxDraw(null);return true}if(PK||(typeof LKM!=='undefined'&&LKM&&$('#peek').classList.contains('open'))){PK=null;LKM=null;peekDraw();return true}if($('#dlg').classList.contains('open')){$('#dlg').classList.remove('open');return true}
@@ -1876,6 +1879,32 @@ window.lvPct=function(id,p,t){
  else{const o=PCT[id];PCT[id]={p:Math.max(p,o?o.p:0),t:t,at:(o&&o.p===p)?o.at:Date.now()}}
  paint()};
 setInterval(()=>{if(Object.keys(PCT).length)paint()},1000)})();
+
+/* P27: suggestions while typing (goal, community) + custom entry everywhere */
+(function(){
+const GOALS=["UPSC","UPSC Prelims","UPSC Mains","UPSC CSE","State PCS","SSC","SSC CGL","SSC CHSL","SSC GD","Bank exams","IBPS PO","SBI PO","Railway exams","RRB NTPC","NEET","NEET PG","JEE","JEE Main","JEE Advanced","GATE","CAT","CLAT","CUET","NDA","CDS","CA","CS","CMA","Class 10 boards","Class 12 boards","Coding","Coder","Competitive coding","Computer science","C programming","C++","Python","Java","JavaScript","TypeScript","Kotlin","Android development","iOS development","App development","Web development","Frontend development","Backend development","Full stack development","React","Node.js","Data structures and algorithms","DSA","Data science","Data analysis","Machine learning","Artificial intelligence","Prompt engineering","Cyber security","Ethical hacking","Cloud computing","DevOps","Linux","SQL","Excel","Power BI","Game development","UI UX design","Video editing","Video editing for reels","Photo editing","Photography","Graphic design","Logo design","Animation","3D modelling","Content creation","YouTube growth","Instagram growth","Social media marketing","Digital marketing","SEO","Copywriting","Blogging","Writing","Creative writing","Public speaking","Communication skills","English","Spoken English","English grammar","IELTS","TOEFL","Hindi","Sanskrit","Japanese","German","French","Spanish","Korean","Stock market","Share market","Trading","Intraday trading","Options trading","Mutual funds","Investing","Crypto","Personal finance","Accounting","Taxation","Business","Startup","Entrepreneurship","Freelancing","Sales","Marketing","Product management","Project management","Leadership","Productivity","Time management","Study skills","Memory techniques","Fitness","Gym","Weight loss","Yoga","Meditation","Nutrition","Mental health","Cooking","Music","Guitar","Piano","Singing","Drawing","Maths","Physics","Chemistry","Biology","History","Geography","Polity","Economics","Current affairs","Psychology","Philosophy","Law","Medicine","Electronics","Mechanical engineering","Civil engineering","Electrical engineering","Teaching","Interview preparation","Resume building","Spirituality"];
+const COMMS=["UPSC Aspirants","Coders","Video Editors","English Learners","Stock Market","NEET / JEE","College Students","Python Developers","Web Developers","Data Science","Designers","Entrepreneurs","Traders","Investors","Freelancers","Startup Founders","Content Creators","Musicians","Writers","Photographers","Gamers","Teachers","Doctors","CA Students","SSC Aspirants","Bank Exam Aspirants","GATE Aspirants","Fitness","Language Learners","Class 12 Students"];
+const eA=x=>String(x).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+function pick(q,list,n){q=q.toLowerCase();const a=[],b=[],c=[];
+ for(const g of list){const l=g.toLowerCase();if(l===q)continue;
+  if(l.indexOf(q)===0)a.push(g);else if(l.split(/[\s\/\-–&.]+/).some(w=>w.indexOf(q)===0))b.push(g);else if(l.indexOf(q)>=0)c.push(g)}
+ return a.concat(b,c).slice(0,n)}
+function box(inp){let b=inp.nextElementSibling;if(!b||!b.classList.contains('sugs')){b=document.createElement('div');b.className='chips sugs';b.style.marginTop='10px';inp.insertAdjacentElement('afterend',b)}return b}
+function show(inp,list){const b=box(inp),q=inp.value.trim().replace(/["<>]/g,'');
+ if(!q){b.innerHTML='';return}
+ const r=pick(q,list,5),exact=list.some(x=>x.toLowerCase()===q.toLowerCase());
+ b.innerHTML=r.map(x=>'<button type="button" class="chip" data-sg="'+eA(x)+'">'+eA(x)+'</button>').join('')+(exact?'':'<button type="button" class="chip on" data-sg="'+eA(q)+'">＋ Use “'+eA(q)+'”</button>')}
+document.addEventListener('input',e=>{const t=e.target;if(!t||!t.id)return;
+ if(t.id==='goal'||t.id==='gq')show(t,GOALS);else if(t.id==='commq')show(t,COMMS)});
+document.addEventListener('click',e=>{
+ const g=e.target.closest&&e.target.closest('[data-gc]');
+ if(g){e.stopPropagation();e.preventDefault();const i=$('#goal')||$('#gq');if(i){i.value='';S.goal='';document.querySelectorAll('.chip.on').forEach(c=>{if(c.dataset.a&&c.dataset.a.indexOf('chip:')===0)c.classList.remove('on')});i.focus();show(i,GOALS)}return}
+ const b=e.target.closest&&e.target.closest('[data-sg]');if(!b)return;
+ e.stopPropagation();e.preventDefault();
+ const inp=b.parentElement.previousElementSibling,v=b.dataset.sg;if(!inp)return;
+ if(inp.id==='commq'){const c=S.prof.comm;if(c.indexOf(v)<0)c.push(v);save();pg('profile');return}
+ inp.value=v;if(inp.id==='goal')S.goal=v;b.parentElement.innerHTML=''},true);
+})();
 </script>
 
 
