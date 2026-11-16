@@ -56,6 +56,8 @@ class AskBubbleService : Service() {
     private var muteBtn: TextView? = null
     private var live: LiveSession? = null
     private var closing = false
+    private var state = "connecting"
+    private var greeted = false
 
     private fun dp(v: Int) = (v * density + 0.5f).toInt()
     private fun type(): Int = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -69,7 +71,10 @@ class AskBubbleService : Service() {
         if (i?.action == ACTION_CLOSE) { shutdown(); return START_NOT_STICKY }
         if (running) return START_NOT_STICKY
         val store = Store(applicationContext)
-        startFg()
+        try { startFg() } catch (e: Throwable) {
+            Toast.makeText(applicationContext, "Android would not start the voice service: " + (e.message ?: "error"), Toast.LENGTH_LONG).show()
+            shutdown(); return START_NOT_STICKY
+        }
         if (store.key.isBlank() || (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this))) { shutdown(); return START_NOT_STICKY }
         running = true
         density = resources.displayMetrics.density
@@ -114,7 +119,23 @@ class AskBubbleService : Service() {
 
     private val ev = object : LiveSession.Events {
         override fun onState(state: String, detail: String) {
-            if (state == "error") main.post { Toast.makeText(applicationContext, "Saathi could not connect. Check the internet.", Toast.LENGTH_LONG).show(); shutdown() }
+            if (state == "off") return
+            main.post {
+                if (closing) return@post
+                this@AskBubbleService.state = state
+                when (state) {
+                    "connecting" -> paint("#FFB020")
+                    "live" -> {
+                        paint(if (live?.muted == true) "#9A9A9A" else "#FF7A1A")
+                        Toast.makeText(applicationContext, "Saathi is connected. Speak now.", Toast.LENGTH_SHORT).show()
+                        greet()
+                    }
+                    else -> {
+                        paint("#E5484D")
+                        Toast.makeText(applicationContext, if (detail.isBlank()) "Saathi could not connect. Tap the icon, then Reconnect." else detail, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
         }
         override fun onUser(text: String) { }
         override fun onModel(text: String) { }
@@ -126,7 +147,31 @@ class AskBubbleService : Service() {
     private fun startLive(store: Store) {
         val s = LiveSession(applicationContext, store.key, Ai.bubblePrompt(store.goal, digest(store)), store.voice, JSONArray(), ev)
         live = s
+        greeted = false
+        state = "connecting"
+        paint("#FFB020")
         s.start()
+    }
+
+    /** Colour of the ring and the edge of the icon: amber = connecting, orange = listening, grey = muted, red = could not connect. */
+    private fun paint(hex: String) {
+        val c = Color.parseColor(hex)
+        (ring?.background as? GradientDrawable)?.setColor((c and 0x00FFFFFF) or 0x55000000)
+        (disc?.background as? GradientDrawable)?.setStroke(dp(2), c)
+    }
+
+    /** Saathi speaks first, so the learner hears at once that the connection works. */
+    private fun greet() {
+        if (greeted) return
+        greeted = true
+        main.postDelayed({ try { live?.sendText("The learner just tapped you. Say hello in one short, warm, casual Hinglish sentence and ask what they want to know or revise.") } catch (_: Exception) { } }, 500)
+    }
+
+    /** After an error: close the old connection and open a new one. */
+    private fun reconnect() {
+        try { live?.stop() } catch (_: Exception) { }
+        live = null
+        startLive(Store(applicationContext))
     }
 
     private fun pulse(level: Float, speaking: Boolean) {
@@ -163,7 +208,7 @@ class AskBubbleService : Service() {
         lp.gravity = Gravity.TOP or Gravity.START
         lp.x = x0; lp.y = y0
         bubbleLp = lp
-        try { wm?.addView(box, lp) } catch (e: Exception) { shutdown(); return }
+        try { wm?.addView(box, lp) } catch (e: Exception) { Toast.makeText(applicationContext, "Could not show Saathi over other apps", Toast.LENGTH_LONG).show(); shutdown(); return }
 
         d.scaleX = 0.4f; d.scaleY = 0.4f
         val an = ValueAnimator.ofFloat(0f, 1f)
@@ -218,12 +263,14 @@ class AskBubbleService : Service() {
         val lp0 = bubbleLp ?: return
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
-        val mute = chip(if (live?.muted == true) "Unmute" else "Mute") {
+        val mute = if (state == "error") chip("Reconnect") { hideOpts(); reconnect() }
+        else if (state != "live") chip("Connecting…") { scheduleHide() }
+        else chip(if (live?.muted == true) "Unmute" else "Mute") {
             val s = live
             if (s != null) {
                 s.muted = !s.muted
                 muteBtn?.text = if (s.muted) "Unmute" else "Mute"
-                (disc?.background as? GradientDrawable)?.setStroke(dp(2), Color.parseColor(if (s.muted) "#9A9A9A" else "#FF7A1A"))
+                paint(if (s.muted) "#9A9A9A" else "#FF7A1A")
             }
             scheduleHide()
         }

@@ -232,20 +232,21 @@ object Exporter {
     }
 
     /**
-     * The title is set exactly like the example in "How a PDF will look": the page's serif title font (Instrument Serif when the
-     * font file is in the app, else the phone's serif), regular weight made semi-bold, and the same size relative to the text.
-     */
-    private fun titleFace(ctx: Context): Typeface = try {
-        Typeface.createFromAsset(ctx.assets, "fonts/InstrumentSerif-Regular.ttf")
-    } catch (e: Throwable) { Typeface.create(Typeface.SERIF, Typeface.BOLD) }
-
-    /**
      * The example in "How a PDF will look" is a white paper (title 17, headings 12.5, text 11.5, details 10.5, footer 9.5, all in px, paper 319 px wide)
      * lying on the soft peach / blue / green page background. The PDF copies it exactly: every size, margin and gap of the example is multiplied by PDF_SCALE,
      * so on an A4 page the paper has the same proportions and, opened on a phone, looks the same as the example.
      * (Want smaller print? Lower PDF_SCALE. 1.66 = same as the example on a phone, 1.0 = small print.)
      */
-    private const val PDF_SCALE = 1.0f
+    // Measured from the example PDF (Wikipedia page printed from Chrome): body 12 pt, line pitch 19.5 pt, title 20.4 pt serif,
+    // section heading 18 pt serif with a thin grey line, sub-heading 14.4 pt bold, ink #202122, left margin 40.5 pt.
+    private const val TITLE_PT = 20.4f
+    private const val H2_PT = 18f
+    private const val H3_PT = 14.4f
+    private const val TEXT_PT = 12f
+    private const val SMALL_PT = 10f
+    private const val FOOT_PT = 9f
+    private const val BODY_PITCH = 19.5f
+    private const val PDF_SCALE = 1.0f   // spacing only; text sizes below are fixed print sizes in pt
 
     private fun drawBackdrop(c: Canvas, w: Float, h: Float) {
         c.drawColor(0xFFF7F6F4.toInt())
@@ -266,10 +267,10 @@ object Exporter {
         val pw = 595; val ph = 842
         val bg = doc.optBoolean("bg", false)   // page background: off by default (plain white, like a normal printed document)
         val inset = if (bg) 33f else 0f       // the page background that shows around the paper
-        val m = if (bg) inset + 20f * K else 40f
+        val m = if (bg) inset + 20f * K else 40.5f
         val cw = pw - 2 * m
         val accent = 0xFFE8772E.toInt(); val accentDark = 0xFFC25A14.toInt()
-        val ink = 0xFF1C1B1A.toInt(); val soft = 0xFF6B6760.toInt()
+        val ink = 0xFF202122.toInt(); val soft = 0xFF54595D.toInt()
         val footLineY = ph - (if (bg) inset + 14f * K else 26f) - 5f * K - 7.5f * K * 1.25f
         val bottom = footLineY - 8f * K
 
@@ -280,37 +281,39 @@ object Exporter {
             p.typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             return p
         }
-        // the title: Instrument Serif (the page's title font), regular weight made semi-bold, 17 px of the example
-        // fixed print sizes (pt): title 15, heading 13, body 9, notice 10, small details 8, footer 7.5
-        val titleP = paint(15f * K, false, ink).apply { typeface = titleFace(ctx); isFakeBoldText = true }
-        val metaP = paint(8f * K, false, soft)
-        val h2P = paint(13f * K, true, accentDark)
-        val h3P = paint(11f * K, true, ink)
-        val bodyP = paint(9f * K, false, ink)
-        val noteP = paint(10f * K, false, 0xFF5A4A3C.toInt())
-        val footP = paint(7.5f * K, false, 0xFF8A857D.toInt())
+        // same look as the example: Roboto + Noto Sans Devanagari for text (the phone's own default font, exactly what Chrome used),
+        // Noto Serif (+ Noto Serif Devanagari) for the title and section headings. No colours: everything is the same dark ink.
+        val serif = Typeface.SERIF
+        val titleP = paint(TITLE_PT, false, ink).apply { typeface = serif }
+        val metaP = paint(SMALL_PT, false, soft)
+        val h2P = paint(H2_PT, false, accentDark).apply { typeface = serif }
+        val h3P = paint(H3_PT, true, ink)
+        val bodyP = paint(TEXT_PT, false, ink)
+        val noteP = paint(TEXT_PT, false, ink)
+        val footP = paint(FOOT_PT, false, 0xFF8A857D.toInt())
 
         val pages = ArrayList<ArrayList<Item>>()
         var cur = ArrayList<Item>()
         pages.add(cur)
-        val top0 = if (bg) inset + 22f * K else 32f
+        val top0 = if (bg) inset + 22f * K else 40f
         var y = top0
 
-        fun newPage() { cur = ArrayList(); pages.add(cur); y = top0 }
-        fun put(text: CharSequence, p: TextPaint, x: Float, w: Float, before: Float, after: Float, dot: Boolean, spacing: Float = 1.3f, keep: Float = 0f) {
+        fun newPage() { cur = ArrayList(); pages.add(cur); y = top0 + 16f }
+        fun put(text: CharSequence, p: TextPaint, x: Float, w: Float, before: Float, after: Float, dot: Boolean, pitch: Float = BODY_PITCH, keep: Float = 0f) {
             if (text.isBlank()) return
             val l = StaticLayout.Builder.obtain(text, 0, text.length, p, w.toInt())
-                .setLineSpacing(0f, spacing).setIncludePad(false).build()
+                .setLineSpacing(0f, 1f).setIncludePad(false).build()
+            val hh = l.lineCount * pitch            // every line sits on the same fixed pitch, like the example
             var top = y + before
-            if (top + l.height + keep > bottom) { newPage(); top = y }
-            cur.add(Item(l, x, top, 0))
-            if (dot) cur.add(Item(null, x - 7f * K, top + l.getLineBottom(0) * 0.5f, 2))
-            y = top + l.height + after
+            if (top + hh + keep > bottom) { newPage(); top = y }
+            cur.add(Item(l, x, top, 0, floatArrayOf(pitch)))
+            if (dot) cur.add(Item(null, x - 9f, top + pitch * 0.5f, 2))
+            y = top + hh + after
         }
         fun box(text: String) {
             if (text.isBlank()) return
             val pad = 8f * K
-            val l = StaticLayout.Builder.obtain(text, 0, text.length, noteP, (cw - 2 * pad).toInt()).setLineSpacing(0f, 1.3f).setIncludePad(false).build()
+            val l = StaticLayout.Builder.obtain(text, 0, text.length, noteP, (cw - 2 * pad).toInt()).setLineSpacing(0f, 1.4f).setIncludePad(false).build()
             var top = y + 6f * K
             if (top + l.height + 2 * pad > bottom) { newPage(); top = y }
             cur.add(Item(null, m, top, 6, floatArrayOf(cw, l.height + 2 * pad)))
@@ -335,9 +338,9 @@ object Exporter {
         }
 
         // title, one detail line, a thin rule: the same order and gaps as the example
-        put(doc.optString("title"), titleP, m, cw, 2f * K, 0f, false, 1.15f)
-        put(doc.optString("sub"), metaP, m, cw, 2f * K, 0f, false)
-        rule(1, 5f * K, 4f * K)
+        put(doc.optString("title"), titleP, m, cw, 4f, 0f, false, 27f)
+        put(doc.optString("sub"), metaP, m, cw, 2f, 0f, false, 15f)
+        rule(9, 6f, 10f)
 
         val b = blocks(doc)
         for (i in 0 until b.length()) {
@@ -345,31 +348,32 @@ object Exporter {
             val s = x.optString("s")
             when (x.optString("t")) {
                 "box" -> if (doc.optBoolean("note", true)) box(s)
-                "h2" -> { put(s, h2P, m, cw, 10f * K, 2f * K, false, 1.2f, keep = 40f * K); rule(5, 0f, 3f * K) }
-                "h3" -> put(s, h3P, m, cw, 8f * K, 1f * K, false, 1.2f, keep = 30f * K)
+                "h2" -> { put(s, h2P, m, cw, 22f, 2f, false, 25f, keep = 60f); rule(5, 1f, 8f) }
+                "h3" -> put(s, h3P, m, cw, 18f, 4f, false, 20f, keep = 44f)
                 "li" -> if (x.optInt("term") == 1 && x.optString("w").isNotBlank()) {
                     // "Words to know": a plain paragraph with the word in bold, like the example
                     val sp = SpannableStringBuilder(s)
                     val wl = minOf(x.optString("w").length, s.length)
                     sp.setSpan(StyleSpan(Typeface.BOLD), 0, wl, 0)
-                    put(sp, bodyP, m, cw, 0f, 2f * K, false)
+                    sp.setSpan(android.text.style.ForegroundColorSpan(accentDark), 0, wl, 0)
+                                        put(sp, bodyP, m, cw, 0f, 6f, false)
                 } else {
-                    for (part in splitText(s)) put(part, bodyP, m + 12f * K, cw - 12f * K, 0f, 1f * K, true)
+                    for (part in splitText(s)) put(part, bodyP, m + 16f, cw - 16f, 0f, 4f, true)
                 }
-                "meta" -> put(s, metaP, m, cw, 1f * K, 2f * K, false)
+                "meta" -> put(s, metaP, m, cw, 2f, 4f, false, 15f)
                 "bars" -> bars(x)
-                else -> for (part in splitText(s)) put(part, bodyP, m, cw, 0f, 4f * K, false)
+                else -> for (part in splitText(s)) put(part, bodyP, m, cw, 0f, 13f, false)
             }
         }
 
-        val bar = Paint(); bar.color = accent
+        val bar = Paint(Paint.ANTI_ALIAS_FLAG); bar.color = accent
         val line = Paint(); line.color = 0xFFDDDDDD.toInt(); line.strokeWidth = K
-        val hline = Paint(); hline.color = 0xFFEADFD6.toInt(); hline.strokeWidth = K
+        val hline = Paint(); hline.color = 0xFFA2A9B1.toInt(); hline.strokeWidth = K
         val dotP = Paint(Paint.ANTI_ALIAS_FLAG); dotP.color = ink
         val boxP = Paint(Paint.ANTI_ALIAS_FLAG); boxP.color = 0xFFFDF1E7.toInt()
         val chartCols = intArrayOf(0xFF2E9E5B.toInt(), 0xFFF4B400.toInt(), 0xFFE5484D.toInt())
         val chartP = Paint(Paint.ANTI_ALIAS_FLAG)
-        val labP = paint(8.5f, false, soft)
+        val labP = paint(TEXT_PT, false, soft)
         val white = Paint(Paint.ANTI_ALIAS_FLAG); white.color = 0xFFFFFFFF.toInt()
         val shadow = Paint(Paint.ANTI_ALIAS_FLAG)
         val card = RectF(inset, inset, pw - inset, ph - inset)
@@ -395,12 +399,31 @@ object Exporter {
                 c.drawColor(0xFFFFFFFF.toInt())
                 c.drawRect(0f, 0f, pw.toFloat(), 4f * K, bar)
             }
+            if (n > 0) {
+                val th = android.text.TextUtils.ellipsize(doc.optString("title"), footP, cw, android.text.TextUtils.TruncateAt.END).toString()
+                c.drawText(th, m, top0 + 2f, footP)
+                c.drawLine(m, top0 + 8f, pw - m, top0 + 8f, hline)
+            }
             for (p in pages[n]) {
                 when (p.kind) {
-                    0 -> { c.save(); c.translate(p.x, p.y); p.layout?.draw(c); c.restore() }
+                    0 -> {
+                        val l = p.layout
+                        val pitch = p.vals?.getOrNull(0)
+                        if (l != null && pitch != null) {
+                            for (i in 0 until l.lineCount) {
+                                val lt = l.getLineTop(i).toFloat(); val lb = l.getLineBottom(i).toFloat()
+                                c.save()
+                                c.translate(p.x, p.y + i * pitch - lt + (pitch - (lb - lt)) / 2f)
+                                c.clipRect(0f, lt, l.width.toFloat(), lb)
+                                l.draw(c); c.restore()
+                            }
+                        } else { c.save(); c.translate(p.x, p.y); l?.draw(c); c.restore() }
+                    }
                     1 -> c.drawLine(p.x, p.y, pw - m, p.y, line)
                     5 -> c.drawLine(p.x, p.y, pw - m, p.y, hline)
-                    6 -> { val v = p.vals!!; c.drawRoundRect(RectF(p.x, p.y, p.x + v[0], p.y + v[1]), 6f * K, 6f * K, boxP) }
+                    6 -> { val v = p.vals!!; c.drawRoundRect(RectF(p.x, p.y, p.x + v[0], p.y + v[1]), 6f * K, 6f * K, boxP); c.drawRoundRect(RectF(p.x, p.y + 4f * K, p.x + 3.2f * K, p.y + v[1] - 4f * K), 2f, 2f, bar) }
+                    7 -> { val v = p.vals!!; c.drawRoundRect(RectF(p.x, p.y, p.x + v[0], p.y + v[1]), 2f, 2f, bar) }
+                    9 -> c.drawRoundRect(RectF(p.x, p.y, p.x + 46f, p.y + 3.4f), 2f, 2f, bar)
                     3 -> {
                         val v = p.vals!!
                         c.drawText(p.text ?: "", p.x, p.y + 9f, labP)

@@ -19,9 +19,10 @@ class ReelWatcher : AccessibilityService() {
     private val h = Handler(Looper.getMainLooper())
     private var pkg = ""
     private var inReel = false
-    private var lastSig = ""
-    private var cand = ""
+    private var curKey = ""      // title key of the reel that is open now
+    private var candKey = ""     // title key that is waiting to prove it is a new reel
     private var candSince = 0L
+    private var inAd = false
     private var scrollN = 0
     private var lastScrollAt = 0L
     private var queued = false
@@ -48,7 +49,7 @@ class ReelWatcher : AccessibilityService() {
 
     private fun leave() {
         val was = inReel
-        inReel = false; lastSig = ""; cand = ""
+        inReel = false; curKey = ""; candKey = ""; inAd = false
         try { ReelSessions.end(applicationContext) } catch (e: Throwable) { }
     }
 
@@ -83,50 +84,82 @@ class ReelWatcher : AccessibilityService() {
         if (root.packageName?.toString() != pkg) return
         val s = Scan(pkg, resources.displayMetrics.heightPixels, resources.displayMetrics.widthPixels)
         s.walk(root, 0)
+        s.resolve()
         if (!s.player) { if (inReel) leave(); return }
         inReel = true
         ReelSessions.touch()
         if (s.progress >= 0f) ReelSessions.progress(s.progress)
         // look again every 1.5 s while a reel is open, so the progress bar of the video can be followed
         if (!pollQueued) { pollQueued = true; h.postDelayed({ pollQueued = false; if (inReel) schedule(0) }, 1500) }
-        if (s.ad) { if (lastSig != "ad") { ReelSessions.end(applicationContext); lastSig = "ad"; cand = "" }; return }
-        val strong = s.caption.isNotBlank()
-        val sig = if (strong) (s.author + "|" + s.caption).take(300).hashCode().toString() else "s$scrollN"
+        if (s.ad) { if (!inAd) { ReelSessions.end(applicationContext); inAd = true; curKey = ""; candKey = "" }; return }
+        inAd = false
         val now = System.currentTimeMillis()
-        if (sig == lastSig) { cand = sig; return }
-        // after the first reel, a new one only starts when the learner really swiped (or the caption itself changed).
-        // Without this, any text that changes on screen (related video strip, comments) made a new reel.
-        if (lastSig.isNotEmpty() && lastSig != "ad" && scrollN == scrollAtStart && !strong) { cand = sig; return }
-        seen.entries.removeAll { now - it.value > 600_000L }
-        if (seen.containsKey(sig) && sig != cand) { lastSig = sig; cand = sig; scrollAtStart = scrollN; return }
-        if (sig != cand) { cand = sig; candSince = now; schedule(400); return }
-        val steady = if (lastSig.isNotEmpty() && scrollN == scrollAtStart) 1600L else 350L   // no swipe seen: the new caption must stay a while
+        val key = titleKey(s.caption)
+        // 1) the title on screen is still this reel's title (or only grew / got cut with "...more"): same reel, nothing to do
+        if (key.isNotEmpty() && curKey.isNotEmpty() && sameKey(key, curKey)) { candKey = ""; return }
+        // 2) no title found: only a real swipe may start a reel, and a swipe that has not changed the title never does when a title exists
+        if (key.isEmpty() && curKey.isNotEmpty() && scrollN == scrollAtStart) { candKey = ""; return }
+        val newKey = if (key.isNotEmpty()) key else "#s$scrollN"
+        // 3) a different title must stay on screen for a while, so a half-changed screen (swipe in progress, strip of related videos) is not a new reel
+        if (!sameKey(newKey, candKey)) { candKey = newKey; candSince = now; schedule(400); return }
+        val steady = if (scrollN == scrollAtStart) 1600L else 900L
         if (now - candSince < steady) { schedule(400); return }
-        lastSig = sig; scrollAtStart = scrollN; seen[sig] = now
+        // 4) a reel counted lately comes back (scrolled back up, or the app reloaded it): no second note, no second PDF
+        seen.entries.removeAll { now - it.value > 1_800_000L }
+        val old = seen.keys.firstOrNull { sameKey(it, newKey) }
+        if (old != null) {
+            if (!sameKey(newKey, curKey)) ReelSessions.end(applicationContext)
+            seen[old] = now; curKey = newKey; candKey = ""; scrollAtStart = scrollN
+            return
+        }
+        curKey = newKey; candKey = ""; scrollAtStart = scrollN; seen[newKey] = now
         val yt = pkg == "com.google.android.youtube"
         ReelSessions.start(applicationContext, NAMES[pkg] ?: "Reel", if (yt) 2 else 1, s.caption, s.author)
         val shotId = ReelSessions.currentId()
-        val shotSig = sig
+        val shotKey = newKey
         // wait a moment so the new reel is really on screen, then take one small picture of it
-        if (shotId != null && Store(this).trkReels) h.postDelayed({ if (inReel && lastSig == shotSig) Shots.capture(this, shotId) }, 900)
+        if (shotId != null && Store(this).trkReels) h.postDelayed({ if (inReel && curKey == shotKey) Shots.capture(this, shotId) }, 900)
+    }
+
+    /** Letters and digits only, lower case: "Title!! ...more" and "title more" are the same key. */
+    private fun titleKey(t: String): String {
+        val sb = StringBuilder()
+        for (ch in t.lowercase()) if (ch.isLetterOrDigit()) sb.append(ch)
+        return sb.toString().take(120)
+    }
+
+    /** Same reel? A title that only got longer or shorter (more / less) is the same; a really different title is not. */
+    private fun sameKey(a: String, b: String): Boolean {
+        if (a.isEmpty() || b.isEmpty()) return false
+        if (a == b) return true
+        if (a.startsWith("#") || b.startsWith("#")) return false
+        val n = minOf(a.length, b.length)
+        if (n < 12) return false
+        val p = minOf(n, 40)
+        return a.take(p) == b.take(p)
     }
 
     /** One pass over the screen: is the reel player there, is it an ad, what is its caption and name. */
     private class Scan(val pkg: String, val screenH: Int, val screenW: Int) {
         var player = pkg == "com.zhiliaoapp.musically" || pkg == "com.ss.android.ugc.trill"
         var ad = false
+        /** The reel's title: the text directly BELOW the channel name. Never a related-video strip, never a count or button. */
         var caption = ""
         var author = ""
         /** How far the video's own thin progress bar is (0..1), or -1 when the app does not show / expose one. */
         var progress = -1f
         private var count = 0
+        private var authorR: Rect? = null
+        private class Cand(val t: String, val r: Rect, val id: String)
+        private val cands = ArrayList<Cand>()
 
-        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+        fun walk(n: AccessibilityNodeInfo?, depth: Int, rel: Boolean = false) {
             if (n == null || count > 450 || depth > 30) return
             count++
             val id = (n.viewIdResourceName ?: "").lowercase()
             val desc = n.contentDescription?.toString() ?: ""
             val text = n.text?.toString() ?: ""
+            val relHere = rel || related(id)      // everything inside a related / shop / comment area is skipped
             if (!player && isPlayer(id, desc)) {
                 // the real reel player fills most of the screen; small cards (History, related videos) do not count
                 val r = Rect(); n.getBoundsInScreen(r)
@@ -141,13 +174,30 @@ class ReelWatcher : AccessibilityService() {
                 val t = (if (text.isNotBlank()) text else desc).trim()
                 if (t.isNotEmpty()) {
                     if (isAd(t, id)) ad = true
-                    else if (t.length in 3..400 && !isLabel(t)) {
-                        if (author.isEmpty() && (id.contains("author") || id.contains("username") || id.contains("channel") || id.contains("owner") || id.contains("byline"))) author = t.take(80)
-                        else if (!related(id) && (id.contains("caption") || id.contains("description") || id.contains("title"))) { if (t.length > caption.length) caption = t }
+                    else if (t.length in 3..400 && !isLabel(t) && !relHere) {
+                        val r = Rect(); n.getBoundsInScreen(r)
+                        if (author.isEmpty() && (id.contains("author") || id.contains("username") || id.contains("channel") || id.contains("owner") || id.contains("byline"))) { author = t.take(80); authorR = r }
+                        else cands.add(Cand(t, r, id))
                     }
                 }
             }
-            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1, relHere)
+        }
+
+        /** Call after walk(). Picks the title: the nearest text under the channel name, in the lower part of the screen. */
+        fun resolve() {
+            val a = authorR
+            if (a != null) {
+                val best = cands.filter {
+                    it.r.top >= a.bottom - 6 && it.r.top - a.bottom <= screenH * 0.16 &&
+                        it.r.top > screenH * 0.35 && it.r.left <= a.left + screenW * 0.15
+                }.minWithOrNull(compareBy<Cand> { it.r.top }.thenByDescending { it.t.length })
+                caption = best?.t ?: ""
+            } else {
+                // channel name not exposed by this app version: only a node that is itself called caption / title / description
+                caption = cands.filter { it.id.contains("caption") || it.id.contains("description") || it.id.contains("title") }
+                    .maxByOrNull { it.t.length }?.t ?: ""
+            }
         }
 
         private fun isPlayer(id: String, desc: String): Boolean {

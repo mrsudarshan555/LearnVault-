@@ -18,7 +18,7 @@ object Ai {
     private const val STYLE =
         "Writing rules for the note (it must read like a smart friend wrote it by hand, never like a machine): " +
         "1) Open with one plain sentence saying what the video is about, then give the detail. " +
-        "2) Short paragraphs of 2 to 3 sentences, separated by a blank line. No walls of text. " +
+        "2) Short paragraphs of 3 to 5 sentences, separated by a blank line. No walls of text. " +
         "3) Explain a hard word the first time it appears, in simple words. " +
         "4) Put facts, definitions, formulas, steps and examples in the points list, one clear idea per point, each a full useful sentence (not 3 words). " +
         "5) Use plain everyday words and short sentences. Vary the sentence length. Say the thing directly. " +
@@ -310,7 +310,15 @@ object Ai {
         if (code != 200) 0 else Regex("\"lengthSeconds\":\"(\\d+)\"").find(html)?.groupValues?.get(1)?.toInt() ?: 0
     } catch (e: Exception) { 0 }
 
-    private const val DEEP = " LAYOUT OF THE NOTE (follow it for every note with real content): (1) summary = 4 to 5 short paragraphs: what the video is, the story or argument step by step, the main lesson, and what it means for the learner. (2) points = 8 to 12 key points, each a full sentence with names and numbers exactly as said. (3) sections = 4 to 6 parts under the heading in sh, each with a short heading and 2 to 4 sentences that explain one idea fully: what was said, why it matters, a small example, and how to use it. Write like a patient teacher explaining to a friend, not like a news summary. When you add a well-known fact that the video itself did not say, begin that sentence with a phrase meaning \"Beyond the video:\" in the notes language, and never invent facts. If the video states something that is doubtful or differs from well-known facts, say so politely in that section. (4) terms = 3 to 6 words worth knowing. (5) todo = 3 to 5 short actions the learner can try, under the heading in th. If you only know the title, make sections and todo empty lists."
+    private const val DEEP = " HOW TO WRITE THIS NOTE. Think like a patient, expert teacher who has just watched the whole video and now writes the best possible study article for ONE learner. Before writing, silently work out what the video really teaches (not just its title), the order of its ideas, what the learner must know first, which parts are facts and which are opinions, and which part will be hardest to remember. Then write. " +
+        "(1) summary = 6 to 8 paragraphs of 3 to 5 sentences each, telling the video from start to end in order: what it is and who it is for, the problem or question it starts with, then each main idea as it appears (what was said, the example or story used, the numbers, names, steps and results), the conclusion, and last what it means for the learner's goal. A reader who never saw the video must be able to follow everything. " +
+        "(2) points = 10 to 14 key points in the order of the video, each a full sentence that can stand alone and carries a real fact, rule, step, number or definition. Never write vague points such as 'the speaker explains X'. " +
+        "(3) sections = 5 to 8 parts under the heading in sh. Each part has a short, real heading (never 'Introduction') and 4 to 7 sentences: first explain the idea in simple words, then why it matters, then one concrete example (the video's own, or a small everyday one that you clearly mark as an example), then a common mistake or doubt and how to avoid it, then how to use it. Use a short comparison or analogy when an idea is hard. Write steps in the order they are done, with the exact tool names, settings, formulas or commands. " +
+        "(4) When you add a well-known fact that the video itself did not say (a missing definition, the background, a correction), begin that sentence with a phrase meaning 'Beyond the video:' in the notes language. Never invent facts, dates, names or numbers. If the video says something doubtful, outdated or different from well-known facts, say so politely in that part. " +
+        "(5) terms = 5 to 10 words or ideas worth knowing, each with its meaning in one clear sentence and, when it helps, a tiny example. " +
+        "(6) todo = 4 to 6 short actions the learner can do today, in order, each starting with a verb, and one of them must be a small question the learner should now be able to answer from memory. " +
+        "(7) Fit the learner: use their goal and role to choose what to stress, and say plainly where the video does not help the goal. Use simple words and short sentences, like a friend explaining at a table. No filler, no repeating one idea in different words, no praise: every paragraph must add something new. " +
+        "If you only know the title, make sections and todo empty lists."
 
     fun youtubeInfo(videoUrl: String): Pair<String, String>? = try {
         val u = "https://www.youtube.com/oembed?format=json&url=" + URLEncoder.encode(videoUrl, "UTF-8")
@@ -378,11 +386,11 @@ object Ai {
         val watching = videoUrl != null
         val audioNote = if (platform == "Phone audio") " The text is a machine transcript of the audio the phone played (Hindi, English or a mix) and may have wrong words; quietly fix obvious mistakes, and do not mention the transcript in the note." else ""
         val detail = audioNote + if (watching)
-            "You can WATCH the real video (picture and sound). Watch it and decide for yourself what its topic is; do not rely on the title. Write a very detailed summary of 15 to 22 sentences in short paragraphs, going through the video in order, and give 8 to 12 key points. Include every name, number, example, step and claim that is said. If the video is long, cover all its main parts, not only the start."+DEEP
+            "You can WATCH the real video (picture and sound). Watch it and decide for yourself what its topic is; do not rely on the title. Write a long, complete note as described in the layout below. Include every name, number, example, step and claim that is said. If the video is long, cover all its main parts, not only the start."+DEEP
         else if (extra.isBlank())
             "You only know the title, channel and platform, so write 4 to 6 sentences that say what the video is likely about."
         else
-            "You have the video's $extraKind. Write a very detailed summary of 15 to 22 sentences in short paragraphs, and give 8 to 12 key points. Include every name, number, example and step that is said."+DEEP
+            "You have the video's $extraKind. Write a long, complete note as described in the layout below. Include every name, number, example and step that is said."+DEEP
         val outLang = if (watching && (lang == "Auto" || lang.isBlank())) "the main language spoken in the video" else languageName(lang)
         val sys = "You help a learner decide which videos are worth their time and write study notes for them. " +
             "Reply with ONLY a JSON object, no other text: " +

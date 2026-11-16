@@ -14,6 +14,8 @@ object ReelSessions {
         @Volatile var end = 0L
         @Volatile var done = false
         @Volatile var prog = -1f      // furthest the video's progress bar got (0..1), -1 = not known
+        @Volatile var kept = false    // got a note (was really watched)
+        val key: String = keyOf(caption)
         val audio = StringBuilder()
     }
 
@@ -22,6 +24,15 @@ object ReelSessions {
     @Volatile private var lastSeen = 0L
     private val timer = Executors.newSingleThreadScheduledExecutor { r -> Thread(r).apply { isDaemon = true } }
     private const val GRACE_SEC = 5L
+
+    /** Letters and digits only: the same title always gives the same key. */
+    private fun keyOf(t: String): String { val sb = StringBuilder(); for (ch in t.lowercase()) if (ch.isLetterOrDigit()) sb.append(ch); return sb.toString().take(120) }
+    private fun sameKey(a: String, b: String): Boolean {
+        if (a.isEmpty() || b.isEmpty()) return false
+        if (a == b) return true
+        val n = minOf(a.length, b.length)
+        return n >= 12 && a.take(minOf(n, 40)) == b.take(minOf(n, 40))
+    }
 
     private fun titleOf(c: String): String = c.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(80) ?: ""
 
@@ -37,10 +48,13 @@ object ReelSessions {
         if (!st.trkReels) return
         closeLocked(app)
         val now = System.currentTimeMillis()
+        val k = keyOf(caption.trim().take(600))
+        // the same reel (same title) within 30 minutes never makes a second item / second PDF
+        if (k.isNotEmpty() && recs.any { (it.kept || !it.done) && sameKey(it.key, k) && now - (if (it.end > 0) it.end else it.start) < 1_800_000L }) return
         val r = Rec("r$now", now, platform, kind, caption.trim().take(600), author.trim().take(80))
         recs.add(r)
-        recs.removeAll { it.done && now - it.end > 600_000L }
-        while (recs.size > 10) recs.removeAt(0)
+        recs.removeAll { it.done && now - it.end > 1_800_000L }
+        while (recs.size > 30) recs.removeAt(0)
         open = r; lastSeen = now
         st.add(JSONObject().put("id", r.id).put("t", now).put("url", "").put("platform", platform).put("kind", kind)
             .put("title", titleOf(r.caption)).put("channel", r.author).put("cls", 1).put("aud", 0).put("tx", "").put("dur", 0).put("rl", 1))
@@ -74,6 +88,10 @@ object ReelSessions {
         }
         // Only the real spoken words make a note. The on-screen caption is never enough on its own:
         // with no words the note is written by finding and WATCHING the same video (see MainActivity.enrichNow).
+        // safety net: if an item with the same title already got its note, this one is a copy and is removed
+        val dup = synchronized(this) { recs.any { it !== r && it.kept && sameKey(it.key, r.key) } }
+        if (dup) { st.delete(r.id); Tracker.onChange?.invoke(); Tracker.onOverlay?.invoke(); return }
+        r.kept = true
         val f = JSONObject().put("tx", if (words >= 3) spoken.takeLast(24000) else "").put("cap", cap).put("dur", dwell).put("prog", r.prog.toDouble()).put("ai", 0).put("aiErr", 0)
             .put("aud", if (words >= 3) 1 else 0)
         st.update(r.id, f)

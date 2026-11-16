@@ -516,7 +516,7 @@ class MainActivity : AppCompatActivity() {
     private fun handleIntent(i: Intent?) {
         // taps on the home-screen widget
         val wa = i?.action
-        if (i != null && wa != null && (wa == LvWidget.ACT_ASK || wa == LvWidget.ACT_LINK || wa == LvWidget.ACT_NOTES || wa == LvWidget.ACT_TRACK)) {
+        if (i != null && wa != null && (wa == LvWidget.ACT_ASK || wa == LvWidget.ACT_LINK || wa == LvWidget.ACT_NOTES || wa == LvWidget.ACT_PDF || wa == LvWidget.ACT_TRACK)) {
             i.action = null
             if (wa == LvWidget.ACT_TRACK) store.watch = true
             js("window.lvWidget&&lvWidget(" + JSONObject.quote(wa.substringAfterLast('.').lowercase()) + ")")

@@ -13,7 +13,7 @@ import android.widget.RemoteViews
 import java.util.Calendar
 
 /**
- * Home-screen widget (4 x 2): today's Videos / Reels / Shorts, Start / Stop tracking, "ask your memory", Link, Notes.
+ * Home-screen widget (4 x 2): today's Videos / Reels / Shorts, Start / Stop tracking, "ask your memory", Link, PDF.
  * Android 10+: Start asks for permissions on the home screen itself (see-through QuickStartActivity) and never opens the app. Android 9 and older (no audio capture): tracking = the
  * Reel counter (Accessibility service); Start turns it on, or opens the Accessibility settings if it is not enabled yet.
  */
@@ -63,6 +63,7 @@ class LvWidget : AppWidgetProvider() {
         const val ACT_ASK = "app.learnvault.ASK"
         const val ACT_LINK = "app.learnvault.LINK"
         const val ACT_NOTES = "app.learnvault.NOTES"
+        const val ACT_PDF = "app.learnvault.PDF"
         const val ACT_TRACK = "app.learnvault.TRACK"
 
         /** The app sets this while it is open, so the teaching card can appear / disappear at once. */
@@ -157,7 +158,7 @@ class LvWidget : AppWidgetProvider() {
             rv.setOnClickPendingIntent(R.id.w_ask, PendingIntent.getActivity(ctx, 4,
                 Intent(ctx, AskStartActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION), flags()))
             rv.setOnClickPendingIntent(R.id.w_link, openApp(ctx, ACT_LINK, 5))
-            rv.setOnClickPendingIntent(R.id.w_notes, openApp(ctx, ACT_NOTES, 6))
+            rv.setOnClickPendingIntent(R.id.w_notes, openApp(ctx, ACT_PDF, 6))
             return rv
         }
     }

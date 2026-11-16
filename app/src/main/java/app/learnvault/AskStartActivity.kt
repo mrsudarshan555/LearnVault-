@@ -42,7 +42,16 @@ class AskStartActivity : AppCompatActivity() {
         try {
             ContextCompat.startForegroundService(applicationContext, Intent(applicationContext, AskBubbleService::class.java))
         } catch (e: Throwable) { toApp(); return }
-        done()
+        // keep this see-through screen in front until the service has really started
+        val h = android.os.Handler(android.os.Looper.getMainLooper())
+        var waited = 0
+        val poll = object : Runnable {
+            override fun run() {
+                waited += 100
+                if (AskBubbleService.running || waited >= 1500) done() else h.postDelayed(this, 100)
+            }
+        }
+        h.postDelayed(poll, 100)
     }
 
     private fun toApp() {

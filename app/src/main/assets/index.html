@@ -1151,7 +1151,7 @@ window.lvWidget=function(w){
  if(PDFV.on)pdfClose();if(window.LV&&LV.on)liveClose();
  if(w==='ask'){sheet(true);setTimeout(()=>liveOpen({sheet:true,greet:true}),400)}
  else if(w==='link'){sheet(false);setTab('home');setTimeout(()=>peekOpen('add'),250)}
- else if(w==='notes'){pg(null);setTab('library')}
+ else if(w==='notes'){pg(null);setTab('library')}\n else if(w==='pdf'){pg(null);setTab('library');setTimeout(()=>{S.day=6;doExport('day')},350)}
  else if(w==='track'){sheet(false);setTab('home');setTimeout(()=>trackGate(),250)}};
 function lvBack(){if(window.PDFV&&PDFV.on){pdfClose();return true}if(window.LV&&LV.on){liveClose();return true}
  if(typeof VOX!=='undefined'&&VOX){try{Android.cancelListen()}catch(e){}voxDraw(null);return true}if(PK||(typeof LKM!=='undefined'&&LKM&&$('#peek').classList.contains('open'))){PK=null;LKM=null;peekDraw();return true}if($('#dlg').classList.contains('open')){$('#dlg').classList.remove('open');return true}
