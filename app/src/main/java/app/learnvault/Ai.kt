@@ -64,13 +64,15 @@ object Ai {
         val pts = d.optJSONArray("points")
         if (pts != null) for (i in 0 until pts.length()) sb.append(' ').append(pts.optString(i))
         val s = sb.toString()
+        val t = d.optString("title") + " " + d.optString("topic")   // the title and folder name must be in the chosen language too
+        fun ok(lo: Int, hi: Int) = share(s, lo, hi) >= 0.5f && (t.isBlank() || share(t, lo, hi) >= 0.4f)
         return when (lang) {
-            "Hindi", "Marathi" -> share(s, 0x900, 0x97F) >= 0.5f
-            "Bengali" -> share(s, 0x980, 0x9FF) >= 0.5f
-            "Gujarati" -> share(s, 0xA80, 0xAFF) >= 0.5f
-            "Tamil" -> share(s, 0xB80, 0xBFF) >= 0.5f
-            "Telugu" -> share(s, 0xC00, 0xC7F) >= 0.5f
-            "English", "Hinglish" -> share(s, 0x900, 0x97F) < 0.1f
+            "Hindi", "Marathi" -> ok(0x900, 0x97F)
+            "Bengali" -> ok(0x980, 0x9FF)
+            "Gujarati" -> ok(0xA80, 0xAFF)
+            "Tamil" -> ok(0xB80, 0xBFF)
+            "Telugu" -> ok(0xC00, 0xC7F)
+            "English", "Hinglish" -> share(s, 0x900, 0x97F) < 0.1f && share(t, 0x900, 0x97F) < 0.1f
             else -> true
         }
     }
@@ -328,7 +330,7 @@ object Ai {
         val outLang = if (watching && (lang == "Auto" || lang.isBlank())) "the main language spoken in the video" else languageName(lang)
         val sys = "You help a learner decide which videos are worth their time and write study notes for them. " +
             "Reply with ONLY a JSON object, no other text: " +
-            "{\"cls\":0|1|2,\"title\":\"max 8 words, a clear natural title that YOU write after understanding the video, in the notes language (never copy the video's own title word for word)\",\"topic\":\"max 3 words, also the folder name\",\"tags\":[\"1 to 3 short tags\"],\"summary\":\"text with \\n\\n between paragraphs\",\"points\":[\"...\"],\"terms\":[{\"w\":\"word\",\"m\":\"meaning\"}],\"why\":\"one short sentence on why you gave this rating\"}. " +
+            "{\"cls\":0|1|2,\"title\":\"max 8 words, a clear natural title that YOU write after understanding the video, ALWAYS in the notes language and script, even when the video is in another language (never copy the video's own title word for word)\",\"topic\":\"max 3 words, also the folder name\",\"tags\":[\"1 to 3 short tags\"],\"summary\":\"text with \\n\\n between paragraphs\",\"points\":[\"...\"],\"terms\":[{\"w\":\"word\",\"m\":\"meaning\"}],\"why\":\"one short sentence on why you gave this rating\"}. " +
             "RATING (cls): judge ONLY by what this learner wants to learn (their goal) and by the video's real content, never by its popularity. Work out their role from the goal (student, developer, video editor, researcher, or a general learner). " +
             "0 = Good: clearly helps the goal and teaches something real the learner can use. " +
             "1 = Medium: related to the goal but shallow, only partly useful, or mostly off-topic with one useful part. " +

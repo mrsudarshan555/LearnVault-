@@ -796,6 +796,12 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun setTrackChoice(v: Boolean, r: Boolean) { if (v || r) { store.trkVideos = v; store.trkReels = r } }
         @JavascriptInterface fun stopTracking() { startService(Intent(applicationContext, CaptureService::class.java).setAction("STOP")) }
         @JavascriptInterface fun trackState(): String = Tracker.stateJson()
+        /** Reel counter (Accessibility Service): is it switched on in the phone settings, and open that screen. */
+        @JavascriptInterface fun reelWatchOn(): Boolean = try {
+            val s = android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+            s.contains(packageName + "/") && s.contains("ReelWatcher")
+        } catch (e: Exception) { false }
+        @JavascriptInterface fun openAccessibility() { runOnUiThread { try { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (e: Exception) { } } }
         @JavascriptInterface fun hasModel(): Boolean = Models.ready(applicationContext, store.speechLang)
         @JavascriptInterface fun speechLang(): String = store.speechLang
         @JavascriptInterface fun setSpeechLang(l: String) { store.speechLang = if (l == "en") "en" else "hi" }

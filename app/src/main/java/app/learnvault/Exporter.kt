@@ -245,7 +245,7 @@ object Exporter {
      * so on an A4 page the paper has the same proportions and, opened on a phone, looks the same as the example.
      * (Want smaller print? Lower PDF_SCALE. 1.66 = same as the example on a phone, 1.0 = small print.)
      */
-    private const val PDF_SCALE = 1.66f
+    private const val PDF_SCALE = 1.0f
 
     private fun drawBackdrop(c: Canvas, w: Float, h: Float) {
         c.drawColor(0xFFF7F6F4.toInt())
@@ -264,12 +264,13 @@ object Exporter {
     private fun writePdf(ctx: Context, doc: JSONObject, out: File) {
         val K = PDF_SCALE
         val pw = 595; val ph = 842
-        val inset = 33f                       // the page background that shows around the paper (about 5.5 percent each side, like the example)
-        val m = inset + 20f * K               // text starts 20 px inside the paper in the example
+        val bg = doc.optBoolean("bg", false)   // page background: off by default (plain white, like a normal printed document)
+        val inset = if (bg) 33f else 0f       // the page background that shows around the paper
+        val m = if (bg) inset + 20f * K else 54f
         val cw = pw - 2 * m
         val accent = 0xFFE8772E.toInt(); val accentDark = 0xFFC25A14.toInt()
         val ink = 0xFF1C1B1A.toInt(); val soft = 0xFF6B6760.toInt()
-        val footLineY = ph - inset - 14f * K - 6f * K - 9.5f * K * 1.25f
+        val footLineY = ph - (if (bg) inset + 14f * K else 36f) - 6f * K - 9.5f * K * 1.25f
         val bottom = footLineY - 10f * K
 
         fun paint(size: Float, bold: Boolean, col: Int): TextPaint {
@@ -280,7 +281,7 @@ object Exporter {
             return p
         }
         // the title: Instrument Serif (the page's title font), regular weight made semi-bold, 17 px of the example
-        val titleP = paint(17f * K, false, ink).apply { typeface = titleFace(ctx); isFakeBoldText = true }
+        val titleP = paint(16f * K, false, ink).apply { typeface = titleFace(ctx); isFakeBoldText = true }
         val metaP = paint(10.5f * K, false, soft)
         val h2P = paint(12.5f * K, true, accentDark)
         val h3P = paint(11.5f * K, true, ink)
@@ -290,11 +291,11 @@ object Exporter {
         val pages = ArrayList<ArrayList<Item>>()
         var cur = ArrayList<Item>()
         pages.add(cur)
-        val top0 = inset + 22f * K
+        val top0 = if (bg) inset + 22f * K else 48f
         var y = top0
 
         fun newPage() { cur = ArrayList(); pages.add(cur); y = top0 }
-        fun put(text: CharSequence, p: TextPaint, x: Float, w: Float, before: Float, after: Float, dot: Boolean, spacing: Float = 1.5f, keep: Float = 0f) {
+        fun put(text: CharSequence, p: TextPaint, x: Float, w: Float, before: Float, after: Float, dot: Boolean, spacing: Float = 1.25f, keep: Float = 0f) {
             if (text.isBlank()) return
             val l = StaticLayout.Builder.obtain(text, 0, text.length, p, w.toInt())
                 .setLineSpacing(0f, spacing).setIncludePad(false).build()
@@ -322,7 +323,7 @@ object Exporter {
         }
 
         // title, one detail line, a thin rule: the same order and gaps as the example
-        put(doc.optString("title"), titleP, m, cw, 4f * K, 0f, false, 1.25f)
+        put(doc.optString("title"), titleP, m, cw, 4f * K, 0f, false, 1.15f)
         put(doc.optString("sub"), metaP, m, cw, 2f * K, 0f, false)
         rule(1, 8f * K, 8f * K)
 
@@ -331,8 +332,8 @@ object Exporter {
             val x = b.getJSONObject(i)
             val s = x.optString("s")
             when (x.optString("t")) {
-                "h2" -> { put(s, h2P, m, cw, 14f * K, 3f * K, false, 1.3f, keep = 40f * K); rule(5, 0f, 3f * K) }
-                "h3" -> put(s, h3P, m, cw, 12f * K, 2f * K, false, 1.3f, keep = 30f * K)
+                "h2" -> { put(s, h2P, m, cw, 14f * K, 3f * K, false, 1.2f, keep = 40f * K); rule(5, 0f, 3f * K) }
+                "h3" -> put(s, h3P, m, cw, 12f * K, 2f * K, false, 1.2f, keep = 30f * K)
                 "li" -> if (x.optInt("term") == 1 && x.optString("w").isNotBlank()) {
                     // "Words to know": a plain paragraph with the word in bold, like the example
                     val sp = SpannableStringBuilder(s)
@@ -364,17 +365,22 @@ object Exporter {
         for (n in 0 until total) {
             val page = pdf.startPage(PdfDocument.PageInfo.Builder(pw, ph, n + 1).create())
             val c = page.canvas
-            drawBackdrop(c, pw.toFloat(), ph.toFloat())
-            for (k in 6 downTo 1) {
-                shadow.color = 0x0C000000
-                c.drawRoundRect(RectF(card.left - k * 1.6f, card.top - k * 1.2f + 5f, card.right + k * 1.6f, card.bottom + k * 1.6f + 5f), radius + k, radius + k, shadow)
+            if (bg) {
+                drawBackdrop(c, pw.toFloat(), ph.toFloat())
+                for (k in 6 downTo 1) {
+                    shadow.color = 0x0C000000
+                    c.drawRoundRect(RectF(card.left - k * 1.6f, card.top - k * 1.2f + 5f, card.right + k * 1.6f, card.bottom + k * 1.6f + 5f), radius + k, radius + k, shadow)
+                }
+                c.drawRoundRect(card, radius, radius, white)
+                c.save()
+                val clip = Path(); clip.addRoundRect(card, radius, radius, Path.Direction.CW)
+                c.clipPath(clip)
+                c.drawRect(card.left, card.top, card.right, card.top + 5f * K, bar)
+                c.restore()
+            } else {
+                c.drawColor(0xFFFFFFFF.toInt())
+                c.drawRect(0f, 0f, pw.toFloat(), 4f * K, bar)
             }
-            c.drawRoundRect(card, radius, radius, white)
-            c.save()
-            val clip = Path(); clip.addRoundRect(card, radius, radius, Path.Direction.CW)
-            c.clipPath(clip)
-            c.drawRect(card.left, card.top, card.right, card.top + 5f * K, bar)
-            c.restore()
             for (p in pages[n]) {
                 when (p.kind) {
                     0 -> { c.save(); c.translate(p.x, p.y); p.layout?.draw(c); c.restore() }

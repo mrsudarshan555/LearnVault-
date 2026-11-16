@@ -41,7 +41,7 @@ object Tracker {
     fun set(isOn: Boolean, m: String) { on = isOn; msg = m; onChange?.invoke(); onOverlay?.invoke() }
     fun stateJson(): String = JSONObject().put("on", on).put("msg", msg).put("skipped", skipped).toString()
 
-    private val q = ArrayBlockingQueue<ShortArray>(3)
+    private val q = ArrayBlockingQueue<Pair<ShortArray, Long>>(3)
     private var worker: Thread? = null
     private var tr: VoskTranscriber? = null
     private var trLang = ""
@@ -51,7 +51,9 @@ object Tracker {
 
     fun submit(app: Context, pcm: ShortArray, capped: Boolean) {
         capFlag = capped
-        if (!q.offer(pcm)) { q.poll()?.let { java.util.Arrays.fill(it, 0) }; skipped++; q.offer(pcm) }
+        // middle of the piece in time (it ended about 0.75 s before it was handed over), to match it to the reel on screen
+        val mid = System.currentTimeMillis() - 750 - pcm.size / 32
+        if (!q.offer(pcm to mid)) { q.poll()?.first?.let { java.util.Arrays.fill(it, 0) }; skipped++; q.offer(pcm to mid) }
         ensureWorker(app.applicationContext)
     }
     @Volatile private var capFlag = false
@@ -61,7 +63,8 @@ object Tracker {
         worker = Thread {
             val st = Store(app)
             while (true) {
-                val pcm = q.poll(60, TimeUnit.SECONDS) ?: if (on) continue else break
+                val job = q.poll(60, TimeUnit.SECONDS) ?: if (on) continue else break
+                val pcm = job.first; val mid = job.second
                 try {
                     val lang = st.speechLang
                     if (tr == null || trLang != lang) {
@@ -72,14 +75,15 @@ object Tracker {
                     if (t == null) { msg = "Download the speech model first"; onChange?.invoke(); java.util.Arrays.fill(pcm, 0); continue }
                     val seconds = pcm.size / 16000
                     val text = t.transcribe(pcm, 16000).trim()
-                    if (text.length >= 8) record(app, st, text, seconds)
+                    if (text.length >= 8 && text.split(Regex("\\s+")).size >= 3) record(app, st, text, seconds, mid)
                 } catch (e: Throwable) { msg = "Could not turn speech into text"; onChange?.invoke() }
             }
         }.also { it.isDaemon = true; it.start() }
     }
 
     /** A piece that follows a capped (60 s) piece within a few seconds is the same video, so it is added to it. */
-    private fun record(app: Context, st: Store, text: String, seconds: Int) {
+    private fun record(app: Context, st: Store, text: String, seconds: Int, mid: Long) {
+        if (ReelSessions.attachAudio(app, text, mid)) return      // a reel was on screen: the words belong to that one reel
         val now = System.currentTimeMillis()
         val prev = if (lastId.isNotEmpty() && lastCapped && now - lastEnd < 100_000L) st.get(lastId) else null
         // Tracking hears sound only, so "video or reel" is a guess by length: a piece that fills the 60 s cap

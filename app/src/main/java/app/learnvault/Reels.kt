@@ -1,0 +1,99 @@
+package app.learnvault
+
+import android.content.Context
+import org.json.JSONObject
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/**
+ * One reel / short = one item. The ReelWatcher says when a new reel starts, the Tracker says what was
+ * spoken, and when the reel ends there is ONE note for it (never one note per pause in the sound).
+ */
+object ReelSessions {
+    class Rec(val id: String, val start: Long, val platform: String, val kind: Int, val caption: String, val author: String) {
+        @Volatile var end = 0L
+        @Volatile var done = false
+        val audio = StringBuilder()
+    }
+
+    private val recs = ArrayList<Rec>()
+    private var open: Rec? = null
+    @Volatile private var lastSeen = 0L
+    private val timer = Executors.newSingleThreadScheduledExecutor { r -> Thread(r).apply { isDaemon = true } }
+    private const val GRACE_SEC = 5L
+
+    private fun titleOf(c: String): String = c.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(80) ?: ""
+
+    fun touch() { lastSeen = System.currentTimeMillis() }
+
+    @Synchronized fun start(app: Context, platform: String, kind: Int, caption: String, author: String) {
+        val st = Store(app)
+        if (!st.trkReels) return
+        closeLocked(app)
+        val now = System.currentTimeMillis()
+        val r = Rec("r$now", now, platform, kind, caption.trim().take(600), author.trim().take(80))
+        recs.add(r)
+        recs.removeAll { it.done && now - it.end > 600_000L }
+        while (recs.size > 10) recs.removeAt(0)
+        open = r; lastSeen = now
+        st.add(JSONObject().put("id", r.id).put("t", now).put("url", "").put("platform", platform).put("kind", kind)
+            .put("title", titleOf(r.caption)).put("channel", r.author).put("cls", 1).put("aud", 1).put("tx", "").put("dur", 0).put("rl", 1))
+        Tracker.onChange?.invoke(); Tracker.onOverlay?.invoke()
+    }
+
+    @Synchronized fun end(app: Context) { closeLocked(app) }
+
+    private fun closeLocked(app: Context) {
+        val r = open ?: return
+        open = null
+        r.end = System.currentTimeMillis()
+        // late words from the speech engine still land on this reel for a few seconds
+        timer.schedule({ try { finish(app.applicationContext, r) } catch (e: Throwable) { } }, GRACE_SEC, TimeUnit.SECONDS)
+    }
+
+    private fun finish(app: Context, r: Rec) {
+        val spoken: String
+        synchronized(this) { r.done = true; spoken = r.audio.toString().trim() }
+        val st = Store(app)
+        val dwell = ((r.end - r.start) / 1000).toInt()
+        val cap = r.caption
+        if (spoken.isBlank() && cap.length < 3) {
+            if (dwell < 2) st.delete(r.id)       // swiped past: not watched
+            else st.update(r.id, JSONObject().put("ai", 1).put("summary", "No speech or text was found in this reel.").put("topic", "").put("dur", dwell))
+            Tracker.onChange?.invoke(); Tracker.onOverlay?.invoke()
+            return
+        }
+        val tx = (if (cap.isNotBlank()) "On-screen text: $cap\n" else "") + (if (spoken.isNotBlank()) "Spoken: $spoken" else "")
+        st.update(r.id, JSONObject().put("tx", tx.takeLast(24000)).put("dur", dwell).put("ai", 0).put("aiErr", 0))
+        Tracker.onChange?.invoke(); Tracker.onOverlay?.invoke()
+        Tracker.onItem?.invoke(r.id)
+    }
+
+    /**
+     * Gives a spoken piece to the reel that was on screen in the middle of it.
+     * Returns false when no reel was on screen then (the Tracker then keeps its old way).
+     */
+    fun attachAudio(app: Context, text: String, mid: Long): Boolean {
+        var late: Rec? = null
+        synchronized(this) {
+            val now = System.currentTimeMillis()
+            val o = open
+            if (o != null && o.end == 0L && now - lastSeen > 180_000L) closeLocked(app)   // watcher went quiet
+            for (r in recs.asReversed()) {
+                val e = if (r.end == 0L) Long.MAX_VALUE else r.end + 1500
+                if (mid >= r.start - 3000 && mid <= e) {
+                    if (!r.done) { r.audio.append(text).append(' '); return true }
+                    late = r; break
+                }
+            }
+        }
+        val r = late ?: return false
+        // the note was already asked for: add the words and ask again
+        val st = Store(app)
+        val cur = st.get(r.id) ?: return true
+        val tx = (cur.optString("tx") + " " + text).takeLast(24000)
+        st.update(r.id, JSONObject().put("tx", tx).put("ai", 0).put("aiErr", 0))
+        Tracker.onItem?.invoke(r.id)
+        return true
+    }
+}

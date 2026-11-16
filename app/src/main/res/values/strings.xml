@@ -1,1 +1,5 @@
-<resources><string name="app_name">LearnVault</string></resources>
+<resources>
+    <string name="app_name">LearnVault</string>
+    <string name="reel_service_label">LearnVault Reel counter</string>
+    <string name="reel_service_desc">Counts each reel or short you watch in YouTube, Instagram, Facebook, TikTok and Snapchat by reading the reel\'s own caption and name on this phone, so every reel gets one note. It does not read passwords or messages.</string>
+</resources>
