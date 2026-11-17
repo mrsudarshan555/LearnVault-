@@ -1,0 +1,5 @@
+# PHASE46 - photo goes to AI, Accessibility shows ON, small texts follow the chosen language
+1 Photo -> note (MainActivity.handlePickedImage, index.html lvNoteFromImage): after the note is made, the photo is also sent to Saathi (pendingLiveImage is sent in liveEvents.onState "live") and Saathi opens with the photo and talks about it. The note is still saved.
+2 Accessibility ON but shown OFF: (a) the lock page was not redrawn when you came back from Android Settings (index.html lvRefresh now redraws lock/alarmperm pages); (b) StudyLock.isAccessibilityOn now checks ReelWatcher.connected, the system setting, and AccessibilityManager (any one = ON). MainActivity.reelWatchOn and LvWidget.accessibilityOn use it too.
+3 Language: a block at the end of index.html (GT-BEGIN..GT-END) translates descriptions, Settings rows, Phone lock, Routine and Alarm pages to Hindi / Hinglish by the language chosen in the format step (S.cfg.lang). Other languages stay English. Add more by extending D in that block.
+Not done: Kotlin not compiled, not tried on a phone. Texts in the screenshot not found in this zip were added too (the phone has a newer build).

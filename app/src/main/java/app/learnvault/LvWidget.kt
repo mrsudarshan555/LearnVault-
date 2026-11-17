@@ -20,8 +20,12 @@ import java.util.Calendar
 class LvWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) {
         hook(ctx)
-        for (id in ids) m.updateAppWidget(id, build(ctx))
+        val rv = safeBuild(ctx)
+        for (id in ids) {
+            try { m.updateAppWidget(id, rv) } catch (e: Throwable) { RLog.add("widget: update failed: " + e.javaClass.simpleName + ": " + e.message) }
+        }
         notifyState()
+        selfTest(ctx)
     }
 
     /** First widget put on the home screen. */
@@ -81,10 +85,7 @@ class LvWidget : AppWidgetProvider() {
             if (Tracker.onWidget == null) Tracker.onWidget = { refresh(app) }
         }
 
-        fun accessibilityOn(ctx: Context): Boolean = try {
-            val s = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
-            s.contains(ctx.packageName + "/") && s.contains("ReelWatcher")
-        } catch (e: Exception) { false }
+        fun accessibilityOn(ctx: Context): Boolean = StudyLock.isAccessibilityOn(ctx)
 
         /** Tracking is on: audio tracking is running, or (Android 9 and older) the Reel counter is enabled and not switched off here. */
         fun isOn(ctx: Context): Boolean =
@@ -96,7 +97,7 @@ class LvWidget : AppWidgetProvider() {
                 val m = AppWidgetManager.getInstance(app)
                 val ids = m.getAppWidgetIds(ComponentName(app, LvWidget::class.java))
                 if (ids.isEmpty()) return
-                val rv = build(app)
+                val rv = safeBuild(app)
                 for (id in ids) m.updateAppWidget(id, rv)
             } catch (e: Throwable) { }
         }
@@ -118,6 +119,27 @@ class LvWidget : AppWidgetProvider() {
                 }
             } catch (e: Throwable) { }
             return c
+        }
+
+        /** build() with a safety net: if anything throws, the launcher still gets a plain card instead of "An error occurred when loading widget". */
+        fun safeBuild(ctx: Context): RemoteViews = try { build(ctx) } catch (e: Throwable) {
+            RLog.add("widget: build failed: " + e.javaClass.name + ": " + e.message + " | " + e.stackTrace.take(5).joinToString(" < "))
+            RemoteViews(ctx.packageName, R.layout.widget_loading)
+        }
+
+        /**
+         * Widget self-test: opens the real card exactly like the launcher does (RemoteViews.apply) and writes the result to the Reel log.
+         * "widget: inflate OK" = the phone can draw it. Otherwise the log holds the exact error. Must run on the main thread.
+         */
+        fun selfTest(ctx: Context) {
+            try {
+                val app = ctx.applicationContext
+                val rv = build(app)
+                rv.apply(app, android.widget.FrameLayout(app))
+                RLog.add("widget: inflate OK")
+            } catch (e: Throwable) {
+                RLog.add("widget: " + e.javaClass.name + ": " + e.message + " | " + e.stackTrace.take(6).joinToString(" < "))
+            }
         }
 
         fun build(ctx: Context): RemoteViews {

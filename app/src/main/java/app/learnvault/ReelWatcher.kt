@@ -67,6 +67,7 @@ class ReelWatcher : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        connected = true
         screenOn = (getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive == true
         if (!rxOn) {
             var ok = false
@@ -88,7 +89,12 @@ class ReelWatcher : AccessibilityService() {
     }
 
     override fun onInterrupt() { leave() }
+    override fun onDestroy() {
+        connected = false
+        super.onDestroy()
+    }
     override fun onUnbind(intent: Intent?): Boolean {
+        connected = false
         leave()
         h.removeCallbacks(lockTick)
         if (rxOn) {
@@ -324,6 +330,8 @@ class ReelWatcher : AccessibilityService() {
     companion object {
         /** Set whenever the Start/Stop switch changes, so the service obeys at once (not after the old 3 second cache). */
         @Volatile var recheck = true
+        /** True from onServiceConnected until the service is unbound: the surest sign that Accessibility is on. */
+        @Volatile var connected = false
         val APPS = setOf("com.google.android.youtube", "com.instagram.android", "com.instagram.lite", "com.facebook.katana",
             "com.facebook.lite", "com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.snapchat.android")
         val NAMES = mapOf("com.google.android.youtube" to "YouTube", "com.instagram.android" to "Instagram", "com.instagram.lite" to "Instagram",

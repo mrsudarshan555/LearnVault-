@@ -221,6 +221,8 @@ class MainActivity : AppCompatActivity() {
     private var imgMode = "live"          // live = send to the talk, note = turn into a note
     private var camUri: Uri? = null
     @Volatile private var pickingImage = false
+    /** A photo that must reach the AI helper once its talk is connected (set by "Photo > note"). */
+    @Volatile private var pendingLiveImage: ByteArray? = null
     private val liveMicPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) beginLive() else js("window.lvLiveState&&lvLiveState('error','Microphone permission is needed to talk')")
     }
@@ -235,7 +237,10 @@ class MainActivity : AppCompatActivity() {
     private fun q(s: String): String = JSONObject.quote(s)
 
     private val liveEvents = object : LiveSession.Events {
-        override fun onState(state: String, detail: String) { js("window.lvLiveState&&lvLiveState(" + q(state) + "," + q(detail) + ")") }
+        override fun onState(state: String, detail: String) {
+            if (state == "live") { val p = pendingLiveImage; if (p != null) { pendingLiveImage = null; live?.sendImage(p) } }
+            js("window.lvLiveState&&lvLiveState(" + q(state) + "," + q(detail) + ")")
+        }
         override fun onUser(text: String) { js("window.lvLiveUser&&lvLiveUser(" + q(text) + ")") }
         override fun onModel(text: String) { js("window.lvLiveModel&&lvLiveModel(" + q(text) + ")") }
         override fun onTurnEnd() { js("window.lvLiveTurn&&lvLiveTurn()") }
@@ -319,7 +324,11 @@ class MainActivity : AppCompatActivity() {
             } else {
                 val r = Ai.noteFromImage(store.key, store.goal, store.lang, Base64.encodeToString(jpeg, Base64.NO_WRAP))
                 val d = r.data
-                if (d != null && d.optString("body").isNotBlank()) js("window.lvNoteFromImage&&lvNoteFromImage(" + q(d.toString()) + ",'')")
+                if (d != null && d.optString("body").isNotBlank()) {
+                    // the photo also goes to the AI helper (Saathi): it is sent as soon as the talk is connected
+                    pendingLiveImage = jpegFromUri(uri, 1024) ?: jpeg
+                    js("window.lvNoteFromImage&&lvNoteFromImage(" + q(d.toString()) + ",''," + q(thumbUrl(jpeg)) + ")")
+                }
                 else js("window.lvNoteFromImage&&lvNoteFromImage(''," + q(r.error ?: "format") + ")")
             }
         }
@@ -332,6 +341,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = Store(applicationContext)
+        try { Alarms.scheduleNext(applicationContext); StudyPlan.scheduleNext(applicationContext); AlarmVoice.prepareAsync(applicationContext) } catch (e: Throwable) { }
         // unpack the speech model that came inside the app, quietly, so tracking starts at once
         Thread { try { if (Models.bundled(applicationContext, store.speechLang)) Models.ensure(applicationContext, store.speechLang) { } } catch (e: Throwable) { } }.start()
         web = WebView(this)
@@ -441,6 +451,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         if (waitingOverlay) { waitingOverlay = false; if (pageReady) js("window.lvOverlayBack&&lvOverlayBack(" + canOverlay() + ")") }
         LvWidget.onState = { pushWidgetState() }
+        LvWidget.selfTest(this)
         if (pageReady) { pushWidgetState(); js("window.lvRefresh&&lvRefresh()") }
         enrichAll()
     }
@@ -953,6 +964,36 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun getPlan(): String = StudyPlan.describe(applicationContext).toString()
         @JavascriptInterface fun cancelPlan() { StudyPlan.cancel(applicationContext) }
 
+        /** Single alarms ("tomorrow 6 am, Bharat is on"). setAlarm returns {"ok":true,"id":..,"rings_at":..} or {"ok":false,"error":..}. */
+        @JavascriptInterface fun setAlarm(json: String): String = try { Alarms.set(applicationContext, JSONObject(json)).toString() } catch (e: Exception) { "{\"ok\":false,\"error\":\"bad json\"}" }
+        @JavascriptInterface fun listAlarms(): String = Alarms.describe(applicationContext).toString()
+        /** id of one alarm, or "all". Returns how many were removed. */
+        @JavascriptInterface fun cancelAlarm(id: String): Int = Alarms.cancel(applicationContext, id)
+        /** Settings: "AI voice" / "Phone voice" / "Ring only", and the name the alarm says. */
+        @JavascriptInterface fun setAlarmCfg(mode: String, name: String) { if (AlarmVoice.setCfg(applicationContext, mode, name)) AlarmVoice.prepareAsync(applicationContext) }
+        /** What the alarm needs from the phone: exact alarms, battery, the lock-screen screen, notifications. */
+        @JavascriptInterface fun alarmStatus(): String {
+            val c = applicationContext
+            val pm = c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+            val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            val full = if (Build.VERSION.SDK_INT >= 34) nm.canUseFullScreenIntent() else true
+            return JSONObject().put("exact", Alarms.canExact(c)).put("battery", pm.isIgnoringBatteryOptimizations(c.packageName))
+                .put("fullscreen", full).put("notifications", androidx.core.app.NotificationManagerCompat.from(c).areNotificationsEnabled())
+                .put("sdk", Build.VERSION.SDK_INT).toString()
+        }
+        /** Opens the phone's own page: "exact", "battery", "fullscreen" or "app" (the app's settings). */
+        @JavascriptInterface fun openAlarmSetting(which: String) {
+            runOnUiThread {
+                val pkg = android.net.Uri.parse("package:" + packageName)
+                val tries = ArrayList<Intent>()
+                if (which == "exact" && Build.VERSION.SDK_INT >= 31) tries.add(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg))
+                if (which == "battery") { tries.add(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg)); tries.add(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                if (which == "fullscreen" && Build.VERSION.SDK_INT >= 34) tries.add(Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pkg))
+                tries.add(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
+                for (i in tries) { try { startActivity(i); return@runOnUiThread } catch (e: Exception) { } }
+            }
+        }
+
         /** Phone lock. Every setter returns "ok" or a short error text for the page to show. */
         @JavascriptInterface fun getLock(): String = StudyLock.status(applicationContext).toString()
         @JavascriptInterface fun setLockDuration(minutes: Int): String {
@@ -975,6 +1016,14 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun gateMark(key: String, verdict: String): String = ChannelGate.mark(applicationContext, key, verdict) ?: "ok"
         @JavascriptInterface fun clearLock(part: String): String = StudyLock.clear(applicationContext, part) ?: "ok"
         @JavascriptInterface fun pauseLock(): String = StudyLock.pause(applicationContext) ?: "ok"
+        /** The learner's own pause length, in seconds. */
+        @JavascriptInterface fun pauseLockFor(seconds: Int): String = StudyLock.pause(applicationContext, seconds) ?: "ok"
+        /** The learner's own "lock now" length, in seconds (days, hours, minutes and seconds added up by the page). */
+        @JavascriptInterface fun setLockDurationSec(seconds: Int): String {
+            val e = StudyLock.setDurationSeconds(applicationContext, seconds.toLong())
+            if (e == null) askLockNotification()
+            return e ?: "ok"
+        }
         @JavascriptInterface fun setLockStrict(on: Boolean): String = StudyLock.setStrict(applicationContext, on) ?: "ok"
         private fun askLockNotification() {
             if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -1028,10 +1077,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface fun trackState(): String = Tracker.stateJson()
         /** Reel counter (Accessibility Service): is it switched on in the phone settings, and open that screen. */
-        @JavascriptInterface fun reelWatchOn(): Boolean = try {
-            val s = android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
-            s.contains(packageName + "/") && s.contains("ReelWatcher")
-        } catch (e: Exception) { false }
+        @JavascriptInterface fun reelWatchOn(): Boolean = StudyLock.isAccessibilityOn(applicationContext)
         @JavascriptInterface fun openAccessibility() { runOnUiThread { try { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (e: Exception) { } } }
         @JavascriptInterface fun hasModel(): Boolean = Models.ready(applicationContext, store.speechLang)
         @JavascriptInterface fun speechLang(): String = store.speechLang

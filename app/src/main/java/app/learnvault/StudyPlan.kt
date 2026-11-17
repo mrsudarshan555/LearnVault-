@@ -1,14 +1,10 @@
 package app.learnvault
 
 import android.app.AlarmManager
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Build
-import androidx.core.app.NotificationCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
@@ -41,6 +37,7 @@ object StudyPlan {
         }
         sp(ctx).edit().putString(KEY, plan.toString()).apply()
         scheduleNext(ctx)
+        AlarmVoice.prepareAsync(ctx)          // the sentences for the next 7 days are spoken by Gemini now and saved, so no internet is needed when the alarm rings
         return null
     }
 
@@ -69,6 +66,16 @@ object StudyPlan {
         add(Calendar.DAY_OF_YEAR, dayOffset); set(Calendar.HOUR_OF_DAY, min / 60); set(Calendar.MINUTE, min % 60)
     }.timeInMillis
 
+    /** A session may name weekdays ("dows": 1 = Monday .. 7 = Sunday). No list means every day. */
+    fun onDay(s: JSONObject, base: Calendar, dayOffset: Int): Boolean {
+        val d = s.optJSONArray("dows") ?: return true
+        if (d.length() == 0) return true
+        val c = (base.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, dayOffset) }
+        val iso = (c.get(Calendar.DAY_OF_WEEK) + 5) % 7 + 1
+        for (i in 0 until d.length()) if (d.optInt(i) == iso) return true
+        return false
+    }
+
     /** Sets the one alarm for the next session that has not started yet. */
     fun scheduleNext(ctx: Context) {
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -79,38 +86,23 @@ object StudyPlan {
         var bestT = Long.MAX_VALUE; var bd = -1; var bi = -1
         for (d in 0 until days) for (i in 0 until ss.length()) {
             val m = minutes(ss.getJSONObject(i).optString("from")); if (m < 0) continue
+            if (!onDay(ss.getJSONObject(i), base, d)) continue
             val t = at(base, d, m)
             if (t > now + 2000 && t < bestT) { bestT = t; bd = d; bi = i }
         }
         am.cancel(pi(ctx, 0, 0))
         if (bd < 0) return
-        val p = pi(ctx, bd, bi)
-        try {
-            if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, bestT, p)
-            else am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, bestT, p)
-        } catch (e: SecurityException) { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, bestT, p) }
+        Alarms.setClock(ctx, bestT, pi(ctx, bd, bi))      // a real alarm-clock alarm: on time in Doze, clock icon in the status bar
     }
 
     fun ring(ctx: Context, day: Int, idx: Int) {
         val plan = get(ctx)
         val s = plan?.optJSONArray("sessions")?.optJSONObject(idx)
         if (plan != null && s != null) {
-            val items = s.optJSONArray("items")
-            val topic = items?.optString(day).orEmpty()
-            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("lv_plan", "Study routine", NotificationManager.IMPORTANCE_HIGH))
-            val open = PendingIntent.getActivity(
-                ctx, 4102, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-            )
+            val topic = s.optJSONArray("items")?.optString(day).orEmpty()
             val title = s.optString("subject") + " · " + s.optString("from") + " to " + s.optString("to")
             val text = (if (topic.isBlank()) "" else topic + "  ·  ") + "Day " + (day + 1) + " of " + plan.optInt("days")
-            val n = NotificationCompat.Builder(ctx, "lv_plan")
-                .setSmallIcon(android.R.drawable.ic_popup_reminder)
-                .setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
-                .setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setContentIntent(open).setAutoCancel(true).build()
-            try { nm.notify(4200 + idx, n) } catch (e: Exception) { }
+            AlarmService.start(ctx, title, text, AlarmVoice.planSentence(ctx, s, day))
         }
         scheduleNext(ctx)
     }

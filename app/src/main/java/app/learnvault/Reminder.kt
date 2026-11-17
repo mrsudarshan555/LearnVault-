@@ -14,7 +14,15 @@ import java.util.Calendar
 
 /** Once a day at the time the learner picked, tells them how many quiz questions are ready. */
 object Reminder {
-    private fun hour(t: String): Int = when (t) { "8 AM" -> 8; "1 PM" -> 13; "6 PM" -> 18; "9 PM" -> 21; else -> -1 }
+    /** Minutes after midnight for "8 AM", "9:30 PM" and so on (any time the learner typed), or -1 for "Off". */
+    private fun minutesOf(t: String): Int {
+        val m = Regex("^\\s*(\\d{1,2})(?::(\\d{2}))?\\s*(AM|PM)\\s*$", RegexOption.IGNORE_CASE).find(t) ?: return -1
+        var h = m.groupValues[1].toInt(); val mi = m.groupValues[2].ifEmpty { "0" }.toInt()
+        if (h !in 1..12 || mi !in 0..59) return -1
+        if (h == 12) h = 0
+        if (m.groupValues[3].equals("PM", true)) h += 12
+        return h * 60 + mi
+    }
 
     private fun alarmIntent(ctx: Context): PendingIntent = PendingIntent.getBroadcast(
         ctx, 77, Intent(ctx, ReminderReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -22,11 +30,11 @@ object Reminder {
 
     fun schedule(ctx: Context) {
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val h = hour(Store(ctx).rtime)
+        val h = minutesOf(Store(ctx).rtime)
         am.cancel(alarmIntent(ctx))
         if (h < 0) return
         val c = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, h); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            set(Calendar.HOUR_OF_DAY, h / 60); set(Calendar.MINUTE, h % 60); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
             if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
         }
         am.setInexactRepeating(AlarmManager.RTC_WAKEUP, c.timeInMillis, AlarmManager.INTERVAL_DAY, alarmIntent(ctx))
@@ -60,5 +68,5 @@ class ReminderReceiver : BroadcastReceiver() {
 }
 
 class BootReceiver : BroadcastReceiver() {
-    override fun onReceive(c: Context, i: Intent?) { Reminder.schedule(c); StudyPlan.scheduleNext(c) }
+    override fun onReceive(c: Context, i: Intent?) { Reminder.schedule(c); StudyPlan.scheduleNext(c); Alarms.scheduleNext(c) }
 }

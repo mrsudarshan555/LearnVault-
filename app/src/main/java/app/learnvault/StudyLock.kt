@@ -108,11 +108,27 @@ object StudyLock {
         return null
     }
 
-    fun isAccessibilityOn(ctx: Context): Boolean = try {
-        val am = ctx.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
-        am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-            .any { it.resolveInfo?.serviceInfo?.packageName == ctx.packageName }
-    } catch (e: Exception) { false }
+    /**
+     * Is LearnVault's Accessibility service switched on? Three ways, any one is enough, because some phones
+     * (Oppo/ColorOS, Xiaomi, Vivo) do not list the service in AccessibilityManager right away:
+     * the service says it is connected, or the system setting names it, or AccessibilityManager lists it.
+     */
+    fun isAccessibilityOn(ctx: Context): Boolean {
+        if (ReelWatcher.connected) return true
+        try {
+            val on = android.provider.Settings.Secure.getInt(ctx.contentResolver, android.provider.Settings.Secure.ACCESSIBILITY_ENABLED, 0) == 1
+            val s = android.provider.Settings.Secure.getString(ctx.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+            if (on && s.split(':').any {
+                    val c = android.content.ComponentName.unflattenFromString(it.trim())
+                    c != null && c.packageName == ctx.packageName && c.className.endsWith("ReelWatcher")
+                }) return true
+        } catch (e: Exception) { }
+        return try {
+            val am = ctx.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+            am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+                .any { it.resolveInfo?.serviceInfo?.packageName == ctx.packageName }
+        } catch (e: Exception) { false }
+    }
 
     /** The reel rule counts only while tracking is on and reels are tracked (the two switches ReelWatcher checks). */
     private fun reelCountingOn(ctx: Context): Boolean = try {
@@ -167,6 +183,20 @@ object StudyLock {
         synchronized(LOCK) {
             val o = read(ctx)
             o.put("duration_end", System.currentTimeMillis() + minutes * 60_000L)
+            o.put("pause_until", 0L)
+            write(ctx, o)
+        }
+        changed(ctx)
+        return null
+    }
+
+    /** "Lock now for" with the learner's own length: days, hours, minutes and seconds added up (10 seconds to 366 days). */
+    fun setDurationSeconds(ctx: Context, seconds: Long): String? {
+        if (Build.VERSION.SDK_INT < 28) return "Phone lock needs Android 9 or newer"
+        if (seconds < 10L || seconds > 366L * 86_400L) return "Choose a time between 10 seconds and 366 days"
+        synchronized(LOCK) {
+            val o = read(ctx)
+            o.put("duration_end", System.currentTimeMillis() + seconds * 1000L)
             o.put("pause_until", 0L)
             write(ctx, o)
         }
@@ -243,11 +273,12 @@ object StudyLock {
     }
 
     /** The normal "stop now" button: no lock for 60 seconds, then it starts again by itself. Refused in strict mode. */
-    fun pause(ctx: Context): String? {
+    fun pause(ctx: Context, seconds: Int = 60): String? {
+        if (seconds !in 5..3600) return "Choose a pause between 5 seconds and 60 minutes"
         synchronized(LOCK) {
             val o = read(ctx)
             if (o.optBoolean("strict", false)) return "Strict mode is on. The 60 second stop is turned off; turn strict mode off in Settings > Phone lock by typing STRICT first."
-            o.put("pause_until", System.currentTimeMillis() + PAUSE_MS)
+            o.put("pause_until", System.currentTimeMillis() + seconds * 1000L)
             write(ctx, o)
         }
         changed(ctx)

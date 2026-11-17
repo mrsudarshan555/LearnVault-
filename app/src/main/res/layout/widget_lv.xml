@@ -18,7 +18,7 @@
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
             android:orientation="vertical" android:paddingStart="17dp" android:paddingEnd="17dp"
-            android:paddingTop="13dp" android:paddingBottom="15dp">
+            android:paddingTop="10dp" android:paddingBottom="12dp">
 
             <!-- top: Today + the three counts on the left, Start / Stop and its line on the right -->
             <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
@@ -72,7 +72,7 @@
             </LinearLayout>
 
             <!-- bottom: the logo pill (widest), Link and PDF (same width) -->
-            <LinearLayout android:layout_width="match_parent" android:layout_height="47dp"
+            <LinearLayout android:layout_width="match_parent" android:layout_height="44dp"
                 android:orientation="horizontal" android:layout_marginTop="4dp">
                 <LinearLayout android:id="@+id/w_ask" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="2.1"
                     android:background="@drawable/w_pill" android:gravity="center_vertical"
