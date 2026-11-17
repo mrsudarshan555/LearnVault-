@@ -36,6 +36,8 @@ class ReelWatcher : AccessibilityService() {
     @Volatile private var lastPkg = ""
     @Volatile private var lastPkgAt = 0L
     @Volatile private var screenOn = false
+    /** When the phone was last unlocked. For 3 seconds after it, a system-UI or unreadable front window is treated as the home screen, not as "unknown". */
+    @Volatile private var unlockAt = 0L
     private var lockQueued = false
     private var rxOn = false
 
@@ -44,23 +46,23 @@ class ReelWatcher : AccessibilityService() {
         override fun onReceive(c: Context?, i: Intent?) {
             when (i?.action) {
                 Intent.ACTION_SCREEN_OFF -> { screenOn = false; stopLockTick(); leave() }
-                Intent.ACTION_SCREEN_ON -> { screenOn = true; startLockTick(); burst(1200, 3000, 6000) }
-                Intent.ACTION_USER_PRESENT -> { screenOn = true; startLockTick(); burst(600, 1600, 3500, 7000) }
+                Intent.ACTION_SCREEN_ON -> { screenOn = true; startLockTick(); burst(0, 150, 400, 800, 1500, 3000) }
+                Intent.ACTION_USER_PRESENT -> { screenOn = true; unlockAt = System.currentTimeMillis(); startLockTick(); burst(0, 25, 50, 75, 100, 125, 150, 180, 210, 250, 300, 400, 500, 650, 900, 1300, 2000, 3000) }
             }
         }
     }
 
     /** Sent by StudyLock after a rule changes, so "lock now" does not wait for the next 10 second tick. */
     private val lockRx = object : BroadcastReceiver() {
-        override fun onReceive(c: Context?, i: Intent?) { if (i?.action == StudyLock.ACTION_CHECK) scheduleLock(250) }
+        override fun onReceive(c: Context?, i: Intent?) { if (i?.action == StudyLock.ACTION_CHECK) scheduleLock(10) }
     }
 
     private val lockTick = object : Runnable {
         override fun run() {
             if (!screenOn) return
             tryLock()
-            // while a rule is really on, look every 3 seconds; otherwise only now and then
-            val wait = if (StudyLock.activeNow(this@ReelWatcher)) 3_000L else 15_000L
+            // while a rule is really on, look every 0.3 second; otherwise only now and then
+            val wait = if (StudyLock.activeNow(this@ReelWatcher)) 300L else 15_000L
             h.postDelayed(this, wait)
         }
     }
@@ -107,7 +109,7 @@ class ReelWatcher : AccessibilityService() {
 
     private fun startLockTick() {
         h.removeCallbacks(lockTick)
-        if (screenOn) h.postDelayed(lockTick, 1500)
+        if (screenOn) h.postDelayed(lockTick, 300)
     }
 
     private fun stopLockTick() { h.removeCallbacks(lockTick) }
@@ -115,7 +117,8 @@ class ReelWatcher : AccessibilityService() {
     private fun tryLock() {
         if (!screenOn) return
         val fb = lastPkg   // last app that came to the front; used only when the front app's screen cannot be read
-        try { StudyLock.lockNow(this, fb) } catch (e: Throwable) { }
+        val fresh = System.currentTimeMillis() - unlockAt < 3000
+        try { StudyLock.lockNow(this, fb, fresh) } catch (e: Throwable) { }
     }
 
     /** After an unlock, try a few times: some phones spend a second on an animation or the keyguard. */
@@ -148,7 +151,7 @@ class ReelWatcher : AccessibilityService() {
         e ?: return
         val p = e.packageName?.toString() ?: return
         if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && p != "com.android.systemui") { lastPkg = p; lastPkgAt = System.currentTimeMillis() }
-        if (screenOn) scheduleLock(250)
+        if (screenOn) scheduleLock(10)
         if (p !in APPS) {
             // another app came to the front: the reel is over (its screen is never read)
             if (inReel && e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && p != "com.android.systemui") leave()

@@ -56,6 +56,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var store: Store
     private var pageReady = false
     private var pending: Intent? = null
+    /** Id of the tool call that came from the floating Saathi; its answer goes back to that talk. */
+    @Volatile private var bubbleToolId = ""
     private val io = Executors.newFixedThreadPool(2)
     private val watchLock = java.util.concurrent.Semaphore(1)   // Gemini watches one video at a time: four at once go over the free limit and all but one fail
     private val inFlight = java.util.Collections.synchronizedSet(HashSet<String>())
@@ -344,6 +346,15 @@ class MainActivity : AppCompatActivity() {
         try { Alarms.scheduleNext(applicationContext); StudyPlan.scheduleNext(applicationContext); AlarmVoice.prepareAsync(applicationContext) } catch (e: Throwable) { }
         // unpack the speech model that came inside the app, quietly, so tracking starts at once
         Thread { try { if (Models.bundled(applicationContext, store.speechLang)) Models.ensure(applicationContext, store.speechLang) { } } catch (e: Throwable) { } }.start()
+        // Share sheet: a "LearnVault" target that Android can show in the top row
+        try {
+            val sc = androidx.core.content.pm.ShortcutInfoCompat.Builder(this, "lv_share")
+                .setShortLabel("LearnVault").setLongLived(true)
+                .setCategories(setOf("app.learnvault.category.SHARE_TEXT"))
+                .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(this, R.drawable.widget_logo))
+                .setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_SEND)).build()
+            androidx.core.content.pm.ShortcutManagerCompat.pushDynamicShortcut(this, sc)
+        } catch (e: Throwable) { }
         web = WebView(this)
         setContentView(web)
         applyBar("system")
@@ -533,7 +544,21 @@ class MainActivity : AppCompatActivity() {
         return JSONObject().put("r", "ok").put("id", id)
     }
 
-    private fun addText(text: String, subject: String?): String = addLinkJson(text, subject).optString("r")
+    private fun addText(text: String, subject: String?): String {
+        val r = addLinkJson(text, subject).optString("r")
+        if (r != "bad") return r
+        // no link at all: the shared words themselves become a note (a copied chat, an article, a message)
+        val body = text.trim()
+        if (body.length < 20) return "bad"
+        val now = System.currentTimeMillis()
+        val ttl = (subject?.trim().orEmpty().ifEmpty { body.lineSequence().first { it.isNotBlank() }.trim() }).take(80)
+        val o = JSONObject().put("id", "i$now").put("t", now).put("url", "").put("platform", "Text").put("kind", 0)
+            .put("title", ttl).put("cls", 1).put("txt", body.take(30000))
+        if (!store.add(o)) return "dup"
+        val id = o.getString("id")
+        io.execute { enrich(id) }
+        return "ok"
+    }
 
     /** Real title / preview picture for a counted link (works without an AI key). */
     private fun thumbFor(id: String) {
@@ -560,6 +585,16 @@ class MainActivity : AppCompatActivity() {
 
     /** Share-to-Learn: a link shared from YouTube/Instagram/etc. is counted as one item. */
     private fun handleIntent(i: Intent?) {
+        // a tool the floating Saathi (opened from the widget) wants run by the page
+        if (i != null && i.action == AskBubbleService.ACTION_TOOL) {
+            val tid = i.getStringExtra("tid") ?: ""
+            val tn = i.getStringExtra("tname") ?: ""
+            val ta = i.getStringExtra("targs") ?: "{}"
+            i.action = null
+            bubbleToolId = tid
+            js("window.lvLiveTool&&lvLiveTool(" + JSONObject.quote(tid) + "," + JSONObject.quote(tn) + "," + JSONObject.quote(ta) + ")")
+            return
+        }
         // taps on the home-screen widget
         val wa = i?.action
         if (i != null && wa != null && (wa == LvWidget.ACT_ASK || wa == LvWidget.ACT_LINK || wa == LvWidget.ACT_NOTES || wa == LvWidget.ACT_PDF || wa == LvWidget.ACT_TRACK)) {
@@ -574,12 +609,14 @@ class MainActivity : AppCompatActivity() {
             if (u != null) loadPdf(u)
             return
         }
-        if (i == null || i.action != Intent.ACTION_SEND || i.type?.startsWith("text/") != true) return
-        val r = addText(i.getStringExtra(Intent.EXTRA_TEXT) ?: "", i.getStringExtra(Intent.EXTRA_SUBJECT))
+        val picked = i != null && i.action == Intent.ACTION_PROCESS_TEXT      // text selected anywhere > "LearnVault"
+        if (i == null || (!picked && (i.action != Intent.ACTION_SEND || i.type?.startsWith("text/") != true))) return
+        val r = if (picked) addText(i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString() ?: "", null)
+            else addText(i.getStringExtra(Intent.EXTRA_TEXT) ?: "", i.getStringExtra(Intent.EXTRA_SUBJECT))
         val msg = when (r) {
             "ok" -> if (store.key.isBlank()) "Counted ✓ Add your Gemini key in Settings to get notes" else "Counted ✓ Writing your note"
             "dup" -> "Already counted today"
-            else -> "No video link found"
+            else -> "Nothing to save. Share a link or at least a few words"
         }
         i.action = null
         js("lvRefresh(" + JSONObject.quote(msg) + ")")
@@ -686,6 +723,8 @@ class MainActivity : AppCompatActivity() {
         } else {
             if (audio) { extra = cur.optString("tx"); src = "transcript" }
             else if (platform == "YouTube") Ai.youtubeText(url)?.let { (k, t) -> src = k; extra = t }
+            else if (cur.optString("txt").isNotBlank()) { extra = cur.optString("txt"); src = "text" }
+            else if (url.isNotBlank() && platform !in listOf("Instagram", "Facebook", "TikTok", "Snapchat")) Ai.pageText(url)?.let { t -> src = "article"; extra = t }
             // a reel's on-screen title is not trusted: with real words the note comes from the words only
             val aiTitle = if (audio && cur.optInt("rl") == 1) "" else title
             r = Ai.analyze(key, store.goal, lang, aiTitle, if (aiTitle.isEmpty()) "" else channel, platform, kind, extra, src, recent(id), store.mode)
@@ -1149,7 +1188,13 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun liveInterrupt() { live?.interruptSpeech() }
         @JavascriptInterface fun liveToolResult(id: String, name: String, json: String) {
             val r = try { JSONObject(json) } catch (e: Exception) { JSONObject().put("result", json) }
-            live?.sendToolResult(id, name, r)
+            val fromBubble = id == bubbleToolId && id.isNotEmpty()
+            (if (fromBubble) AskBubbleService.liveRef else live)?.sendToolResult(id, name, r)
+            if (fromBubble) {
+                bubbleToolId = ""
+                // go back to the app the learner was in, unless the result is something to look at (a note or a file)
+                if (name != "make_pdf" && name != "open_note") web.postDelayed({ try { moveTaskToBack(true) } catch (_: Exception) { } }, 400)
+            }
         }
 
         // ---------- PDF reader ----------

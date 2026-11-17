@@ -8,7 +8,14 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.SweepGradient
+import android.view.animation.LinearInterpolator
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -39,6 +46,9 @@ class AskBubbleService : Service() {
     companion object {
         const val ACTION_CLOSE = "app.learnvault.ASK_CLOSE"
         @Volatile var running = false
+        /** The open talk, so the app page can hand a tool result back to it. */
+        @Volatile var liveRef: LiveSession? = null
+        const val ACTION_TOOL = "app.learnvault.BUBBLE_TOOL"
         private const val CH = "lv_ask"
         private const val NID = 4412
     }
@@ -50,7 +60,18 @@ class AskBubbleService : Service() {
     private var screenH = 0
     private var bubble: FrameLayout? = null
     private var bubbleLp: WindowManager.LayoutParams? = null
-    private var ring: View? = null
+    private var glow: GlowView? = null
+    private var rim: RingView? = null
+    private var ripple: RippleView? = null
+    private var front: GlowView? = null
+    private var tm = 0f
+    private var br = 0f
+    private var lastNs = 0L
+    private var label: TextView? = null
+    private var frames: ValueAnimator? = null
+    private var phase = "listening"      // listening | thinking | speaking
+    private var lvl = 0f
+    private val bw get() = dp(92)
     private var disc: FrameLayout? = null
     private var opts: LinearLayout? = null
     private var muteBtn: TextView? = null
@@ -105,13 +126,15 @@ class AskBubbleService : Service() {
         val sb = StringBuilder()
         try {
             val a = store.all()
+            val df = java.text.SimpleDateFormat("d MMM", java.util.Locale.US)
             var n = 0
             for (i in a.length() - 1 downTo 0) {
                 val x = a.optJSONObject(i) ?: continue
                 val t = x.optString("title")
                 if (t.isBlank()) continue
-                sb.append("- ").append(t.take(80)).append(" | ").append(x.optString("topic")).append(" | ").append(x.optString("summary").replace('\n', ' ').take(220)).append('\n')
-                if (++n >= 30) break
+                sb.append("- ").append(x.optString("id")).append(" | ").append(df.format(java.util.Date(x.optLong("t")))).append(" | ")
+                    .append(t.take(80)).append(" | ").append(x.optString("topic")).append('\n')
+                if (++n >= 40) break
             }
         } catch (e: Throwable) { }
         return sb.toString()
@@ -123,6 +146,7 @@ class AskBubbleService : Service() {
             main.post {
                 if (closing) return@post
                 this@AskBubbleService.state = state
+                refreshLabel()
                 when (state) {
                     "connecting" -> paint("#FFB020")
                     "live" -> {
@@ -137,27 +161,90 @@ class AskBubbleService : Service() {
                 }
             }
         }
-        override fun onUser(text: String) { }
-        override fun onModel(text: String) { }
-        override fun onTurnEnd() { }
-        override fun onTool(id: String, name: String, args: JSONObject) { }
+        override fun onUser(text: String) { main.post { if (phase != "speaking") setPhase("thinking") } }
+        override fun onModel(text: String) { main.post { setPhase("speaking") } }
+        override fun onTurnEnd() { main.post { setPhase("listening") } }
+        override fun onTool(id: String, name: String, args: JSONObject) { main.post { setPhase("thinking"); forwardTool(id, name, args) } }
         override fun onLevel(level: Float, speaking: Boolean) { main.post { pulse(level, speaking) } }
     }
 
     private fun startLive(store: Store) {
-        val s = LiveSession(applicationContext, store.key, Ai.bubblePrompt(store.goal, digest(store)), store.voice, JSONArray(), ev)
+        val s = LiveSession(applicationContext, store.key, Ai.bubblePrompt(store.goal, digest(store)), store.voice, Ai.liveTools(), ev)
         live = s
+        liveRef = s
         greeted = false
         state = "connecting"
         paint("#FFB020")
         s.start()
     }
 
+    /** The tools live in the app page (same as the in-app talk): hand the call to LearnVault; the page sends the answer back through [liveRef]. */
+    private fun forwardTool(id: String, name: String, args: JSONObject) {
+        try {
+            startActivity(Intent(this, MainActivity::class.java).setAction(ACTION_TOOL)
+                .putExtra("tid", id).putExtra("tname", name).putExtra("targs", args.toString())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        } catch (e: Throwable) {
+            try { live?.sendToolResult(id, name, JSONObject().put("ok", false).put("error", "Could not open LearnVault. Ask the learner to open the app.")) } catch (_: Exception) { }
+        }
+    }
+
     /** Colour of the ring and the edge of the icon: amber = connecting, orange = listening, grey = muted, red = could not connect. */
     private fun paint(hex: String) {
         val c = Color.parseColor(hex)
-        (ring?.background as? GradientDrawable)?.setColor((c and 0x00FFFFFF) or 0x55000000)
+        glow?.color = c
+        front?.color = c
+        ripple?.color = c
+        rim?.color = c
         (disc?.background as? GradientDrawable)?.setStroke(dp(2), c)
+        refreshLabel()
+    }
+
+    private fun setPhase(p: String) { if (phase != p) { phase = p; refreshLabel() } }
+
+    /** The tiny word under the flower: what Saathi is doing right now. */
+    private fun refreshLabel() {
+        val l = label ?: return
+        l.text = when {
+            state == "connecting" -> "Connecting"
+            state != "live" -> "Offline"
+            live?.muted == true -> "Muted"
+            phase == "thinking" -> "Thinking…"
+            phase == "speaking" -> "Speaking"
+            else -> "Listening"
+        }
+    }
+
+    private fun startFrames() {
+        frames?.cancel()
+        frames = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1300; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
+            addUpdateListener { a -> frame(a.animatedFraction) }
+            start()
+        }
+    }
+
+    /** One frame. Listening = calm breathing glow and one slow ripple. Thinking = faster soft breathing and two gentle ripples (nothing spins). Speaking = glow and ripples swell with the voice. */
+    private fun frame(@Suppress("UNUSED_PARAMETER") t: Float) {
+        val g = glow ?: return
+        val r = rim ?: return
+        val rp = ripple ?: return
+        val f = front ?: return
+        val now = System.nanoTime()
+        val dt = if (lastNs == 0L) 0f else ((now - lastNs) / 1e9f).coerceAtMost(0.1f)
+        lastNs = now
+        val quiet = live?.muted == true || state != "live"
+        val think = !quiet && phase == "thinking"
+        val talk = !quiet && phase == "speaking"
+        tm += dt * (if (quiet) 0.2f else if (think) 0.6f else if (talk) 0.8f + 0.9f * lvl else 0.3f)
+        br += dt
+        val s = Math.sin(br * 2 * Math.PI * (if (think) 0.9 else 0.45)).toFloat()
+        rp.update(tm, if (quiet) 0f else if (think) 0.5f else if (talk) 0.35f + 0.5f * lvl else 0.26f, if (think || talk) 2 else 1)
+        val k = if (talk) 0.88f + 0.14f * lvl else if (think) 0.9f + 0.05f * s else 0.84f + 0.04f * s
+        g.scaleX = k; g.scaleY = k
+        g.alpha = if (quiet) 0.4f else if (talk) 0.8f + 0.2f * lvl else if (think) 0.72f + 0.18f * s else 0.55f + 0.1f * s
+        r.alpha = if (quiet) 0.5f else if (think) 0.75f + 0.25f * s else if (talk) 0.95f else 0.65f
+        f.alpha = if (quiet) 0.5f else if (think) 0.8f + 0.2f * s else 0.9f
     }
 
     /** Saathi speaks first, so the learner hears at once that the connection works. */
@@ -175,21 +262,21 @@ class AskBubbleService : Service() {
     }
 
     private fun pulse(level: Float, speaking: Boolean) {
-        val r = ring ?: return
-        val l = level.coerceIn(0f, 1f)
-        val sc = 0.72f + (if (speaking) 0.28f * l.coerceAtLeast(0.35f) else 0.22f * l)
-        r.animate().scaleX(sc).scaleY(sc).setDuration(90).start()
+        lvl = lvl * 0.6f + level.coerceIn(0f, 1f) * 0.4f
+        if (speaking) setPhase("speaking") else if (phase != "speaking" && level > 0.3f) setPhase("listening")
     }
 
     // ---------- the flower on the side ----------
 
     private fun attachBubble() {
-        val w = dp(84)
+        val w = bw
         val box = FrameLayout(this)
-        val rg = View(this)
-        rg.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#55FF7A1A")) }
-        rg.scaleX = 0.72f; rg.scaleY = 0.72f
-        box.addView(rg, FrameLayout.LayoutParams(w, w))
+        val gl = GlowView(this)
+        box.addView(gl, FrameLayout.LayoutParams(w, w))
+        val rp = RippleView(this)
+        box.addView(rp, FrameLayout.LayoutParams(w, w))
+        val rm = RingView(this)
+        box.addView(rm, FrameLayout.LayoutParams(dp(70), dp(70), Gravity.CENTER))
         val d = FrameLayout(this)
         d.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE); setStroke(dp(2), Color.parseColor("#FF7A1A")) }
         val img = ImageView(this)
@@ -198,7 +285,18 @@ class AskBubbleService : Service() {
         img.setPadding(dp(9), dp(9), dp(9), dp(9))
         d.addView(img, FrameLayout.LayoutParams(-1, -1))
         box.addView(d, FrameLayout.LayoutParams(dp(60), dp(60), Gravity.CENTER))
-        ring = rg; disc = d; bubble = box
+        val fg = GlowView(this, true)
+        box.addView(fg, FrameLayout.LayoutParams(dp(60), dp(60), Gravity.CENTER))
+        val lb = TextView(this)
+        lb.textSize = 9.5f
+        lb.setTextColor(Color.WHITE)
+        lb.setTypeface(lb.typeface, android.graphics.Typeface.BOLD)
+        lb.setPadding(dp(7), dp(1), dp(7), dp(1))
+        lb.background = GradientDrawable().apply { setColor(Color.parseColor("#CC141210")); cornerRadius = dp(10).toFloat() }
+        box.addView(lb, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        glow = gl; ripple = rp; front = fg; rim = rm; label = lb; disc = d; bubble = box
+        refreshLabel()
+        startFrames()
 
         val x1 = screenW - w + dp(10)
         val y1 = (screenH * 0.38f).toInt()
@@ -271,6 +369,7 @@ class AskBubbleService : Service() {
                 s.muted = !s.muted
                 muteBtn?.text = if (s.muted) "Unmute" else "Mute"
                 paint(if (s.muted) "#9A9A9A" else "#FF7A1A")
+                refreshLabel()
             }
             scheduleHide()
         }
@@ -281,7 +380,7 @@ class AskBubbleService : Service() {
         lp.gravity = Gravity.TOP or Gravity.START
         row.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         lp.x = (lp0.x - row.measuredWidth - dp(2)).coerceAtLeast(dp(4))
-        lp.y = lp0.y + (dp(84) - dp(40)) / 2
+        lp.y = lp0.y + (bw - dp(40)) / 2
         try { wm?.addView(row, lp); opts = row } catch (e: Exception) { opts = null; return }
         row.alpha = 0f
         row.animate().alpha(1f).setDuration(150).start()
@@ -309,6 +408,8 @@ class AskBubbleService : Service() {
         try { if (b != null && b.isAttachedToWindow) wm?.removeViewImmediate(b) } catch (_: Exception) { }
         try { live?.stop() } catch (_: Exception) { }
         live = null
+        liveRef = null
+        try { frames?.cancel() } catch (_: Exception) { }
         running = false
         try { stopForeground(true) } catch (_: Exception) { }
         stopSelf()
@@ -318,5 +419,61 @@ class AskBubbleService : Service() {
         if (!closing) { closing = true; hideOpts(); try { bubble?.let { if (it.isAttachedToWindow) wm?.removeViewImmediate(it) } } catch (_: Exception) { }; try { live?.stop() } catch (_: Exception) { } }
         running = false
         super.onDestroy()
+    }
+}
+
+/** Soft light behind the flower; with [inner] = true a faint coloured glow along the inside edge of the flower, in front of it. */
+private class GlowView(c: Context, private val inner: Boolean = false) : View(c) {
+    var color: Int = Color.parseColor("#FF7A1A")
+        set(v) { field = v; rebuild(); invalidate() }
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { rebuild() }
+    private fun rebuild() {
+        val r = minOf(width, height) / 2f
+        if (r <= 0f) return
+        val rgb = color and 0x00FFFFFF
+        p.shader = if (inner) RadialGradient(width / 2f, height / 2f, r,
+            intArrayOf(rgb, rgb, rgb or 0x66000000, rgb), floatArrayOf(0f, 0.6f, 0.92f, 1f), Shader.TileMode.CLAMP)
+        else RadialGradient(width / 2f, height / 2f, r,
+            intArrayOf(rgb or 0xCC000000.toInt(), rgb or 0x77000000, rgb or 0x22000000, rgb),
+            floatArrayOf(0.4f, 0.62f, 0.85f, 1f), Shader.TileMode.CLAMP)
+    }
+    override fun onDraw(cv: Canvas) { cv.drawCircle(width / 2f, height / 2f, minOf(width, height) / 2f, p) }
+}
+
+/** The thin rim around the flower. */
+private class RingView(c: Context) : View(c) {
+    var color: Int = Color.parseColor("#FF7A1A")
+        set(v) { field = v; p.color = v; invalidate() }
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.parseColor("#FF7A1A") }
+    private val box = RectF()
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { p.strokeWidth = 2f * resources.displayMetrics.density }
+    override fun onDraw(cv: Canvas) {
+        val i = p.strokeWidth / 2f
+        box.set(i, i, width - i, height - i)
+        cv.drawOval(box, p)
+    }
+}
+
+/** Soft rings that leave the flower and fade out, like a calm wave. [update] gives the clock, the strength and how many rings. */
+private class RippleView(c: Context) : View(c) {
+    var color: Int = Color.parseColor("#FF7A1A")
+        set(v) { field = v; invalidate() }
+    private var ph = 0f
+    private var amp = 0f
+    private var n = 1
+    private val d = resources.displayMetrics.density
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f * d }
+    fun update(phase: Float, strength: Float, rings: Int) { ph = phase; amp = strength; n = rings; invalidate() }
+    override fun onDraw(cv: Canvas) {
+        if (amp <= 0.01f) return
+        val r0 = 34f * d
+        val rMax = width / 2f - 2f * d
+        for (k in 0 until n) {
+            val f = (ph + k / n.toFloat()) % 1f
+            val a = (amp * Math.pow((1f - f).toDouble(), 1.4) * 255).toInt().coerceIn(0, 255)
+            p.color = (color and 0x00FFFFFF) or (a shl 24)
+            cv.drawCircle(width / 2f, height / 2f, r0 + (rMax - r0) * f, p)
+        }
     }
 }

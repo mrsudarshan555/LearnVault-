@@ -44,6 +44,12 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <!-- select text in any app > "LearnVault" in the selection menu -->
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
             <!-- PDFs: "Share" or "Open with" a PDF lists LearnVault, then you can read it and ask questions -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -55,6 +61,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/pdf" />
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
         <!-- widget "Start tracking": asks for permissions over the home screen, never shows the app -->
         <activity

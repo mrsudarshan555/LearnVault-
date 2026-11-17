@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- lets Android list LearnVault in the top "direct share" row of the Share sheet -->
+    <share-target android:targetClass="app.learnvault.MainActivity">
+        <data android:mimeType="text/plain" />
+        <category android:name="app.learnvault.category.SHARE_TEXT" />
+    </share-target>
+</shortcuts>

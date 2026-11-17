@@ -326,7 +326,7 @@ object StudyLock {
      * Asks the accessibility service to lock the phone, if a rule is on, the screen is really unlocked, and the app in front is safe.
      * When [fallbackPkg] is given and the active window cannot be read, it is used to decide whether the app is safe.
      */
-    fun lockNow(service: AccessibilityService, fallbackPkg: String = ""): Boolean {
+    fun lockNow(service: AccessibilityService, fallbackPkg: String = "", justUnlocked: Boolean = false): Boolean {
         if (Build.VERSION.SDK_INT < 28) return false
         val now = System.currentTimeMillis()
         synchronized(lastTries) {
@@ -344,7 +344,13 @@ object StudyLock {
         val km = service.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
         if (km?.isKeyguardLocked == true) return false
         val front = try { service.rootInActiveWindow?.packageName?.toString() } catch (e: Throwable) { null }
-        val pkg = (front?.takeIf { it.isNotBlank() } ?: fallbackPkg).trim()
+        var pkg = (front?.takeIf { it.isNotBlank() } ?: fallbackPkg).trim()
+        // Right after an unlock the front window is often still system UI (unlock animation) or cannot be read yet.
+        // The keyguard is already gone (checked above), so that is the home screen: use the last real app, or lock anyway.
+        if (justUnlocked && (pkg.isEmpty() || pkg.lowercase(Locale.US) == "com.android.systemui")) {
+            val fb = fallbackPkg.trim()
+            pkg = if (fb.isNotEmpty() && fb.lowercase(Locale.US) != "com.android.systemui") fb else "home-after-unlock"
+        }
         if (pkg.isEmpty()) return false
         if (isSafe(pkg)) return false
         synchronized(lastTries) {

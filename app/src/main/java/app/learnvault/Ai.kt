@@ -234,6 +234,19 @@ object Ai {
     private fun unescapeHtml(s: String): String = s.replace("&amp;", "&").replace("&quot;", "\"")
         .replace("&#39;", "'").replace("&#x27;", "'").replace("&lt;", "<").replace("&gt;", ">").trim()
 
+    /** Readable text of any ordinary web page (articles, blogs, docs). Null when the page is empty, needs a login or is built by scripts only. */
+    fun pageText(pageUrl: String): String? = try {
+        val (code, html) = http("GET", pageUrl, mapOf("User-Agent" to UA, "Accept-Language" to "en-US,en;q=0.9"), null, 30000)
+        if (code != 200) null else {
+            var t = html.replace(Regex("(?is)<(script|style|noscript|svg|nav|footer|header|form)[^>]*>.*?</\\1>"), " ")
+                .replace(Regex("(?is)<!--.*?-->"), " ")
+                .replace(Regex("(?i)</(p|div|li|h[1-6]|br|tr)>"), "\n")
+                .replace(Regex("(?s)<[^>]+>"), " ")
+            t = unescapeHtml(t).replace(Regex("[ \\t\\u00a0]+"), " ").replace(Regex("\\s*\\n\\s*"), "\n").trim()
+            if (t.length < 400) null else t.take(30000)
+        }
+    } catch (e: Exception) { null }
+
     /** Preview image and title of any web page (the same "og:" tags WhatsApp uses for link previews). No key needed. */
     fun ogInfo(pageUrl: String): Pair<String, String>? = try {
         val (code, html) = http("GET", pageUrl, mapOf("User-Agent" to UA, "Accept-Language" to "en-US,en;q=0.9"), null)
@@ -583,14 +596,9 @@ object Ai {
             "- Never read out ids, links or JSON."
     }
 
-    /** The floating ${NAME} (talks while another app is open). No tools: it answers from this list of saved items. */
+    /** The floating ${NAME} (talks while another app is open). Same rules and the same tools as the in-app talk. */
     fun bubblePrompt(goal: String, digest: String): String =
-        "You are ${NAME}, the voice of LearnVault, a learning notebook app. You talk with the learner out loud while they use their phone, so keep every answer short and natural (1 to 3 sentences), like a friendly learning partner. " +
-        "Speak the way the learner speaks: if they use Hindi or Hinglish, answer in natural spoken Hindi with everyday English words mixed in (never formal or textbook Hindi); if they use English, answer in English. Never say you are an AI model and never mention Gemini or Google.\n" +
-        (if (goal.isNotBlank()) "The learner's goal: ${goal.take(100)}.\n" else "") +
-        "These are the things the learner saved (newest first): title | topic | short summary.\n" + (if (digest.isBlank()) "(nothing saved yet)" else digest.take(9000)) + "\n\n" +
-        "Answer questions about what they watched or learned only from this list. If it is not in the list, say so plainly and help from general knowledge. You can explain, quiz them out loud, and answer any study question. " +
-        "You cannot open screens or make files from here; if they ask for that, tell them to open LearnVault. Never read out ids or links."
+        livePrompt(goal, digest, "") + "\n- You are floating over another app right now. Tools run inside LearnVault, which may come to the front for a moment (for example when a file or a note is shown). After a tool finishes, answer in one short spoken sentence."
 
     fun liveTools(): JSONArray = JSONArray(LIVE_TOOLS)
 
