@@ -8,6 +8,9 @@ import java.net.URLEncoder
 
 /** Video details (YouTube) and the Gemini call that writes the detailed note + rating. */
 object Ai {
+    /** The helper's name in the learner's language; kept up to date by Store.lang. */
+    @Volatile var NAME: String = "Saathi"
+
     /** Change here if Google renames or retires the model. A cheap, fast one on purpose. */
     const val MODEL = "gemini-3.8-flash"
     private const val UA = "Mozilla/5.0 (Linux; Android 9) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"
@@ -47,7 +50,9 @@ object Ai {
         "Tamil" -> "Tamil in Tamil script (not in English letters)"
         "Telugu" -> "Telugu in Telugu script (not in English letters)"
         "Gujarati" -> "Gujarati in Gujarati script (not in English letters)"
-        else -> "the same language as the video title"
+        "Auto", "" -> "the same language as the video title"
+        // any other language from the app's list: write it in that language's own script
+        else -> "$label, written in its own normal script (not in English letters). Only well-known English words (video, exam, AI) may stay in English"
     }
 
     /** Share of the letters in [s] that fall in the Unicode block lo..hi. */
@@ -72,6 +77,18 @@ object Ai {
             "Gujarati" -> ok(0xA80, 0xAFF)
             "Tamil" -> ok(0xB80, 0xBFF)
             "Telugu" -> ok(0xC00, 0xC7F)
+            "Kannada" -> ok(0xC80, 0xCFF)
+            "Malayalam" -> ok(0xD00, 0xD7F)
+            "Punjabi" -> ok(0xA00, 0xA7F)
+            "Odia" -> ok(0xB00, 0xB7F)
+            "Assamese" -> ok(0x980, 0x9FF)
+            "Nepali" -> ok(0x900, 0x97F)
+            "Urdu", "Arabic", "Persian" -> ok(0x600, 0x6FF)
+            "Hebrew" -> ok(0x590, 0x5FF)
+            "Russian", "Ukrainian" -> ok(0x400, 0x4FF)
+            "Greek" -> ok(0x370, 0x3FF)
+            "Thai" -> ok(0xE00, 0xE7F)
+            "Korean" -> ok(0xAC00, 0xD7AF)
             "English", "Hinglish" -> share(s, 0x900, 0x97F) < 0.1f && share(t, 0x900, 0x97F) < 0.1f
             else -> true
         }
@@ -244,11 +261,67 @@ object Ai {
         return llm(key, sys, user, 7200)
     }
 
+    /** The memory-trick teacher. Shared by the note button ("Trick batao") and the live voice helper. */
+    const val TRICK_RULES =
+        "HOW TO GIVE A MEMORY TRICK (follow exactly):\n" +
+        "1) First decide: does this need UNDERSTANDING (why, how, a process, a derivation, a cause) or only REMEMBERING (a list, an order, a date, a name, a number, a set of facts)? " +
+        "If it needs understanding, do NOT give a trick: explain the logic in 2 to 4 short sentences instead and set kind to \"logic\". A trick on something that must be understood makes the learner forget the meaning.\n" +
+        "2) If it is only remembering, set kind to \"trick\" and pick the type that fits THIS item, never the same type every time: " +
+        "ACRONYM (first letters make a word or a sentence), STORY (a short funny or strange scene linking the items in order), PLACE (the items placed along a familiar route such as home to school), " +
+        "RHYME (a rhyme or a beat, good for dates and pairs), TABLE (a tiny comparison when two or three things get mixed up, with the one difference that separates them), " +
+        "NUMBER (a number turned into a picture, a pattern, or a pairing), ELIMINATE (for an MCQ: how to cut the wrong options and what to look for in the right one).\n" +
+        "3) For an MCQ, the trick is about the ANSWER: first say what the question is really testing, then the shortcut to the right option, then the trap that the wrong options set. Never say 'guess' and never say 'pick C'.\n" +
+        "4) For a subjective (long) answer, give a skeleton the learner can write in an exam: a short opening line, 3 to 5 points each tagged with one hook word, and a closing line. Add one line on how to start writing.\n" +
+        "5) Use ONLY facts that are in the material or are plainly well known and correct. Never invent a fact, a date, a name or a number to make a trick work. If a trick needs a made-up detail, make it clearly a silly picture in the learner's head and say so.\n" +
+        "6) Make the trick SHORT: the learner must remember the trick more easily than the thing itself. Maximum 3 tricks per item, best one first. Each trick: the hook (the thing to remember), then 1 to 3 sentences on how it maps to the facts, item by item.\n" +
+        "7) End every answer with one plain sentence that this is only a way to remember, and that the meaning is in the note.\n" +
+        "8) Write like a friend: everyday words, no hype, no emojis. For Hindi or Hinglish, mixed Hindi and English the way people really speak."
+
+    /** Memory-trick teacher for one note. Reply: {kind, tricks:[{type,hook,how}], logic, note} */
+    fun trick(key: String, lang: String, goal: String, mode: String, noteText: String, ask: String): Result {
+        val outLang = if (lang == "Auto" || lang.isBlank()) "the same language and script as the note" else languageName(lang)
+        val sys = "You are a memory coach inside the LearnVault study app. The learner opened a note and wants a way to remember it. " + TRICK_RULES + "\n\n" +
+            "Reply with ONLY a JSON object, no other text: " +
+            "{\"kind\":\"trick\" or \"logic\",\"tricks\":[{\"type\":\"ACRONYM|STORY|PLACE|RHYME|TABLE|NUMBER|ELIMINATE|SKELETON\",\"hook\":\"the thing to remember\",\"how\":\"how it maps to the facts\"}]," +
+            "\"logic\":\"only when kind is logic: the 2 to 4 sentence explanation, else empty\",\"note\":\"the one closing sentence from rule 7\"}. " +
+            "Write every text in $outLang. ${modeHint(mode)}"
+        val user = "Learner's goal: " + (if (goal.isBlank()) "general learning" else goal.take(100)) +
+            (if (ask.isBlank()) "\nGive tricks for the most important things to remember in this note." else "\nThe learner asks: " + ask.take(300)) +
+            "\n\nNOTE:\n" + noteText.take(12000)
+        return llm(key, sys, user, 4000)
+    }
+
+    /** Accuracy checker: compares a note with its source (transcript text, or the real YouTube video). */
+    fun check(key: String, lang: String, note: String, source: String, videoUrl: String?): Result {
+        val outLang = if (lang == "Auto" || lang.isBlank()) "the same language and script as the note" else languageName(lang)
+        val sys = "You are a strict fact checker for study notes. You get a NOTE written by an AI and its SOURCE (" +
+            (if (videoUrl != null) "the real video: watch and listen to it" else "the original transcript") + "). " +
+            "Compare every factual claim in the note with the source. Reply with ONLY a JSON object, no other text: " +
+            "{\"score\":0-100 (the share of the note's claims that the source supports),\"correct\":[up to 6 short claims that match the source]," +
+            "\"wrong\":[{\"c\":\"a claim in the note that the source contradicts\",\"w\":\"what the source really says\"}]," +
+            "\"guess\":[claims in the note that the source does NOT say: added by the AI, inferred, or from outside knowledge]," +
+            "\"missing\":[up to 6 important things in the source that the note left out],\"note\":\"one short sentence verdict\"}. " +
+            "Be honest and exact. Empty lists are fine. Never invent a claim. Write every text in $outLang."
+        val user = "NOTE:\n" + note.take(12000) + (if (videoUrl == null) "\n\nSOURCE TRANSCRIPT:\n" + source.take(24000) else "")
+        return llm(key, sys, user, 6000, videoUrl)
+    }
+
+    /** Is this CHANNEL for the learner's goal? Asked once per channel (never per video). Reply: {"fit":"yes"|"no"|"unsure","why":"..."} */
+    fun channelFit(key: String, goal: String, platform: String, channel: String, sampleTitle: String): Result {
+        val sys = "You decide whether a social media channel is useful for a learner's study goal. Reply with ONLY a JSON object, no other text: " +
+            "{\"fit\":\"yes\" or \"no\" or \"unsure\",\"why\":\"at most 12 words\"}. " +
+            "yes = the channel mainly teaches or explains things that help the goal. no = mainly entertainment, comedy, memes, gossip, celebrities, pranks, trends, gaming, music or ads. " +
+            "unsure = you do not know the channel and the name and title do not tell. Judge only from the channel name and the one title. Never invent facts."
+        val user = "GOAL: " + goal.take(300) + "\nPLATFORM: " + platform + "\nCHANNEL NAME: " + channel.take(100) + "\nONE VIDEO TITLE FROM IT: " + sampleTitle.take(200)
+        return llm(key, sys, user, 300)
+    }
+
     /** Answers a question from the learner's own saved notes. Context is numbered sources. Reply: {"answer","used":[numbers]} */
     fun ask(key: String, goal: String, mode: String, question: String, context: String): Result {
         val sys = "You answer a learner's question using ONLY their own saved notes, which are given as numbered sources like [1], [2]. " +
             "Reply with ONLY a JSON object, no other text: {\"answer\":\"text\",\"used\":[1,2]}. " +
             "Write the answer in short paragraphs (blank line between them). After each claim put the number of the source it came from in brackets, like [2]. " +
+            "Each source starts with its date. When the learner asks WHICH video or note, begin with its exact title, the channel or app, and its date, then one or two sentences on what it said; if several match, give each on its own line. If a source says it is NOT in the time the learner mentioned, tell them plainly that nothing was found for that time and that this is the closest match. "+
             "If the notes do not contain the answer, say so plainly, say what the notes do cover, and leave used empty. Never add facts that are not in the notes. " +
             "Answer in the same language and script the learner used in the question (Hindi, Hinglish or English). ${modeHint(mode)}"
         val user = "Learner's goal: " + (if (goal.isBlank()) "general learning" else goal) + "\n\nQuestion: " + question.take(500) + "\n\nNotes:\n" + context.take(14000)
@@ -385,7 +458,8 @@ object Ai {
     ): Result {
         val watching = videoUrl != null
         val audioNote = if (platform == "Phone audio") " The text is a machine transcript of the audio the phone played (Hindi, English or a mix) and may have wrong words; quietly fix obvious mistakes, and do not mention the transcript in the note." else ""
-        val detail = audioNote + if (watching)
+        val shortNote = if (kind == "reel" || kind == "short") " This is a short clip: give exactly 3 key points in the points list (the 3 most useful takeaways), one sentence each. That limit is ONLY for the points list. The summary and the sections must still be fully detailed, as described below: never shorten them because the clip is short. Explain every idea, name, number and example that is said." else ""
+        val detail = shortNote + audioNote + if (watching)
             "You can WATCH the real video (picture and sound). Watch it and decide for yourself what its topic is; do not rely on the title. Write a long, complete note as described in the layout below. Include every name, number, example, step and claim that is said. If the video is long, cover all its main parts, not only the start."+DEEP
         else if (extra.isBlank())
             "You only know the title, channel and platform, so write 4 to 6 sentences that say what the video is likely about."
@@ -394,7 +468,8 @@ object Ai {
         val outLang = if (watching && (lang == "Auto" || lang.isBlank())) "the main language spoken in the video" else languageName(lang)
         val sys = "You help a learner decide which videos are worth their time and write study notes for them. " +
             "Reply with ONLY a JSON object, no other text: " +
-            "{\"cls\":0|1|2,\"title\":\"max 8 words, a clear natural title that YOU write after understanding the video, ALWAYS in the notes language and script, even when the video is in another language (never copy the video's own title word for word)\",\"topic\":\"max 3 words, also the folder name\",\"tags\":[\"1 to 3 short tags\"],\"summary\":\"text with \\n\\n between paragraphs\",\"points\":[\"...\"],\"sh\":\"a short heading for the sections part, for example Deeper understanding\",\"sections\":[{\"h\":\"short heading\",\"p\":\"2 to 4 sentences, may use \\n\\n\"}],\"terms\":[{\"w\":\"word\",\"m\":\"meaning\"}],\"th\":\"a short heading for the actions, for example What to do with this\",\"todo\":[\"one short action the learner can do\"],\"why\":\"one short sentence on why you gave this rating\"}. " +
+            "{\"cls\":0|1|2,\"title\":\"max 8 words, a clear natural title that YOU write after understanding the video, ALWAYS in the notes language and script, even when the video is in another language (never copy the video's own title word for word)\",\"topic\":\"max 3 words, also the folder name\",\"tags\":[\"1 to 3 short tags\"],\"summary\":\"text with \\n\\n between paragraphs\",\"points\":[\"...\"],\"sh\":\"a short heading for the sections part, for example Deeper understanding\",\"sections\":[{\"h\":\"short heading\",\"p\":\"2 to 4 sentences, may use \\n\\n\"}],\"terms\":[{\"w\":\"word\",\"m\":\"meaning\"}],\"th\":\"a short heading for the actions, for example What to do with this\",\"todo\":[\"one short action the learner can do\"],\"why\":\"one short sentence on why you gave this rating\",\"junk\":true|false}. " +
+            "JUNK: set junk to true ONLY when the sound or text is too broken, garbled or empty to understand: random words that do not connect, no real meaning, nothing a note could say. Set junk to false in every other case, even when the video is useless or time-pass. " +
             "RATING (cls): judge ONLY by what this learner wants to learn (their goal) and by the video's real content, never by its popularity. Work out their role from the goal (student, developer, video editor, researcher, or a general learner). " +
             "0 = Good: clearly helps the goal and teaches something real the learner can use. " +
             "1 = Medium: related to the goal but shallow, only partly useful, or mostly off-topic with one useful part. " +
@@ -416,6 +491,19 @@ object Ai {
             if (again.error == null && scriptOk(lang, again.data)) res = again
         }
         return res
+    }
+
+    // ---------- ask a question about one note (summary + the real words of the video) ----------
+
+    /** Answers ONLY from this note. Returns {"answer": "..."}. */
+    fun askNote(key: String, lang: String, title: String, summary: String, transcript: String, question: String): Result {
+        val sys = "You answer a learner's question about ONE video they saved. You are given its title, its summary and, when available, the words that were spoken in it. " +
+            "Answer ONLY from this material. If the answer is not in it, say so plainly in one sentence; never guess and never use outside knowledge to fill the gap. " +
+            "Be short (1 to 4 sentences). Reply in the language of the question" +
+            (if (lang != "Auto" && lang.isNotBlank()) " (the learner usually uses ${languageName(lang)})" else "") + ". " +
+            "Reply with ONE JSON object: {\"answer\": string, \"found\": true or false}."
+        val user = "Title: " + title.take(200) + "\n\nSummary:\n" + summary.take(4000) + "\n\nSpoken words:\n" + transcript.takeLast(24000) + "\n\nQuestion: " + question.take(500)
+        return llm(key, sys, user, 2000)
     }
 
     // ---------- edit a saved note by instruction ----------
@@ -450,7 +538,7 @@ object Ai {
         if (lang == "Auto" || lang.isBlank()) "the language the learner writes in (if unclear, the language of the PDF)" else languageName(lang)
 
     fun askPdf(key: String, goal: String, lang: String, question: String, history: String, pdfB64: String): Result {
-        val sys = "You are Saathi, the study partner inside the LearnVault app. The learner opened the attached PDF and asks about it. " +
+        val sys = "You are ${NAME}, the study partner inside the LearnVault app. The learner opened the attached PDF and asks about it. " +
             "Answer from the PDF. Be specific and complete: when they ask for a summary or an explanation, cover every main part in short paragraphs. " +
             "If the PDF does not contain the answer, say that in one plain sentence, then help briefly from general knowledge. Never invent page numbers or quotes. " +
             "Reply with ONLY a JSON object: {\"answer\":\"the full answer, with \\n\\n between paragraphs\"}. " +
@@ -472,7 +560,7 @@ object Ai {
     // ---------- the live voice helper ----------
 
     fun livePrompt(goal: String, digest: String, current: String): String {
-        return "You are Saathi, the voice of LearnVault, a learning notebook app. You talk with the learner out loud, so keep every answer short and natural (1 to 3 sentences), like a friendly study partner.\n" +
+        return "You are ${NAME}, the voice of LearnVault, a learning notebook app. You talk with the learner out loud, so keep every answer short and natural (1 to 3 sentences), like a friendly study partner.\n" +
             "Language: speak the way the learner speaks. If they use Hindi or Hinglish, answer in Hinglish (Hindi in Roman letters with common English words). If they use English, answer in English. Never say you are an AI model and never mention Gemini or Google.\n" +
             (if (goal.isNotBlank()) "The learner's goal: ${goal.take(100)}.\n" else "") +
             (if (current.isNotBlank()) "The learner is looking at this note right now (\"this note\" means it): $current\n" else "") +
@@ -487,12 +575,15 @@ object Ai {
             "- If the learner asks for a PDF or any file (also 'dobara bana do', 'phir se', 'doosra bana do', 'achha nahi laga'), call make_pdf IMMEDIATELY in the same turn. Do not ask questions first, do not explain first, do not wait. If they want it different, first call update_note or change_language, then make_pdf. For the note they are looking at, pass its id in ids. After the tool returns, say in one short sentence that the file is ready.\n" +
             "- If a note has no summary written yet, say so in one sentence and call change_language with the learner's usual language to write it, then make the PDF once it is written.\n" +
             "- Talk the way a friend would: Hindi sentences with English words mixed in, never formal or textbook Hindi.\n" +
+            "- STUDY ROUTINE: when the learner says they will study on a schedule (for example '30 din, roz shaam 6 se 8, din 1 mein path 1, dusra subject raat 9 baje'), build a plan. Ask ONE short question only for what is missing (start date, or times). Before saving, say the plan back in 2 or 3 spoken sentences and ask 'save kar du?'. Call save_study_plan ONLY after the learner says yes. Fill items with one short topic for every day (items must have exactly days entries; if the learner gave parts in order, day 1 is part 1, day 2 is part 2). To change or extend a plan, call get_study_plan first, then save_study_plan with the COMPLETE new plan. To stop the routine, ask once to confirm, then call cancel_study_plan. When asked 'aaj kya padhna hai', call get_study_plan and answer for today. Times are 24 hour like 18:00. Today's date is given in the tool result of get_study_plan; if you do not know it, ask the learner for the start date. After saving, tell them in one sentence that alarms will ring at those times and that the app must be set to Battery: no restrictions.\n" +
+            "- PHONE LOCK: the learner can make the phone lock itself again and again so they sit down to study. Three rules: 'duration' (lock now for N minutes), 'daily' (lock on every unlock between from and to on chosen days; days are 1=Monday to 7=Sunday) and 'reels' (after 'limit' reels counted today, lock for 'minutes'). Before calling set_lock, say clearly in one or two sentences when it will lock and how to stop it (the 60 second stop button in the notification, Settings > Phone lock, or turning strict mode off). For strict mode, warn that the stop button disappears, the pause is refused, and turning it off needs typing STRICT; ask for a clear yes. Never hide that turning off the accessibility service also stops the lock. Emergency calls, the dialer, clock alarms, Settings and LearnVault itself are never locked. Use get_lock when asked about the lock, and stop_lock after the learner confirms they want it off. In strict mode stop_lock and turning strict off are refused by the app: tell the learner to open Settings > Phone lock and type STOP or STRICT there.\n" +
+            "- If the learner asks for a trick, mnemonic, 'yaad rakhne ka tareeka' or 'kaise yaad rakhu' (for a note, a list, an MCQ or a long answer), give it by voice, short and clear, following these rules:\n" + TRICK_RULES + "\n" +
             "- Never read out ids, links or JSON."
     }
 
-    /** The floating Saathi (talks while another app is open). No tools: it answers from this list of saved items. */
+    /** The floating ${NAME} (talks while another app is open). No tools: it answers from this list of saved items. */
     fun bubblePrompt(goal: String, digest: String): String =
-        "You are Saathi, the voice of LearnVault, a learning notebook app. You talk with the learner out loud while they use their phone, so keep every answer short and natural (1 to 3 sentences), like a friendly study partner. " +
+        "You are ${NAME}, the voice of LearnVault, a learning notebook app. You talk with the learner out loud while they use their phone, so keep every answer short and natural (1 to 3 sentences), like a friendly study partner. " +
         "Speak the way the learner speaks: if they use Hindi or Hinglish, answer in natural spoken Hindi with everyday English words mixed in (never formal or textbook Hindi); if they use English, answer in English. Never say you are an AI model and never mention Gemini or Google.\n" +
         (if (goal.isNotBlank()) "The learner's goal: ${goal.take(100)}.\n" else "") +
         "These are the things the learner saved (newest first): title | topic | short summary.\n" + (if (digest.isBlank()) "(nothing saved yet)" else digest.take(9000)) + "\n\n" +
@@ -507,9 +598,16 @@ object Ai {
 {"name":"open_note","description":"Shows one saved item or note on the learner's screen.","parameters":{"type":"OBJECT","properties":{"id":{"type":"STRING"}},"required":["id"]}},
 {"name":"update_note","description":"Rewrites fields of a saved note. Send the COMPLETE new text of each field you change, not a fragment. Video notes have title, summary, points, terms. The learner's own notes have title and body.","parameters":{"type":"OBJECT","properties":{"id":{"type":"STRING","description":"Leave empty to change the note the learner is looking at."},"title":{"type":"STRING"},"summary":{"type":"STRING"},"points":{"type":"ARRAY","items":{"type":"STRING"}},"terms":{"type":"ARRAY","items":{"type":"OBJECT","properties":{"w":{"type":"STRING"},"m":{"type":"STRING"}}}},"body":{"type":"STRING"}}}},
 {"name":"save_new_note","description":"Saves a new note of the learner's own (for example from a photo or from what was just said).","parameters":{"type":"OBJECT","properties":{"title":{"type":"STRING"},"body":{"type":"STRING"}},"required":["body"]}},
-{"name":"make_pdf","description":"Makes the PDF (or the file format the learner chose) and opens the share sheet. Give ids for specific items, or days_ago_from / days_ago_to for a day range, or nothing for everything.","parameters":{"type":"OBJECT","properties":{"ids":{"type":"ARRAY","items":{"type":"STRING"}},"days_ago_from":{"type":"INTEGER"},"days_ago_to":{"type":"INTEGER"},"language":{"type":"STRING","description":"Optional: English, Hindi, Hinglish, Marathi, Bengali, Tamil, Telugu, Gujarati."}}}},
-{"name":"change_language","description":"Rewrites a saved video note in another language.","parameters":{"type":"OBJECT","properties":{"id":{"type":"STRING"},"language":{"type":"STRING","description":"English, Hindi, Hinglish, Marathi, Bengali, Tamil, Telugu or Gujarati."}},"required":["id","language"]}},
+{"name":"make_pdf","description":"Makes the PDF (or the file format the learner chose) and opens the share sheet. Give ids for specific items, or days_ago_from / days_ago_to for a day range, or nothing for everything.","parameters":{"type":"OBJECT","properties":{"ids":{"type":"ARRAY","items":{"type":"STRING"}},"days_ago_from":{"type":"INTEGER"},"days_ago_to":{"type":"INTEGER"},"language":{"type":"STRING","description":"Optional: any language name from the app's language list, for example English, Hindi, Hinglish, Marathi, Bengali, Tamil, Telugu, Gujarati, Kannada, Spanish, French."}}}},
+{"name":"change_language","description":"Rewrites a saved video note in another language.","parameters":{"type":"OBJECT","properties":{"id":{"type":"STRING"},"language":{"type":"STRING","description":"Any language name from the app's language list, for example English, Hindi, Hinglish, Marathi, Bengali, Tamil, Telugu, Gujarati, Kannada or Spanish."}},"required":["id","language"]}},
 {"name":"add_video_link","description":"Counts a video link and starts writing its note right away.","parameters":{"type":"OBJECT","properties":{"url":{"type":"STRING"},"language":{"type":"STRING"}},"required":["url"]}},
+{"name":"save_study_plan","description":"Saves the learner's study routine and sets the alarms. Call ONLY after the learner agreed to the plan you read back. Replaces any earlier plan.","parameters":{"type":"OBJECT","properties":{"title":{"type":"STRING"},"start_date":{"type":"STRING","description":"yyyy-MM-dd, the day 1"},"days":{"type":"INTEGER"},"sessions":{"type":"ARRAY","items":{"type":"OBJECT","properties":{"subject":{"type":"STRING"},"from":{"type":"STRING","description":"24 hour HH:mm"},"to":{"type":"STRING","description":"24 hour HH:mm"},"items":{"type":"ARRAY","items":{"type":"STRING"},"description":"the topic for each day, exactly days entries"}},"required":["subject","from","to"]}}},"required":["start_date","days","sessions"]}},
+{"name":"get_study_plan","description":"Returns the saved study routine and today's date, or says there is none.","parameters":{"type":"OBJECT","properties":{}}},
+{"name":"cancel_study_plan","description":"Stops the study routine and removes its alarms. Ask the learner to confirm first.","parameters":{"type":"OBJECT","properties":{}}},
+{"name":"set_lock","description":"Turns on the phone lock. Explain the rule and how to stop it before calling. type=duration locks now for minutes; type=daily locks every time the screen is unlocked between from and to on the chosen days; type=reels locks for minutes after limit reels were counted today. Never use this to lock the learner in without their clear yes.","parameters":{"type":"OBJECT","properties":{"type":{"type":"STRING","enum":["duration","daily","reels"]},"minutes":{"type":"INTEGER","description":"For duration: how long to lock, 1 to 1440. For reels: how many minutes to lock."},"from":{"type":"STRING","description":"Daily rule: start time, 24 hour HH:mm"},"to":{"type":"STRING","description":"Daily rule: end time, 24 hour HH:mm (may cross midnight)"},"days":{"type":"ARRAY","items":{"type":"INTEGER"},"description":"Daily rule: 1=Monday to 7=Sunday. Leave empty for every day."},"limit":{"type":"INTEGER","description":"Reels rule: lock after this many reels today, 1 to 500."}},"required":["type"]}},
+{"name":"get_lock","description":"Returns the phone lock rules, whether the lock is on right now, whether accessibility is enabled, and how to stop it.","parameters":{"type":"OBJECT","properties":{}}},
+{"name":"stop_lock","description":"Turns every phone lock rule off after the learner confirms. Refused while strict mode is on; the learner must type STOP in Settings.","parameters":{"type":"OBJECT","properties":{}}},
+{"name":"set_lock_strict","description":"Turns strict phone-lock mode on or off. Strict mode removes the 60 second stop button and refuses pause. Warn clearly and ask for confirmation before turning it on; turning it off needs the learner to type STRICT in Settings.","parameters":{"type":"OBJECT","properties":{"on":{"type":"BOOLEAN"}},"required":["on"]}},
 {"name":"set_rating","description":"Marks a saved video Good, Medium or Useless.","parameters":{"type":"OBJECT","properties":{"id":{"type":"STRING"},"rating":{"type":"STRING","enum":["Good","Medium","Useless"]}},"required":["id","rating"]}}
 ]"""
 }

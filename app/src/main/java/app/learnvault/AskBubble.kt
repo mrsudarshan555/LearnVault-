@@ -90,11 +90,11 @@ class AskBubbleService : Service() {
 
     private fun startFg() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CH, "Saathi voice", NotificationManager.IMPORTANCE_LOW))
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CH, "${Ai.NAME} voice", NotificationManager.IMPORTANCE_LOW))
         val stop = PendingIntent.getService(this, 7, Intent(this, AskBubbleService::class.java).setAction(ACTION_CLOSE),
             PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0))
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CH) else @Suppress("DEPRECATION") Notification.Builder(this)
-        b.setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("Saathi is listening").setContentText("Tap here to stop").setOngoing(true).setContentIntent(stop)
+        b.setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("${Ai.NAME} is listening").setContentText("Tap here to stop").setOngoing(true).setContentIntent(stop)
         if (Build.VERSION.SDK_INT >= 29) startForeground(NID, b.build(), 128)   // 128 = microphone
         else startForeground(NID, b.build())
     }
@@ -127,12 +127,12 @@ class AskBubbleService : Service() {
                     "connecting" -> paint("#FFB020")
                     "live" -> {
                         paint(if (live?.muted == true) "#9A9A9A" else "#FF7A1A")
-                        Toast.makeText(applicationContext, "Saathi is connected. Speak now.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(applicationContext, "${Ai.NAME} is connected. Speak now.", Toast.LENGTH_SHORT).show()
                         greet()
                     }
                     else -> {
                         paint("#E5484D")
-                        Toast.makeText(applicationContext, if (detail.isBlank()) "Saathi could not connect. Tap the icon, then Reconnect." else detail, Toast.LENGTH_LONG).show()
+                        Toast.makeText(applicationContext, if (detail.isBlank()) "${Ai.NAME} could not connect. Tap the icon, then Reconnect." else detail, Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -208,7 +208,7 @@ class AskBubbleService : Service() {
         lp.gravity = Gravity.TOP or Gravity.START
         lp.x = x0; lp.y = y0
         bubbleLp = lp
-        try { wm?.addView(box, lp) } catch (e: Exception) { Toast.makeText(applicationContext, "Could not show Saathi over other apps", Toast.LENGTH_LONG).show(); shutdown(); return }
+        try { wm?.addView(box, lp) } catch (e: Exception) { Toast.makeText(applicationContext, "Could not show ${Ai.NAME} over other apps", Toast.LENGTH_LONG).show(); shutdown(); return }
 
         d.scaleX = 0.4f; d.scaleY = 0.4f
         val an = ValueAnimator.ofFloat(0f, 1f)

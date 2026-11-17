@@ -29,10 +29,11 @@ object Shots {
     private const val MAX_BYTES = 20_000
 
     fun capture(svc: AccessibilityService, id: String) {
-        if (Build.VERSION.SDK_INT < 30) return                 // Android 9/10: no screenshot, the note keeps only its caption
+        if (Build.VERSION.SDK_INT < 29) return                 // Android 9 and older: no picture, the note keeps only its caption
         val now = System.currentTimeMillis()
         if (now - lastAt < 1200) return                         // Android allows about one screenshot per second
         lastAt = now
+        if (Build.VERSION.SDK_INT < 30) { fromProjection(svc, id); return }   // Android 10: use the tracker's own screen permission
         try {
             svc.takeScreenshot(Display.DEFAULT_DISPLAY, svc.mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
                 override fun onSuccess(r: AccessibilityService.ScreenshotResult) {
@@ -48,7 +49,38 @@ object Shots {
         } catch (e: Throwable) { }
     }
 
-    private fun save(svc: AccessibilityService, id: String, full: Bitmap) {
+    /** Android 10 only: one frame from the tracker's MediaProjection (no new permission). Android 11+ uses takeScreenshot above. */
+    private fun fromProjection(ctx: android.content.Context, id: String) {
+        val p = CaptureService.projection ?: return
+        Thread {
+            var vd: android.hardware.display.VirtualDisplay? = null
+            var ir: android.media.ImageReader? = null
+            try {
+                val dm = ctx.resources.displayMetrics
+                val w = dm.widthPixels; val h = dm.heightPixels
+                val reader = android.media.ImageReader.newInstance(w, h, android.graphics.PixelFormat.RGBA_8888, 2)
+                ir = reader
+                vd = p.createVirtualDisplay("lvshot", w, h, dm.densityDpi, android.hardware.display.DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader.surface, null, null)
+                Thread.sleep(300)
+                var img: android.media.Image? = null
+                val end = System.currentTimeMillis() + 1500
+                while (img == null && System.currentTimeMillis() < end) { img = reader.acquireLatestImage(); if (img == null) Thread.sleep(60) }
+                val im = img ?: return@Thread
+                val pl = im.planes[0]
+                val rowPad = pl.rowStride - pl.pixelStride * w
+                val wide = Bitmap.createBitmap(w + rowPad / pl.pixelStride, h, Bitmap.Config.ARGB_8888)
+                wide.copyPixelsFromBuffer(pl.buffer)
+                im.close()
+                save(ctx, id, Bitmap.createBitmap(wide, 0, 0, w, h))
+            } catch (e: Throwable) {
+            } finally {
+                try { vd?.release() } catch (e: Throwable) { }
+                try { ir?.close() } catch (e: Throwable) { }
+            }
+        }.start()
+    }
+
+    private fun save(svc: android.content.Context, id: String, full: Bitmap) {
         Thread {
             try {
                 val w = full.width; val h = full.height

@@ -126,31 +126,39 @@ class LvWidget : AppWidgetProvider() {
             rv.setTextViewText(R.id.w_nv, c[0].toString())
             rv.setTextViewText(R.id.w_nr, c[1].toString())
             rv.setTextViewText(R.id.w_ns, c[2].toString())
+            val t = WidgetText.get(ctx)
+            rv.setTextViewText(R.id.w_today, t[0])
+            rv.setTextViewText(R.id.w_lv, t[1])
+            rv.setTextViewText(R.id.w_lr, t[2])
+            rv.setTextViewText(R.id.w_ls, t[3])
+            rv.setTextViewText(R.id.w_ask_t, t[10])
+            rv.setTextViewText(R.id.w_link_t, t[11])
+            rv.setTextViewText(R.id.w_notes_t, t[12])
             val on = isOn(ctx)
             val old = Build.VERSION.SDK_INT < 29
             if (on) {
                 rv.setInt(R.id.w_trk, "setBackgroundResource", R.drawable.w_btn_on)
                 rv.setImageViewResource(R.id.w_trk_i, R.drawable.w_ic_stop)
-                rv.setTextViewText(R.id.w_trk_t, "Stop")
+                rv.setTextViewText(R.id.w_trk_t, t[5])
                 rv.setTextColor(R.id.w_trk_t, 0xFFFFFFFF.toInt())
-                rv.setTextViewText(R.id.w_st, if (old) "● Counting reels and shorts" else "● Listening · notes are being made")
+                rv.setTextViewText(R.id.w_st, if (old) t[9] else t[8])
                 rv.setOnClickPendingIntent(R.id.w_trk, PendingIntent.getBroadcast(ctx, 1,
                     Intent(ctx, LvWidget::class.java).setAction(ACTION_TOGGLE), flags()))
             } else {
                 rv.setInt(R.id.w_trk, "setBackgroundResource", R.drawable.w_btn)
                 rv.setImageViewResource(R.id.w_trk_i, R.drawable.w_ic_play)
-                rv.setTextViewText(R.id.w_trk_t, "Start tracking")
+                rv.setTextViewText(R.id.w_trk_t, t[4])
                 rv.setTextColor(R.id.w_trk_t, ctx.resources.getColor(R.color.w_btn_fg))
                 if (old && !accessibilityOn(ctx)) {
-                    rv.setTextViewText(R.id.w_st, "Turn on LearnVault in Accessibility to start")
+                    rv.setTextViewText(R.id.w_st, t[7])
                     rv.setOnClickPendingIntent(R.id.w_trk, PendingIntent.getActivity(ctx, 2,
                         Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags()))
                 } else if (old) {
-                    rv.setTextViewText(R.id.w_st, "Start tracking to get your notes")
+                    rv.setTextViewText(R.id.w_st, t[6])
                     rv.setOnClickPendingIntent(R.id.w_trk, PendingIntent.getBroadcast(ctx, 1,
                         Intent(ctx, LvWidget::class.java).setAction(ACTION_TOGGLE), flags()))
                 } else {
-                    rv.setTextViewText(R.id.w_st, "Start tracking to get your notes")
+                    rv.setTextViewText(R.id.w_st, t[6])
                     rv.setOnClickPendingIntent(R.id.w_trk, PendingIntent.getActivity(ctx, 3,
                         Intent(ctx, QuickStartActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION), flags()))
                 }

@@ -33,7 +33,7 @@ object Models {
     const val EN = "https://alphacephei.com/vosk/models/vosk-model-small-en-in-0.4.zip"
     fun url(lang: String) = if (lang == "en") EN else HI
     private fun name(url: String) = url.substringAfterLast('/').removeSuffix(".zip")
-    fun existing(c: Context, lang: String): File? = File(c.filesDir, "models/" + name(url(lang))).takeIf { File(it, "am").exists() }
+    fun existing(c: Context, lang: String): File? = File(c.filesDir, "models/" + name(url(lang))).takeIf { File(it, "am").isDirectory && File(it, "conf").isDirectory }
 
     /** True when this language's model came inside the app (so no download is needed). */
     fun bundled(c: Context, lang: String): Boolean =
@@ -75,14 +75,32 @@ object Models {
             existing(c, lang)?.let { return it }
         }
         val part = File(c.filesDir, "$n.part")
+        // an old half-file (older than 2 days, or absurdly big) is never trusted
+        if (part.exists() && (System.currentTimeMillis() - part.lastModified() > 2L * 86400000L || part.length() > 300L * 1024 * 1024)) part.delete()
         var tries = 0
-        while (true) {
-            try { download(url(lang), part, onProgress); break }
-            catch (e: java.io.IOException) { if (++tries >= 4) throw e; try { Thread.sleep(2000L * tries) } catch (x: InterruptedException) { throw e } }
+        var lastErr: Exception? = null
+        while (tries < 4) {
+            try { download(url(lang), part, onProgress); lastErr = null; break }
+            catch (e: java.io.IOException) {
+                lastErr = e; tries++
+                if (e.message?.startsWith("incomplete") == true) part.delete()      // a cut-off file: start fresh, do not resume it
+                if (tries < 4) try { Thread.sleep(2000L * tries) } catch (x: InterruptedException) { throw e }
+            }
         }
-        try { install(c, part.inputStream(), n) } catch (e: Exception) { part.delete(); throw e }   // a broken file is never kept
+        lastErr?.let { throw java.io.IOException(describe(it)) }
+        try { install(c, part.inputStream(), n) }
+        catch (e: Exception) { part.delete(); throw java.io.IOException("the downloaded file was damaged (" + (e.message ?: e.javaClass.simpleName) + "). Try again.") }   // a broken file is never kept
         part.delete()
-        return existing(c, lang) ?: error("Model folder not found after unzip")
+        return existing(c, lang) ?: run { File(root, n).deleteRecursively(); throw java.io.IOException("the model was unpacked but looks incomplete. Try again.") }
+    }
+
+    /** Plain words for the learner instead of a bare exception name. */
+    private fun describe(e: Exception): String = when {
+        e is java.net.UnknownHostException -> "no internet, or the model site cannot be reached"
+        e is java.net.SocketTimeoutException -> "the connection was too slow"
+        e is javax.net.ssl.SSLException -> "a secure connection could not be made (check the phone's date and time)"
+        e.message.isNullOrBlank() -> e.javaClass.simpleName
+        else -> e.message!!
     }
 
     /** Download that continues where it stopped, if the internet drops. */
@@ -94,8 +112,9 @@ object Models {
         val code = con.responseCode
         if (code == 416) return                                   // file was already complete
         if (code != 200 && code != 206) throw java.io.IOException("server said $code")
+        if (code == 206 && con.getHeaderField("Content-Range") == null) have = 0L
         if (code == 200) have = 0L                                  // server ignored the range: start again
-        val total = have + con.contentLengthLong
+        val total = if (con.contentLengthLong > 0) have + con.contentLengthLong else -1L
         java.io.FileOutputStream(part, have > 0).use { o -> con.inputStream.use { i ->
             val b = ByteArray(65536); var done = have; var last = -1
             while (true) {
@@ -103,6 +122,8 @@ object Models {
                 o.write(b, 0, r); done += r
                 if (total > 0) { val p = (done * 100 / total).toInt(); if (p != last) { last = p; onProgress(p) } }
             }
+            if (total > 0 && done < total) throw java.io.IOException("incomplete download ($done of $total bytes)")
         } }
+        if (part.length() < 1_000_000L) { part.delete(); throw java.io.IOException("incomplete download (file too small)") }
     }
 }

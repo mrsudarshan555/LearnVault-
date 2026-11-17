@@ -99,6 +99,30 @@ class MainActivity : AppCompatActivity() {
     private var pdfB64: String = ""
     private var pdfFile: File? = null
     private val pdfPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) loadPdf(uri) }
+    private val restorePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) restoreFrom(uri) else js("toast('No file chosen')") }
+
+    /** Puts a LearnVault backup file back: the counted items and their small pictures here, everything else through the page (lvRestore). */
+    private fun restoreFrom(uri: Uri) {
+        io.execute {
+            try {
+                val txt = contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) }
+                val o = JSONObject(txt)
+                if (o.optString("app") != "learnvault") throw Exception("not a backup")
+                val have = HashSet<String>(); val cur = store.all()
+                for (i in 0 until cur.length()) have.add(cur.getJSONObject(i).optString("id"))
+                val items = o.optJSONArray("items") ?: org.json.JSONArray()
+                var n = 0
+                for (i in 0 until items.length()) { val x = items.getJSONObject(i); if (x.optString("id") !in have) { cur.put(x); n++ } }
+                if (n > 0) store.replaceAll(cur)
+                val sh = o.optJSONObject("shots")
+                if (sh != null) { val d = Shots.dir(applicationContext); val ks = sh.keys(); while (ks.hasNext()) { val k = ks.next(); if (k.matches(Regex("[A-Za-z0-9_-]{1,64}"))) File(d, "$k.jpg").writeBytes(android.util.Base64.decode(sh.getString(k), android.util.Base64.DEFAULT)) } }
+                val st = o.optJSONObject("settings")
+                if (st != null) { if (store.goal.isBlank()) store.goal = st.optString("goal"); if (store.lang == "Auto") store.lang = st.optString("lang", "Auto"); store.mode = st.optString("mode", store.mode); store.voice = st.optString("voice", store.voice) }
+                val page = o.optJSONObject("page") ?: JSONObject()
+                js("window.lvRestore&&lvRestore(" + JSONObject.quote(page.toString()) + ")")
+            } catch (e: Exception) { js("toast(" + JSONObject.quote("This file is not a LearnVault backup") + ")") }
+        }
+    }
 
     @Suppress("DEPRECATION")
     private fun streamUri(i: Intent): Uri? = i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
@@ -357,6 +381,17 @@ class MainActivity : AppCompatActivity() {
                 fileCb?.onReceiveValue(null)
                 fileCb = cb
                 return try { picker.launch("image/*"); true } catch (e: Exception) { fileCb = null; cb.onReceiveValue(null); false }
+            }
+            override fun onJsConfirm(view: WebView, url: String, message: String, result: android.webkit.JsResult): Boolean {
+                try {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("LearnVault").setMessage(message)
+                        .setPositiveButton("OK") { _, _ -> result.confirm() }
+                        .setNegativeButton("Cancel") { _, _ -> result.cancel() }
+                        .setOnCancelListener { result.cancel() }
+                        .show()
+                } catch (e: Exception) { result.cancel() }   // cannot show the question: the answer is "no"
+                return true
             }
             override fun onJsPrompt(view: WebView, url: String, message: String, defaultValue: String?, result: JsPromptResult): Boolean {
                 val input = EditText(this@MainActivity)
@@ -667,6 +702,13 @@ class MainActivity : AppCompatActivity() {
             if (d.optString("th").isNotBlank()) f.put("th", d.optString("th").take(40))
             val latest = store.get(id)
             if (latest != null && latest.optInt("manual") != 1) f.put("cls", d.optInt("cls", 1).coerceIn(0, 2))
+            // the sound was too broken to say anything: no PDF for it, and any PDF already made for it is removed (the picture and the count stay)
+            if (d.optBoolean("junk", false)) {
+                f.put("nopdf", 1); f.put("junk", 1)
+                val names = ArrayList<String>()
+                names.add(f.optString("title", "")); if (latest != null) { names.add(latest.optString("title")); names.add(latest.optString("otitle")) }
+                try { Exporter.removeFor(applicationContext, names) } catch (e: Throwable) { }
+            }
             if (latest != null && latest.optString("folder").isBlank()) f.put("folder", topic)
             store.update(id, f)
             NoteProgress.done(id, f.optString("title", "")); pct(id, 100, "Note ready")
@@ -841,6 +883,107 @@ class MainActivity : AppCompatActivity() {
             return "ok"
         }
 
+        /** Accuracy checker: compares a saved note with its transcript, or with the real YouTube video. Result comes through lvChkDone(id, json, error). */
+        @JavascriptInterface fun checkNote(id: String): String {
+            if (store.key.isBlank()) return "nokey"
+            if (!networkOk()) return "wifi"
+            val x = store.get(id) ?: return "none"
+            val tx = x.optString("tx"); val vurl = Ai.ytWatchUrl(x.optString("url"))
+            if (tx.length < 40 && vurl == null) return "nosrc"
+            val sb = StringBuilder(x.optString("title")).append("\n\n").append(x.optString("summary")).append("\n")
+            x.optJSONArray("points")?.let { for (i in 0 until it.length()) sb.append("- ").append(it.optString(i)).append("\n") }
+            x.optJSONArray("sections")?.let { for (i in 0 until it.length()) { val z = it.optJSONObject(i) ?: continue; sb.append("\n").append(z.optString("h")).append("\n").append(z.optString("p")).append("\n") } }
+            Thread {
+                val r = Ai.check(store.key, store.lang, sb.toString(), tx, if (tx.length >= 40) null else vurl)
+                val d = r.data
+                if (d != null) {
+                    d.put("t", System.currentTimeMillis())
+                    store.update(id, JSONObject().put("acc", d))
+                    js("window.lvChkDone&&lvChkDone(" + JSONObject.quote(id) + "," + JSONObject.quote(d.toString()) + ",'')")
+                } else js("window.lvChkDone&&lvChkDone(" + JSONObject.quote(id) + ",''," + JSONObject.quote(r.error ?: "error") + ")")
+            }.start()
+            return "ok"
+        }
+
+        /** Memory trick for a saved note. Result comes through lvTrickDone(id, json, error). ask = optional question like "MCQ ke liye trick". */
+        @JavascriptInterface fun trickNote(id: String, ask: String): String {
+            if (store.key.isBlank()) return "nokey"
+            if (!networkOk()) return "wifi"
+            val x = store.get(id) ?: return "none"
+            val sb = StringBuilder(x.optString("title")).append("\n\n").append(x.optString("summary")).append("\n").append(x.optString("body")).append("\n")
+            x.optJSONArray("points")?.let { for (i in 0 until it.length()) sb.append("- ").append(it.optString(i)).append("\n") }
+            x.optJSONArray("terms")?.let { for (i in 0 until it.length()) { val z = it.optJSONObject(i) ?: continue; sb.append(z.optString("w")).append(": ").append(z.optString("m")).append("\n") } }
+            x.optJSONArray("sections")?.let { for (i in 0 until it.length()) { val z = it.optJSONObject(i) ?: continue; sb.append("\n").append(z.optString("h")).append("\n").append(z.optString("p")).append("\n") } }
+            if (sb.length < 60) return "empty"
+            Thread {
+                val r = Ai.trick(store.key, store.lang, store.goal, store.mode, sb.toString(), ask)
+                val d = r.data
+                if (d != null) {
+                    d.put("t", System.currentTimeMillis())
+                    store.update(id, JSONObject().put("trk", d))
+                    js("window.lvTrickDone&&lvTrickDone(" + JSONObject.quote(id) + "," + JSONObject.quote(d.toString()) + ",'')")
+                } else js("window.lvTrickDone&&lvTrickDone(" + JSONObject.quote(id) + ",''," + JSONObject.quote(r.error ?: "error") + ")")
+            }.start()
+            return "ok"
+        }
+
+        /** Backup: the page's data plus every counted item, thumbnails and settings (never the Gemini key) in one JSON file, shared through the share sheet. */
+        @JavascriptInterface fun backupNow(state: String) {
+            io.execute {
+                try {
+                    val o = JSONObject().put("app", "learnvault").put("v", 1).put("at", System.currentTimeMillis())
+                    o.put("page", JSONObject(state)); o.put("items", store.all())
+                    o.put("settings", JSONObject().put("goal", store.goal).put("lang", store.lang).put("mode", store.mode).put("voice", store.voice).put("rtime", store.rtime))
+                    val sh = JSONObject()
+                    Shots.dir(applicationContext).listFiles()?.forEach { f -> if (f.length() < 60000 && sh.length() < 400) sh.put(f.nameWithoutExtension, android.util.Base64.encodeToString(f.readBytes(), android.util.Base64.NO_WRAP)) }
+                    o.put("shots", sh)
+                    val dir = File(cacheDir, "exports").apply { mkdirs() }
+                    val f = File(dir, "LearnVault-backup-" + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) + ".json")
+                    f.writeText(o.toString())
+                    fileAction(f.absolutePath, "application/json", "share")
+                } catch (e: Exception) { js("toast('Backup failed')") }
+            }
+        }
+        @JavascriptInterface fun restoreBackup() { runOnUiThread { try { restorePicker.launch("*/*") } catch (e: Exception) { js("toast('No file picker found')") } } }
+        /** The version the app shows: always the same text as versionName in build.gradle.kts. */
+        @JavascriptInterface fun appVersion(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
+        @JavascriptInterface fun reelLog(): String = RLog.text()
+        /** Study routine. savePlan returns "ok" or a short error text. */
+        @JavascriptInterface fun savePlan(json: String): String = try { StudyPlan.save(applicationContext, JSONObject(json)) ?: "ok" } catch (e: Exception) { "bad json" }
+        @JavascriptInterface fun getPlan(): String = StudyPlan.describe(applicationContext).toString()
+        @JavascriptInterface fun cancelPlan() { StudyPlan.cancel(applicationContext) }
+
+        /** Phone lock. Every setter returns "ok" or a short error text for the page to show. */
+        @JavascriptInterface fun getLock(): String = StudyLock.status(applicationContext).toString()
+        @JavascriptInterface fun setLockDuration(minutes: Int): String {
+            val e = StudyLock.setDuration(applicationContext, minutes)
+            if (e == null) askLockNotification()
+            return e ?: "ok"
+        }
+        @JavascriptInterface fun setLockDaily(from: String, to: String, daysCsv: String): String {
+            val e = StudyLock.setDaily(applicationContext, from, to, daysCsv)
+            if (e == null) askLockNotification()
+            return e ?: "ok"
+        }
+        @JavascriptInterface fun setLockReels(limit: Int, minutes: Int): String {
+            val e = StudyLock.setReels(applicationContext, limit, minutes)
+            if (e == null) askLockNotification()
+            return e ?: "ok"
+        }
+        @JavascriptInterface fun getGate(): String = ChannelGate.status(applicationContext).toString()
+        @JavascriptInterface fun setGate(on: Boolean): String = ChannelGate.setOn(applicationContext, on) ?: "ok"
+        @JavascriptInterface fun gateMark(key: String, verdict: String): String = ChannelGate.mark(applicationContext, key, verdict) ?: "ok"
+        @JavascriptInterface fun clearLock(part: String): String = StudyLock.clear(applicationContext, part) ?: "ok"
+        @JavascriptInterface fun pauseLock(): String = StudyLock.pause(applicationContext) ?: "ok"
+        @JavascriptInterface fun setLockStrict(on: Boolean): String = StudyLock.setStrict(applicationContext, on) ?: "ok"
+        private fun askLockNotification() {
+            if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread { try { notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS) } catch (e: Exception) { } }
+            }
+        }
+        @JavascriptInterface fun clearReelLog() = RLog.clear()
+        @JavascriptInterface fun copyText(t: String) { runOnUiThread { (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("LearnVault", t)) } }
+
         /** Audio tracking. Gives "ok" (consent screen is coming), "old" (needs Android 10+), "model" (speech model missing). */
         @JavascriptInterface fun startTracking(): String {
             if (Build.VERSION.SDK_INT < 29) return "old"
@@ -923,7 +1066,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface fun setCfg(goal: String, lang: String, wifi: Boolean) {
+            val changed = store.lang != lang
             store.goal = goal; store.lang = lang; store.wifiOnly = wifi
+            if (changed) { try { LvWidget.refresh(applicationContext) } catch (e: Throwable) { } }   // the widget words follow the chosen language at once
         }
 
         @JavascriptInterface fun setBar(theme: String) { runOnUiThread { applyBar(theme) } }
@@ -1058,6 +1203,23 @@ class MainActivity : AppCompatActivity() {
             return "ok"
         }
 
+        /** "Ask this note": the answer comes back as lvAskNoteDone(reqId, answer, error). */
+        @JavascriptInterface fun askNote(reqId: String, id: String, question: String): String {
+            if (store.key.isBlank()) return "nokey"
+            if (!networkOk()) return "wifi"
+            io.execute {
+                val x = store.get(id)
+                if (x == null) { js("window.lvAskNoteDone&&lvAskNoteDone(" + q(reqId) + ",''," + q("missing") + ")"); return@execute }
+                val r = Ai.askNote(store.key, store.lang, x.optString("title"), x.optString("summary"), x.optString("tx"), question)
+                val d = r.data
+                if (d != null && d.optString("answer").isNotBlank()) js("window.lvAskNoteDone&&lvAskNoteDone(" + q(reqId) + "," + q(d.optString("answer")) + ",'')")
+                else js("window.lvAskNoteDone&&lvAskNoteDone(" + q(reqId) + ",''," + q(r.error ?: "format") + ")")
+            }
+            return "ok"
+        }
+
+        @JavascriptInterface fun setReelLimit(n: Int) { store.reelLimit = n.coerceIn(0, 500) }
+
         /** The learner's (or the voice helper's) own edits of a video note. */
         @JavascriptInterface fun setFields(id: String, json: String) {
             try {
@@ -1147,16 +1309,27 @@ class MainActivity : AppCompatActivity() {
                             // a PDF opens inside LearnVault (viewer page); sharing is a button there
                             js("lvPdfOpen(" + JSONObject.quote(res.file.absolutePath) + "," + JSONObject.quote(res.file.name) + "," + JSONObject.quote(res.mime) + "," + JSONObject.quote(res.msg) + ")")
                         } else {
-                            try {
-                                startActivity(Intent.createChooser(res.share, "LearnVault").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-                            } catch (e: Exception) { }
-                            js("lvRefresh(" + JSONObject.quote(res.msg) + ")")
+                            // Markdown / HTML / text also open inside LearnVault; sharing is a button there
+                            val txt = try { res.file.readText().take(400000) } catch (e: Exception) { "" }
+                            if (txt.isNotBlank()) {
+                                js("lvTextOpen(" + q(res.file.absolutePath) + "," + q(res.file.name) + "," + q(res.mime) + "," + q(txt) + "," + q(res.msg) + ")")
+                            } else {
+                                try {
+                                    startActivity(Intent.createChooser(res.share, "LearnVault").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                                } catch (e: Exception) { }
+                                js("lvRefresh(" + JSONObject.quote(res.msg) + ")")
+                            }
                         }
                     }
                 } catch (e: Exception) {
                     js("lvRefresh(" + JSONObject.quote("Export failed: " + (e.message ?: "error")) + ")")
                 }
             }.start()
+        }
+
+        /** "Remind me": a notification about this note at [at] (milliseconds, sent as text). */
+        @JavascriptInterface fun remindNote(id: String, title: String, at: String) {
+            try { NoteRemind.set(applicationContext, id, title, at.toLong()) } catch (e: Exception) { }
         }
 
         @JavascriptInterface fun openUrl(url: String) {

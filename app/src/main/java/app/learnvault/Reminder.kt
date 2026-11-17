@@ -60,5 +60,5 @@ class ReminderReceiver : BroadcastReceiver() {
 }
 
 class BootReceiver : BroadcastReceiver() {
-    override fun onReceive(c: Context, i: Intent?) { Reminder.schedule(c) }
+    override fun onReceive(c: Context, i: Intent?) { Reminder.schedule(c); StudyPlan.scheduleNext(c) }
 }

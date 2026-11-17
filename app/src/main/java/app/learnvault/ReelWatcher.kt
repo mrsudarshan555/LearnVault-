@@ -8,8 +8,10 @@ import android.content.IntentFilter
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.content.ContextCompat
 
 /**
  * Tells the app when a new reel / short starts and when it ends, by looking at the reel player on screen.
@@ -31,15 +33,98 @@ class ReelWatcher : AccessibilityService() {
     private val seen = LinkedHashMap<String, Long>()   // reels already counted lately: coming back to one does not make a second note
     private var enabledAt = 0L
     private var enabled = true
-    private val off = object : BroadcastReceiver() { override fun onReceive(c: Context?, i: Intent?) { leave() } }
+    @Volatile private var lastPkg = ""
+    @Volatile private var lastPkgAt = 0L
+    @Volatile private var screenOn = false
+    private var lockQueued = false
+    private var rxOn = false
+
+    /** Screen on / unlocked: the phone lock checks the rules each time the learner comes back to the phone. */
+    private val screenRx = object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: Intent?) {
+            when (i?.action) {
+                Intent.ACTION_SCREEN_OFF -> { screenOn = false; stopLockTick(); leave() }
+                Intent.ACTION_SCREEN_ON -> { screenOn = true; startLockTick(); burst(1200, 3000, 6000) }
+                Intent.ACTION_USER_PRESENT -> { screenOn = true; startLockTick(); burst(600, 1600, 3500, 7000) }
+            }
+        }
+    }
+
+    /** Sent by StudyLock after a rule changes, so "lock now" does not wait for the next 10 second tick. */
+    private val lockRx = object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: Intent?) { if (i?.action == StudyLock.ACTION_CHECK) scheduleLock(250) }
+    }
+
+    private val lockTick = object : Runnable {
+        override fun run() {
+            if (!screenOn) return
+            tryLock()
+            // while a rule is really on, look every 3 seconds; otherwise only now and then
+            val wait = if (StudyLock.activeNow(this@ReelWatcher)) 3_000L else 15_000L
+            h.postDelayed(this, wait)
+        }
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        try { registerReceiver(off, IntentFilter(Intent.ACTION_SCREEN_OFF)) } catch (e: Exception) { }
+        screenOn = (getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive == true
+        if (!rxOn) {
+            var ok = false
+            try {
+                ContextCompat.registerReceiver(this, screenRx, IntentFilter().apply {
+                    addAction(Intent.ACTION_SCREEN_ON)
+                    addAction(Intent.ACTION_SCREEN_OFF)
+                    addAction(Intent.ACTION_USER_PRESENT)
+                }, ContextCompat.RECEIVER_NOT_EXPORTED)
+                ok = true
+            } catch (e: Exception) { }
+            try {
+                ContextCompat.registerReceiver(this, lockRx, IntentFilter(StudyLock.ACTION_CHECK), ContextCompat.RECEIVER_NOT_EXPORTED)
+            } catch (e: Exception) { }
+            if (ok) rxOn = true
+        }
+        if (screenOn) startLockTick()
+        burst(900, 2500)
     }
 
     override fun onInterrupt() { leave() }
-    override fun onUnbind(intent: Intent?): Boolean { leave(); try { unregisterReceiver(off) } catch (e: Exception) { }; return super.onUnbind(intent) }
+    override fun onUnbind(intent: Intent?): Boolean {
+        leave()
+        h.removeCallbacks(lockTick)
+        if (rxOn) {
+            try { unregisterReceiver(screenRx) } catch (e: Exception) { }
+            try { unregisterReceiver(lockRx) } catch (e: Exception) { }
+            rxOn = false
+        }
+        return super.onUnbind(intent)
+    }
+
+    private fun startLockTick() {
+        h.removeCallbacks(lockTick)
+        if (screenOn) h.postDelayed(lockTick, 1500)
+    }
+
+    private fun stopLockTick() { h.removeCallbacks(lockTick) }
+
+    private fun tryLock() {
+        if (!screenOn) return
+        val fb = lastPkg   // last app that came to the front; used only when the front app's screen cannot be read
+        try { StudyLock.lockNow(this, fb) } catch (e: Throwable) { }
+    }
+
+    /** After an unlock, try a few times: some phones spend a second on an animation or the keyguard. */
+    private fun burst(vararg delays: Long) {
+        for (d in delays) if (d >= 0) h.postDelayed({ tryLock() }, d)
+    }
+
+    private fun scheduleLock(ms: Long) {
+        if (lockQueued || !screenOn) return
+        lockQueued = true
+        h.postDelayed({
+            lockQueued = false
+            tryLock()
+        }, ms)
+    }
 
     private fun on(): Boolean {
         val n = System.currentTimeMillis()
@@ -56,6 +141,8 @@ class ReelWatcher : AccessibilityService() {
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
         e ?: return
         val p = e.packageName?.toString() ?: return
+        if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && p != "com.android.systemui") { lastPkg = p; lastPkgAt = System.currentTimeMillis() }
+        if (screenOn) scheduleLock(250)
         if (p !in APPS) {
             // another app came to the front: the reel is over (its screen is never read)
             if (inReel && e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && p != "com.android.systemui") leave()
@@ -71,6 +158,8 @@ class ReelWatcher : AccessibilityService() {
         schedule(400)
     }
 
+    private fun shortPkg(): String = pkg.substringAfterLast('.')
+
     private fun schedule(ms: Long) {
         if (queued) return
         queued = true
@@ -85,12 +174,13 @@ class ReelWatcher : AccessibilityService() {
         val s = Scan(pkg, resources.displayMetrics.heightPixels, resources.displayMetrics.widthPixels)
         s.walk(root, 0)
         s.resolve()
-        if (!s.player) { if (inReel) leave(); return }
+        if (!s.player) { RLog.add(shortPkg() + ": no reel on screen"); if (inReel) leave(); return }
         inReel = true
         ReelSessions.touch()
         if (s.progress >= 0f) ReelSessions.progress(s.progress)
         // look again every 1.5 s while a reel is open, so the progress bar of the video can be followed
         if (!pollQueued) { pollQueued = true; h.postDelayed({ pollQueued = false; if (inReel) schedule(0) }, 1500) }
+        RLog.add(shortPkg() + ": reel on screen | title=\"" + s.caption.take(40) + "\" | by=\"" + s.author.take(24) + "\" | bar=" + (if (s.progress >= 0f) "yes" else "none") + (if (s.ad) " | AD" else ""))
         if (s.ad) { if (!inAd) { ReelSessions.end(applicationContext); inAd = true; curKey = ""; candKey = "" }; return }
         inAd = false
         val now = System.currentTimeMillis()
@@ -108,17 +198,21 @@ class ReelWatcher : AccessibilityService() {
         seen.entries.removeAll { now - it.value > 1_800_000L }
         val old = seen.keys.firstOrNull { sameKey(it, newKey) }
         if (old != null) {
+            RLog.add("seen before, not counted again: " + newKey.take(30))
             if (!sameKey(newKey, curKey)) ReelSessions.end(applicationContext)
             seen[old] = now; curKey = newKey; candKey = ""; scrollAtStart = scrollN
             return
         }
         curKey = newKey; candKey = ""; scrollAtStart = scrollN; seen[newKey] = now
         val yt = pkg == "com.google.android.youtube"
+        RLog.add("COUNTED new reel: " + s.caption.take(40))
         ReelSessions.start(applicationContext, NAMES[pkg] ?: "Reel", if (yt) 2 else 1, s.caption, s.author)
+        // with "count only reels that are not for my goal" on, a good (or not yet known) channel does not count
+        if (ChannelGate.offGoal(this, NAMES[pkg] ?: "Reel", s.author, s.caption) == true && StudyLock.reelSeen(this)) burst(200, 1200)
         val shotId = ReelSessions.currentId()
         val shotKey = newKey
         // wait a moment so the new reel is really on screen, then take one small picture of it
-        if (shotId != null && Store(this).trkReels) h.postDelayed({ if (inReel && curKey == shotKey) Shots.capture(this, shotId) }, 900)
+        if (shotId != null && Store(this).trkReels) h.postDelayed({ if (inReel && curKey == shotKey) Shots.capture(this, shotId) }, 2500)
     }
 
     /** Letters and digits only, lower case: "Title!! ...more" and "title more" are the same key. */

@@ -58,7 +58,30 @@ object Exporter {
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        return Out(send, if (saved) "Saved in Downloads/LearnVault ✓" else "Ready ✓ Choose where to save or share it", file, mime)
+        return Out(send, if (saved) "Saved in Downloads/LearnVault ✓" else "Ready ✓ Opened here. Tap Share to send it", file, mime)
+    }
+
+    /** Removes the files made earlier for a note that turned out to be junk (cache copy and Downloads/LearnVault copy). Never throws. */
+    fun removeFor(ctx: Context, titles: List<String>) {
+        for (t in titles) {
+            if (t.isBlank()) continue
+            val base = safeName(t)
+            try { File(ctx.cacheDir, "exports").listFiles()?.forEach { if (it.nameWithoutExtension == base) it.delete() } } catch (e: Exception) { }
+            if (Build.VERSION.SDK_INT >= 29) { try { removeFromDownloads(ctx, base) } catch (e: Exception) { } }
+        }
+    }
+
+    @RequiresApi(29)
+    private fun removeFromDownloads(ctx: Context, base: String) {
+        val u = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        ctx.contentResolver.query(u, arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME), MediaStore.Downloads.RELATIVE_PATH + " LIKE ?", arrayOf("Download/LearnVault%"), null)?.use { c ->
+            while (c.moveToNext()) {
+                val name = c.getString(1) ?: continue
+                if (name.substringBeforeLast('.') == base) {
+                    try { ctx.contentResolver.delete(android.content.ContentUris.withAppendedId(u, c.getLong(0)), null, null) } catch (e: Exception) { }
+                }
+            }
+        }
     }
 
     private fun safeName(s: String): String {
@@ -163,7 +186,7 @@ object Exporter {
 
     private fun html(doc: JSONObject): String {
         val sb = StringBuilder()
-        sb.append("<!doctype html><html lang=\"").append(e(doc.optString("lang", "en"))).append("\"><head><meta charset=\"utf-8\">")
+        sb.append("<!doctype html><html lang=\"").append(e(doc.optString("lang", "en"))).append("\"").append(if (doc.optString("lang") in setOf("ar", "ur", "fa", "he")) " dir=\"rtl\"" else "").append("><head><meta charset=\"utf-8\">")
         sb.append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>").append(e(doc.optString("title"))).append("</title><style>")
         sb.append("body{margin:0;background:#FBF5EC;color:#1c1b1a;font:16px/1.65 system-ui,-apple-system,'Segoe UI',Roboto,'Noto Sans Devanagari','Noto Sans',Arial,sans-serif}")
         sb.append("main{max-width:720px;margin:0 auto;padding:28px 20px 60px}")

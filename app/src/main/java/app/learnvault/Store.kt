@@ -17,6 +17,8 @@ class Store(ctx: Context) {
     @Synchronized fun all(): JSONArray =
         try { JSONArray(sp.getString("items", "[]")) } catch (e: Exception) { JSONArray() }
 
+    @Synchronized fun replaceAll(a: JSONArray) { save(a) }
+
     @Synchronized private fun save(a: JSONArray) { sp.edit().putString("items", a.toString()).apply() }
 
     private fun startOfToday(): Long = Calendar.getInstance().apply {
@@ -91,7 +93,16 @@ class Store(ctx: Context) {
         set(v) { sp.edit().putString("goal", v).apply() }
     var lang: String
         get() = sp.getString("lang", "Auto") ?: "Auto"
-        set(v) { sp.edit().putString("lang", v).apply() }
+        set(v) { sp.edit().putString("lang", v).apply(); Ai.NAME = SaathiName.of(v) }
+    init { Ai.NAME = SaathiName.of(sp.getString("lang", "Auto") ?: "Auto") }
+    /** Gentle nudge when this many reels/shorts were watched in a day (0 = off). */
+    var reelLimit: Int
+        get() = sp.getInt("reel_limit", 40)
+        set(v) { sp.edit().putInt("reel_limit", v).apply() }
+    /** "yyyy-MM-dd:level" of the last nudge, so each level is told once a day. */
+    var nudgeMark: String
+        get() = sp.getString("nudge_mark", "") ?: ""
+        set(v) { sp.edit().putString("nudge_mark", v).apply() }
     /** Voice used in the live talk */
     var voice: String
         get() = sp.getString("voice", "Aoede") ?: "Aoede"

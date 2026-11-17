@@ -147,6 +147,10 @@ object NoteProgress {
 /** Foreground service (type mediaProjection). Listens to phone PLAYBACK only (media), never calls and never your own voice. */
 @SuppressLint("NewApi")
 class CaptureService : Service() {
+    companion object {
+        /** The projection of the running tracker. Shots uses it for the small reel picture on Android 10, where accessibility cannot take one. */
+        @Volatile var projection: MediaProjection? = null
+    }
     private var proj: MediaProjection? = null
     private var rec: AudioRecord? = null
     private var thread: Thread? = null
@@ -169,6 +173,7 @@ class CaptureService : Service() {
         startForeground(1, notif(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)   // before getMediaProjection (Android 14)
         proj = getSystemService(MediaProjectionManager::class.java).getMediaProjection(code, data)
         proj?.registerCallback(object : MediaProjection.Callback() { override fun onStop() { stopAll() } }, null)
+        projection = proj
         try { startCapture() } catch (e: Exception) { Tracker.set(false, "Could not start: " + (e.message ?: "error")); stopAll(); return START_NOT_STICKY }
         return START_NOT_STICKY
     }
@@ -235,6 +240,7 @@ class CaptureService : Service() {
         try { rec?.stop() } catch (_: Exception) { }
         thread?.join(1500)
         rec?.release(); rec = null
+        projection = null
         try { proj?.stop() } catch (_: Exception) { }; proj = null
         Tracker.set(false, "Idle")
         stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()

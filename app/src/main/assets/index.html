@@ -77,6 +77,24 @@ html #pg{background:radial-gradient(70% 38% at -5% 48%,rgba(255,196,160,.75),tra
 #wsh .wdots{display:flex;justify-content:center;gap:8px;margin-bottom:12px}
 #wsh .wdots button{width:9px;height:9px;border-radius:5px;border:0;padding:0;background:var(--line);transition:width .2s}
 #wsh .wdots button.on{width:24px;background:var(--orange)}
+
+/* no blue flash on touch: a tap shows only the app's own press effect */
+*,*::before,*::after{-webkit-tap-highlight-color:rgba(0,0,0,0);-webkit-touch-callout:none}
+button,a,[data-a],.card,.pill,.chip,.rw,.fab,.ti,.circle,.tab,.v3lgb{outline:none!important;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:rgba(0,0,0,0)}
+button:focus,button:focus-visible,[data-a]:focus,[data-a]:focus-visible{outline:none!important;box-shadow:none}
+input,textarea,[contenteditable]{-webkit-user-select:text;user-select:text}
+/* the flower logo where a mic or wave icon used to be */
+.fli{width:22px;height:22px;object-fit:contain;display:inline-block;vertical-align:middle;flex:none}
+.lvorb .fli{width:54px;height:54px}
+.wn b .fli{width:24px;height:24px}
+
+/* progress under a video's thumbnail while its note or file is being made */
+.vth2{flex:none;display:flex;flex-direction:column;align-items:center;gap:5px}
+.wbar{width:44px;height:3px;border-radius:3px;background:rgba(128,128,128,.28);overflow:hidden;position:relative}
+.wbar i{position:absolute;top:0;bottom:0;left:-45%;width:45%;border-radius:3px;background:linear-gradient(90deg,#FF9A4D,#FF6A00);animation:wbar 1.1s linear infinite}
+@keyframes wbar{to{left:100%}}
+#pvbar{flex:none;display:flex;gap:8px;overflow-x:auto;padding:10px 12px calc(12px + env(safe-area-inset-bottom,0px));background:var(--base);border-top:1px solid var(--line)}
+#pvbar .chip{flex:none;white-space:nowrap}
 </style></head><body>
 <title>LearnVault</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Instrument+Serif&family=Playfair+Display:wght@600&display=swap" rel="stylesheet">
@@ -183,6 +201,7 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .dots i{height:6px;width:6px;border-radius:6px;background:var(--dotline);transition:.3s}.dots i.on{width:26px;background:var(--ink)}
 .vth{position:relative;flex:none;width:44px;height:44px;border-radius:12px;background:var(--bar);display:inline-block}
 .vph{position:absolute;inset:0;display:grid;place-items:center;color:var(--grey);border-radius:12px}
+.vth.vshot{width:58px;height:78px}
 .vth img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:12px;background:var(--bar)}
 .vbd{position:absolute;right:-4px;bottom:-4px;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;color:#fff;border:2px solid var(--card,#fff);box-sizing:border-box}
 .vbd svg{width:9px;height:9px}
@@ -381,6 +400,16 @@ details{background:var(--card);border:1px solid var(--line);border-radius:18px;p
 .v3clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .v3res{display:block;width:100%;text-align:left;padding:14px 16px;margin-bottom:10px;border-radius:22px;background:var(--card);border:1px solid var(--line);color:var(--ink)}
 .v3lbl{font-size:12px;color:var(--grey);margin:14px 0 6px}
+.v3lgb{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;padding:13px 16px;border-radius:18px;background:var(--chip);border:1.5px solid var(--line);color:var(--ink);font-size:15px}
+.v3lgb span{display:flex;align-items:baseline;gap:8px;min-width:0}.v3lgb b{font-weight:600}.v3lgb em{font-style:normal;font-size:12px;color:var(--grey)}
+.v3lgb i{font-style:normal;color:var(--grey);transition:transform .18s}.v3lgb.open{border-color:var(--orange);box-shadow:0 0 0 3px rgba(255,138,76,.18)}.v3lgb.open i{transform:rotate(180deg)}
+.v3lgl{margin-top:8px;border-radius:18px;background:var(--ddbg,var(--chip));border:1px solid var(--line);padding:8px;box-shadow:0 10px 30px rgba(0,0,0,.10)}
+.v3lgq{width:100%;box-sizing:border-box;padding:11px 14px;border-radius:12px;border:1px solid var(--line);background:var(--chip);color:var(--ink);font-size:14px;margin-bottom:6px;outline:none}
+.v3lgs{max-height:300px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.v3lgh{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--grey);padding:10px 10px 4px}
+.v3lgi{width:100%;display:flex;align-items:center;gap:8px;text-align:left;padding:11px 10px;border-radius:12px;color:var(--ink);font-size:15px}
+.v3lgi span{flex:1;min-width:0}.v3lgi em{font-style:normal;font-size:12px;color:var(--grey)}.v3lgi b{color:var(--orange)}
+.v3lgi.on{background:rgba(255,138,76,.14)}
 .v3res{box-sizing:border-box}
 .v4w{display:flex;align-items:center;gap:14px;width:100%;box-sizing:border-box;padding:18px 18px;margin-top:14px;text-align:left}
 .v4w b{font-size:17px;font-weight:600;display:block}.v4w i{font-style:normal;font-size:12px;color:var(--grey);display:block;margin-top:4px;line-height:1.55}
@@ -410,7 +439,7 @@ details{background:var(--card);border:1px solid var(--line);border-radius:18px;p
 .v3er{color:#E5484D;font-size:13px;margin:8px 4px 0}
 .grp{overflow:visible}
 .v3dw{position:relative}
-.v3dd{position:absolute;left:40px;right:2px;top:calc(100% - 6px);z-index:60;margin:0;padding:6px;background:var(--ddbg);border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 44px rgba(0,0,0,.24);animation:v3dd .16s ease-out;transform-origin:top}
+.v3dd{max-height:min(55vh,380px);overflow-y:auto;position:absolute;left:40px;right:2px;top:calc(100% - 6px);z-index:60;margin:0;padding:6px;background:var(--ddbg);border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 44px rgba(0,0,0,.24);animation:v3dd .16s ease-out;transform-origin:top}
 .pvb{display:inline-flex;align-items:center;gap:2px;height:20px;margin-left:auto;margin-right:8px}
 .pvb i{display:block;width:3px;height:4px;border-radius:2px;background:var(--orange);transition:height .07s linear}
 .pvb.ld i{animation:pvl .9s ease-in-out infinite}.pvb.ld i:nth-child(2){animation-delay:.1s}.pvb.ld i:nth-child(3){animation-delay:.2s}.pvb.ld i:nth-child(4){animation-delay:.3s}.pvb.ld i:nth-child(5){animation-delay:.4s}.pvb.ld i:nth-child(6){animation-delay:.5s}.pvb.ld i:nth-child(7){animation-delay:.6s}
@@ -437,10 +466,10 @@ details{background:var(--card);border:1px solid var(--line);border-radius:18px;p
     <button class="sfull" data-a="sfull" aria-label="Full screen"><svg class="i" id="sfi" viewBox="0 0 24 24" width="18" height="18"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     <div class="orb"><div class="ico"><img src="lv_mark.png" alt="" class="omark"></div></div>
     <div class="serif hd" style="font-size:30px;line-height:1.15;color:var(--ink)"><div style="color:#9a9a9a">Instant Notes</div><div>From What You Watch</div></div>
-    <div id="sex">Try saying:<br>• “4 din pehle maine kya dekha tha?”<br>• “is note ko chhota karo”<br>• “iska PDF bana do”<br>• or send a photo and ask about it</div>
+    <div id="sex">Try saying:<br>• “4 din pehle maine kya dekha tha?”<br>• “is note ko chhota karo”<br>• “iska PDF bana do”<br>• or send a photo and ask about it<div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><button class="chip dk" data-a="recap">Recap my day</button><button class="chip dk" data-a="revtalk">Revise by talking</button></div></div>
     <div id="schat"><div id="slog"></div><div class="sbar"><input id="stxt" placeholder="Type here, or just talk…" autocomplete="off"><button class="sbtn" data-a="ssend">Send</button></div></div>
     <div class="tool">
-      <button class="wn" id="askb" data-a="asklive" style="color:var(--ink)"><b><svg viewBox="0 0 30 30" fill="currentColor"><path d="M7.5,12.25C7.5,11.56 8.06,11 8.75,11C9.44,11 10,11.56 10,12.25V19.75C10,20.44 9.44,21 8.75,21C8.06,21 7.5,20.44 7.5,19.75V12.25Z"/><path d="M13.5,9.25C13.5,8.56 14.06,8 14.75,8C15.44,8 16,8.56 16,9.25V22.75C16,23.44 15.44,24 14.75,24C14.06,24 13.5,23.44 13.5,22.75V9.25Z"/><path d="M20.75,10C20.75,9.308 20.881,8.658 21.144,8.05C21.406,7.442 21.763,6.912 22.212,6.463C22.663,6.012 23.192,5.656 23.8,5.394C24.408,5.131 25.058,5 25.75,5C25.058,5 24.408,4.869 23.8,4.606C23.192,4.344 22.663,3.987 22.212,3.537C21.763,3.088 21.406,2.558 21.144,1.95C20.881,1.342 20.75,0.692 20.75,0C20.75,0.692 20.619,1.342 20.356,1.95C20.094,2.558 19.737,3.088 19.288,3.537C18.837,3.987 18.308,4.344 17.7,4.606C17.092,4.869 16.442,5 15.75,5C16.442,5 17.092,5.131 17.7,5.394C18.308,5.656 18.837,6.012 19.288,6.463C19.737,6.912 20.094,7.442 20.356,8.05C20.619,8.658 20.75,9.308 20.75,10Z"/><path d="M19.5,14.25C19.5,13.56 20.06,13 20.75,13C21.44,13 22,13.56 22,14.25V17.75C22,18.44 21.44,19 20.75,19C20.06,19 19.5,18.44 19.5,17.75V14.25Z"/></svg></b><span id="askt">Ask Saathi</span></button>
+      <button class="wn" id="askb" data-a="asklive" style="color:var(--ink)"><b><img class="fli" src="lv_mark.png" alt="" draggable="false"></b><span id="askt">Ask Saathi</span></button>
       <span style="flex:1"></span>
       <button class="ti" id="trk" data-a="track" aria-label="Start or stop tracking"><svg class="i" viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 3v18M16 8v8M20 11v2"/></svg></button>
       <button class="ti" data-a="paste" aria-label="Add from copied video link"><svg class="i" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button>
@@ -449,7 +478,7 @@ details{background:var(--card);border:1px solid var(--line);border-radius:18px;p
   </div>
   <button class="pill sclose" data-a="close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>Close</button>
 </div>
-<div id="pdfv"><div class="pdh"><button class="circle" data-a="pdfclose" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><div class="pdt" id="pvt">PDF</div><button class="circle" data-a="pdfopen" aria-label="Open in another app"><svg class="i" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button><button class="circle" data-a="pdfshare" aria-label="Share"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5"/></svg></button></div><div id="pvb"></div></div>
+<div id="pdfv"><div class="pdh"><button class="circle" data-a="pdfclose" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><div class="pdt" id="pvt">PDF</div><button class="circle" data-a="pdfshare" aria-label="Share"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5"/></svg></button></div><div id="pvb"></div><div id="pvbar"></div></div>
 <div id="write"><div class="in">
   <div class="row" style="gap:12px;margin-bottom:20px"><button class="circle" data-a="closewrite" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><span class="serif" style="font-size:28px">Write note</span></div>
   <input id="nt" placeholder="Title (optional)" autocomplete="off">
@@ -462,6 +491,7 @@ details{background:var(--card);border:1px solid var(--line);border-radius:18px;p
 <div id="toast"></div>
 
 <script>
+var APPV=(function(){try{var v=Android.appVersion();if(v)return v}catch(e){}return '4.1'})();
 /* Sample counts [good, medium, useless] for the last 7 days (oldest first, today last). */
 var EDIT=false,UNDO=null,EDBUSY=false,EDREQ=null;
 let TMSG='Listening',ITEMS=[],DAYS=[],DAYCLIPS=[],T=[0,0,0],TOT=0,SAVED=0,TOPICS=0,SUMM=0,WEEK=[0,0,0],G=0,GM=0,AIK=false;
@@ -469,7 +499,7 @@ const LABELS=['Good','Medium','Useless'],COL=['var(--good)','var(--medium)','var
 const TYPES=[['Videos','vid',0],['Reels','reel',0],['Shorts','short',0]];
 /* P3: the video's own small thumbnail (44px) with a tiny platform badge; neutral placeholder when there is none */
 function vthumb(th,kind,plat){const p=String(plat||'').toLowerCase(),b=p.indexOf('youtube')>=0?'#FF0033':p.indexOf('instagram')>=0?'#E1306C':p.indexOf('facebook')>=0?'#1877F2':'',k=TYPES[kind||0][1];
- return '<span class="vth"><span class="vph">'+ic(k,18)+'</span>'+(th?'<img alt="" loading="lazy" referrerpolicy="no-referrer" src="'+esc(th)+'" onerror="this.remove()">':'')+(b?'<i class="vbd" style="background:'+b+'">'+ic(k,9)+'</i>':'')+'</span>'}
+ return '<span class="vth'+(th&&String(th).indexOf('/shots/')>=0?' vshot':'')+'"><span class="vph">'+ic(k,18)+'</span>'+(th?'<img alt="" loading="lazy" referrerpolicy="no-referrer" src="'+esc(th)+'" onerror="this.remove()">':'')+(b?'<i class="vbd" style="background:'+b+'">'+ic(k,9)+'</i>':'')+'</span>'}
 let CLIPS=[];
 const CHIPS=["UPSC","Coding","Video editing","English","Stock market","Fitness"];
 const RM=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -492,7 +522,7 @@ const P={
  vid:'<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M10.5 9.5v5l4-2.5z"/>',reel:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M4 9h16M9 4l3 5M14 4l3 5"/><path d="M10.5 12.5v4l3.5-2z"/>',short:'<path d="M13 2L5 14h6l-1 8 8-12h-6z"/>',
  trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'
 };
-const ic=(n,s)=>'<svg class="i" viewBox="0 0 24 24"'+(s?' style="width:'+s+'px;height:'+s+'px"':'')+'>'+P[n]+'</svg>';
+const ic=(n,s)=>n==='flower'?'<img class="fli" src="lv_mark.png" alt="" draggable="false"'+(s?' style="width:'+s+'px;height:'+s+'px"':'')+'>':'<svg class="i" viewBox="0 0 24 24"'+(s?' style="width:'+s+'px;height:'+s+'px"':'')+'>'+P[n]+'</svg>';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 let S={ob:false,page:0,goal:'',tab:'home',track:false,notes:[],day:6,auth:false,prof:{name:'',user:'',bio:'',city:'',email:'',via:'',photo:'',comm:[],show:true},prem:false,plan:'year',cfg:{notif:true,pdf:true,pdfT:'10 PM',lang:'Auto',wifi:false,theme:'system'}};
@@ -562,7 +592,7 @@ function library(){
  const fmt=t=>new Date(t).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
  return '<div class="screen">'+hdr('<div class="serif" style="font-size:32px;margin-top:2px">Notes</div>')+searchBar()+'<div class="row" style="margin:0 0 2px"><button class="chip dk" data-a="write">+ Write a note</button></div><div id="daywrap">'+
  '<div class="row" style="gap:8px;overflow-x:auto;padding:6px 2px 10px;margin:6px -2px 0">'+days.map((l,i)=>'<button class="chip dk'+(i===S.day?' on':'')+'" data-a="day:'+i+'">'+l+'</button>').join('')+'</div>'+
- '<div style="margin-top:8px">'+mix(S.day===6?'Today':days[S.day],DAYS[S.day])+'</div>'+exportBar()+'<div class="serif" style="font-size:20px;margin:24px 0 10px">What you watched</div><div class="card" style="padding:6px 14px">'+((DAYCLIPS[S.day]||[]).length?'':'<div class="grey" style="font-size:13px;padding:14px 0">Nothing yet. Share a video link to LearnVault, or tap ✦ then the link icon.</div>')+(DAYCLIPS[S.day]||[]).map((c,i)=>'<div class="row" style="gap:12px;padding:10px 0'+(i?';border-top:1px solid var(--line)':'')+'">'+vthumb(c[7],c[1],c[8])+'<div style="flex:1;min-width:0;cursor:pointer" data-a="item:'+c[4]+'"><div class="serif" style="font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(c[3])+'</div><div class="grey" style="font-size:11px">'+TYPES[c[1]][0].slice(0,-1)+' · '+c[0]+(c[5]?' · '+esc(c[5]):'')+'</div>'+((c[9]||c[6])?'<div class="grey v3clamp" style="font-size:12px;margin-top:3px;line-height:1.35">'+esc(c[9]||c[6])+'</div>':'')+'</div><button class="row grey" data-a="cls:'+c[4]+'" aria-label="Change rating" style="gap:5px;font-size:11px"><i class="dot" style="background:'+COL[c[2]]+';margin:0"></i>'+LABELS[c[2]]+'</button><button class="grey" data-a="del:'+c[4]+'" aria-label="Remove" style="margin-left:6px">'+ic('trash',16)+'</button></div>').join('')+'</div><div class="serif" style="font-size:20px;margin:24px 0 10px">Saved notes</div>'+
+ '<div style="margin-top:8px">'+mix(S.day===6?'Today':days[S.day],DAYS[S.day])+'</div>'+exportBar()+'<div class="serif" style="font-size:20px;margin:24px 0 10px">What you watched</div><div class="card" style="padding:6px 14px">'+((DAYCLIPS[S.day]||[]).length?'':'<div class="grey" style="font-size:13px;padding:14px 0">Nothing yet. Share a video link to LearnVault, or tap ✦ then the link icon.</div>')+(DAYCLIPS[S.day]||[]).map((c,i)=>'<div class="row" style="gap:12px;padding:10px 0'+(i?';border-top:1px solid var(--line)':'')+'">'+vth2(c[7],c[1],c[8],c[4])+'<div style="flex:1;min-width:0;cursor:pointer" data-a="item:'+c[4]+'"><div class="serif" style="font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(c[3])+'</div><div class="grey" style="font-size:11px">'+TYPES[c[1]][0].slice(0,-1)+' · '+c[0]+(c[5]?' · '+esc(c[5]):'')+'</div>'+((c[9]||c[6])?'<div class="grey v3clamp" style="font-size:12px;margin-top:3px;line-height:1.35">'+esc(c[9]||c[6])+'</div>':'')+'</div><button class="row grey" data-a="cls:'+c[4]+'" aria-label="Change rating" style="gap:5px;font-size:11px"><i class="dot" style="background:'+COL[c[2]]+';margin:0"></i>'+LABELS[c[2]]+'</button><button class="grey" data-a="del:'+c[4]+'" aria-label="Remove" style="margin-left:6px">'+ic('trash',16)+'</button></div>').join('')+'</div><div class="serif" style="font-size:20px;margin:24px 0 10px">Saved notes</div>'+
  (S.notes.length?S.notes.map(n=>'<div class="card" data-a="note:'+n.id+'" style="padding:16px;margin-bottom:10px;cursor:pointer"><div class="grey" style="font-size:11px">'+fmt(n.t)+(n.fav?' · ★':'')+(n.folder?' · '+esc(n.folder):'')+(n.tags&&n.tags.length?' · '+esc(tagStr(n.tags)):'')+'</div><div class="serif" style="font-size:18px">'+esc(n.title)+'</div><div class="grey" style="font-size:13px;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line">'+esc(n.body)+'</div></div>').join(''):'<div class="grey" style="font-size:13px">No notes yet. Tap the orange ✦ button, then “Write note”.</div>')+'</div></div>';
 }
 
@@ -578,7 +608,7 @@ Object.assign(P,{
  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.500"/>',flask:'<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/>'});
 const GICO='<svg viewBox="0 0 24 24"><path d="M21.600 12.200c0-.7-.1-1.300-.2-1.900H12v3.700h5.400a4.600 4.600 0 0 1-2 3v2.500h3.200c1.900-1.700 3-4.300 3-7.300z" fill="#4285F4"/><path d="M12 22c2.700 0 5-.9 6.600-2.400l-3.200-2.500c-.9.600-2 1-3.400 1-2.600 0-4.800-1.800-5.600-4.100H3.100v2.600A10 10 0 0 0 12 22z" fill="#34A853"/><path d="M6.400 13.900a6 6 0 0 1 0-3.800V7.500H3.100a10 10 0 0 0 0 9z" fill="#FBBC05"/><path d="M12 6c1.500 0 2.800.5 3.900 1.500l2.900-2.900A10 10 0 0 0 3.100 7.500l3.300 2.600C7.200 7.800 9.400 6 12 6z" fill="#EA4335"/></svg>';
 const AICO='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.400 12.600c0-2.300 1.900-3.400 2-3.500-1.100-1.600-2.800-1.800-3.400-1.800-1.400-.1-2.800.9-3.500.9s-1.800-.8-3-.8C6.900 7.500 5.400 8.400 4.600 9.800c-1.700 2.900-.4 7.200 1.200 9.600.8 1.100 1.700 2.400 2.900 2.300 1.200 0 1.600-.7 3-.7s1.800.7 3 .7 2-1.100 2.800-2.300c.9-1.300 1.200-2.500 1.300-2.600-.1 0-2.400-.9-2.400-3.200zM14.100 5.600c.6-.8 1.100-1.800.9-2.900-.9 0-2 .6-2.700 1.400-.6.700-1.100 1.800-1 2.800 1 .1 2-.5 2.800-1.300z"/></svg>';
-const CY={voice:['Aoede','Puck','Kore','Charon','Fenrir','Leda'],lang:['Auto','English','Hindi','Hinglish'],theme:['system','light','dark'],pdfT:['8 PM','9 PM','10 PM','11 PM']},THL={system:'System',light:'Light',dark:'Dark'};
+const CY={rlimit:['Off','20','30','40','50','100'],voice:['Aoede','Puck','Kore','Charon','Fenrir','Leda'],lang:['Auto','English','Hindi','Hinglish'],theme:['system','light','dark'],pdfT:['8 PM','9 PM','10 PM','11 PM']},THL={system:'System',light:'Light',dark:'Dark'};
 const COMM=['UPSC Aspirants','Coders','Video Editors','English Learners','Stock Market','NEET / JEE','College Students'];
 const FEAT=['Unlimited summaries and tags','Daily PDF in Hindi, English and Hinglish','Weekly learning reports','Priority processing','Export notes as PDF or text','Early access to new features'];
 const FAQ=[['Is my audio saved or uploaded?','No. Sound is turned into text on your phone and thrown away straight after. Only the text and your goal are sent to the AI to write the summary.'],
@@ -786,8 +816,8 @@ function settings(){const p=S.prof,c=S.cfg;
  grp('Tracking and notes',rw('bell','Notifications','Show tracking status in the notification bar','tg:notif',tgv(c.notif))+rw('doc','Daily summary PDF','Saved to Downloads/LearnVault','tg:pdf',tgv(c.pdf))+rw('clock','PDF time','When the daily PDF is made','cyc:pdfT',val(c.pdfT))+rw('globe','Summary language','Auto follows the video','cyc:lang',val(c.lang))+rw('wifi','Summaries on Wi-Fi only','Saves mobile data','tg:wifi',tgv(c.wifi))+rw('doc','Notes format','Used when you export notes','cyc:fmt',val(esc(c.fmt||'PDF')))+rw('flask','Gemini key','Needed for summaries and Good / Medium / Useless','pg:aikey',val(AIK?'Added':'Not set'))+rw('mic','Saathi voice','The voice you hear from Saathi','cyc:voice',val(c.voice||'Aoede'))+rw('mic','Tracking speech language','Which language the phone audio is turned into text in','cyc:slang',val(SLN()))+rw('shield','Floating panel','Small panel on the screen edge while tracking','ovset',val(OVS()))+rw('shield','Phone calls are never captured','Only media playback is listened to','',''))+
  grp('Learning style',rw('book','Profile mode','Changes how notes, ratings and quizzes are written','cyc:mode',val(c.mode||'Auto'))+rw('bell','Revision reminder','A daily nudge when quiz questions are ready','cyc:rtime',val(c.rtime||'Off')))+
  grp('Appearance',rw('moon','Theme','','cyc:theme',val(THL[c.theme])))+
- grp('Privacy and data',rw('lock','Our privacy promise','Audio is never saved or uploaded','pg:privacy')+rw('shield','Privacy Policy','','pg:privacy')+rw('doc','Terms and Conditions','','pg:terms')+rw('trash','Delete all my data','Notes, goal, profile and PDFs','ask:wipe'))+
- grp('Support',rw('help','Help and FAQ','','pg:help')+rw('mail','Send feedback','','pg:help')+rw('star','Rate LearnVault','','rate')+rw('share','Share with friends','','share')+rw('info','About LearnVault','Version 0.1 (prototype)','pg:about'))+
+ grp('Backup and checks',rw('doc','Backup my data','Save notes, quizzes and tags in one file','vx:backup')+rw('doc','Restore from a backup','Bring everything back on a new phone','vx:restore')+rw('doc','Reel counter check','See what the reel counter read, if a reel is wrong','vx:rlog'))+grp('Daily reel nudge',rw('doc','Reel limit per day','A gentle notification when you pass this many reels or shorts in a day','cyc:rlimit',val(c.rlimit||'40')))+grp('Study routine',rw('doc','My study routine','Your days, times and today\'s topic. Set it by talking to your helper','vx:plan'))+grp('Phone lock',rw('lock','Phone lock','Lock the phone again and again until you sit down to study','vx:lockpage'))+grp('Privacy and data',rw('lock','Our privacy promise','Audio is never saved or uploaded','pg:privacy')+rw('shield','Privacy Policy','','pg:privacy')+rw('doc','Terms and Conditions','','pg:terms')+rw('trash','Delete all my data','Notes, goal, profile and PDFs','ask:wipe'))+
+ grp('Support',rw('help','Help and FAQ','','pg:help')+rw('mail','Send feedback','','pg:help')+rw('star','Rate LearnVault','','rate')+rw('share','Share with friends','','share')+rw('info','About LearnVault','Version '+APPV,'pg:about'))+
  grp('Developer',rw('flask','Test Lab','Which apps allow audio capture · coming in M2','soon')+rw('play','Show onboarding again','','redo'))+
  '<button class="pill full" style="margin-top:22px;background:var(--chip);color:#E5484D;box-shadow:none;border:1px solid var(--line)" data-a="ask:signout">'+ic('logout')+'Sign out</button><p class="grey sm" style="text-align:center;margin:14px 0 0">LearnVault v0.1</p></div>'}
 
@@ -809,7 +839,7 @@ const PGS={
   '<p class="grey sm" style="text-align:center;line-height:1.6;margin:14px 8px 0">Billed through Google Play, renews until cancelled. Test mode: no payment is taken. Prices are placeholders.<br><u data-a="pg:terms">Terms</u> · <u data-a="pg:privacy">Privacy</u> · <u data-a="restore">Restore purchase</u></p>'},
  terms:()=>polPage('terms'),privacy:()=>polPage('privacy'),
  help:()=>FAQ.map(f=>'<details><summary>'+f[0]+'</summary><p>'+f[1]+'</p></details>').join('')+'<div class="gl">Send us feedback</div><textarea id="fbt" rows="4" placeholder="Tell us what to improve" style="resize:none"></textarea><button class="pill full" style="margin-top:12px" data-a="fb">Send feedback</button><a class="grey sm" style="display:block;text-align:center;margin-top:16px" href="mailto:support@learnvault.app">support@learnvault.app</a>',
- about:()=>'<div style="text-align:center;padding:10px 0 20px"><div class="wb">LearnVault</div><div class="grey sm" style="margin-top:6px">Version 0.1 (prototype)</div><p class="grey" style="font-size:14px;line-height:1.5;margin:16px 12px">Whatever we saw and learned, count it and save the notes on your phone.</p></div><div class="card grp">'+rw('doc','Terms and Conditions','','pg:terms')+rw('shield','Privacy Policy','','pg:privacy')+'</div>'};
+ about:()=>'<div style="text-align:center;padding:10px 0 20px"><div class="wb">LearnVault</div><div class="grey sm" style="margin-top:6px">Version '+APPV+'</div><p class="grey" style="font-size:14px;line-height:1.5;margin:16px 12px">Whatever we saw and learned, count it and save the notes on your phone.</p></div><div class="card grp">'+rw('doc','Terms and Conditions','','pg:terms')+rw('shield','Privacy Policy','','pg:privacy')+'</div>'};
 function pg(k){const el=$('#pg'),keepY=PG===k&&k,y=el.scrollTop;PG=k;if(!k){el.classList.remove('open');return}
  el.innerHTML='<div class="in"><div class="row" style="gap:12px;margin-bottom:20px"><button class="circle" data-a="pgx" aria-label="Back">'+ic('back')+'</button><span class="serif" style="font-size:28px;flex:1">'+TT[k]+'</span>'+((k==='item'||k==='note')?'<button class="circle" data-a="'+(k==='item'?'iexp':'nexp')+'" aria-label="Export '+esc(S.cfg.fmt||'PDF')+'">'+ic('share',18)+'</button><button class="circle'+(EDIT?' on':'')+'" data-a="pedit" aria-label="Edit">'+ic('pencil',18)+'</button>':'')+'</div>'+PGS[k]()+'</div>'+((k==='item'||k==='note')&&!EDIT?editBar():'');el.classList.add('open');el.scrollTop=keepY?y:0}
 function syncPg(){if(PG!=='profile')return;[['pn','name'],['pu','user'],['pb','bio'],['pc','city']].forEach(a=>{const e=$('#'+a[0]);if(e)S.prof[a[1]]=e.value})}
@@ -975,7 +1005,17 @@ TT.aikey='Gemini key';
 PGS.aikey=()=>'<p class="grey" style="font-size:13.5px;line-height:1.5;margin:0">Paste your Gemini API key (free key from aistudio.google.com). It stays on this phone. Only the video’s title, channel, its captions or description (when it has them) and your learning goal are sent, to write the note and rate it Good, Medium or Useless for you.</p><input id="aik" type="password" placeholder="sk-ant-…" autocomplete="off" style="margin:14px 0"><button class="pill full" data-a="saveaik">Save key</button>';
 
 /* ===== Phase 3: search, note editing, folders and tags, favourites, export, format picker ===== */
-const LG=[['Auto','Same as video','en'],['English','English','en'],['Hindi','हिन्दी','hi'],['Hinglish','Hinglish','hg'],['Marathi','मराठी','mr'],['Bengali','বাংলা','bn'],['Tamil','தமிழ்','ta'],['Telugu','తెలుగు','te'],['Gujarati','ગુજરાતી','gu']];
+const LG=[
+['Auto','Same as video','en','Popular'],['English','English','en'],['Hindi','हिन्दी','hi'],['Hinglish','Hinglish','hg'],
+['Marathi','मराठी','mr','Indian languages'],['Bengali','বাংলা','bn'],['Tamil','தமிழ்','ta'],['Telugu','తెలుగు','te'],['Gujarati','ગુજરાતી','gu'],['Kannada','ಕನ್ನಡ','kn'],['Malayalam','മലയാളം','ml'],['Punjabi','ਪੰਜਾਬੀ','pa'],['Urdu','اردو','ur'],['Odia','ଓଡ଼ିଆ','or'],['Assamese','অসমীয়া','as'],['Nepali','नेपाली','ne'],
+['Spanish','Español','es','World languages'],['French','Français','fr'],['German','Deutsch','de'],['Portuguese','Português','pt'],['Italian','Italiano','it'],['Dutch','Nederlands','nl'],['Russian','Русский','ru'],['Ukrainian','Українська','uk'],['Polish','Polski','pl'],['Turkish','Türkçe','tr'],['Arabic','العربية','ar'],['Persian','فارسی','fa'],['Hebrew','עברית','he'],['Chinese','中文','zh'],['Japanese','日本語','ja'],['Korean','한국어','ko'],['Indonesian','Bahasa Indonesia','id'],['Malay','Bahasa Melayu','ms'],['Filipino','Filipino','fil'],['Vietnamese','Tiếng Việt','vi'],['Thai','ไทย','th'],['Greek','Ελληνικά','el'],['Swedish','Svenska','sv'],['Swahili','Kiswahili','sw']];
+/* the language picker on the "Your notes" page: one row; tap it and the whole list opens (with a search box) */
+let LGO=false;
+function lgPicker(){const cur=LG.find(x=>x[0]===S.cfg.lang)||LG[0];
+ let h='<button class="v3lgb'+(LGO?' open':'')+'" data-a="lgopen"><span><b>'+esc(cur[1])+'</b>'+(cur[1]!==cur[0]?'<em>'+esc(cur[0])+'</em>':'')+'</span><i>▾</i></button>';
+ if(LGO)h+='<div class="v3lgl"><input id="lgq" class="v3lgq" placeholder="Search language…" autocomplete="off"><div class="v3lgs">'+LG.map(l=>(l[3]?'<div class="v3lgh">'+l[3]+'</div>':'')+'<button class="v3lgi'+(S.cfg.lang===l[0]?' on':'')+'" data-a="olang:'+l[0]+'" data-q="'+esc((l[0]+' '+l[1]).toLowerCase())+'"><span>'+esc(l[1])+'</span>'+(l[1]!==l[0]?'<em>'+esc(l[0])+'</em>':'')+(S.cfg.lang===l[0]?'<b>✓</b>':'')+'</button>').join('')+'</div></div>';
+ return h}
+document.addEventListener('input',e=>{if(!e.target||e.target.id!=='lgq')return;const q=e.target.value.trim().toLowerCase();document.querySelectorAll('.v3lgi').forEach(b=>{b.style.display=(!q||b.dataset.q.indexOf(q)>=0)?'':'none'});document.querySelectorAll('.v3lgh').forEach(h=>{h.style.display=q?'none':''})});
 const FM=[['PDF','pdf','A4 pages with headings and page numbers. Best for printing or sharing.'],['Article','html','A clean web page. Opens in any browser.'],['Markdown','md','Text with # headings. For Notion, Obsidian or GitHub.'],['Plain text','txt','Simple text that opens anywhere.']];
 CY.lang=LG.map(x=>x[0]);CY.fmt=FM.map(x=>x[0]);
 if(CY.lang.indexOf(S.cfg.lang)<0)S.cfg.lang='Auto';
@@ -1014,7 +1054,7 @@ function demoHtml(f,d){const H=d.H,P=d.P;
  return '<pre class="v3tx">'+esc(d.T+'\n'+'='.repeat(12)+'\n\n'+H.sum.toUpperCase()+'\n'+d.S+'\n\n'+H.pts.toUpperCase()+'\n'+P.map(x=>'  * '+x).join('\n')+'\n\n'+H.terms.toUpperCase()+'\n  * '+d.W[0]+' — '+d.W[1])+'</pre>'}
 function fmtStage(){const cur=S.cfg.fmt||'PDF',f=FM.find(x=>x[0]===cur)||FM[0],d=dx(),lg=LG.find(x=>x[0]===S.cfg.lang)||LG[0];
  return '<div style="flex:1;display:flex;flex-direction:column;padding-top:6px"><div class="serif" style="font-size:30px">Your notes</div><p class="grey" style="font-size:13.5px;margin:6px 0 4px">Pick the language first, then how your notes should look. Tap a format to see an example.</p>'+
- '<div class="v3lbl">Language</div><div class="chips" style="margin-top:0">'+LG.map(l=>'<button class="chip'+(S.cfg.lang===l[0]?' on':'')+'" data-a="olang:'+l[0]+'">'+l[1]+'</button>').join('')+'</div>'+
+ '<div class="v3lbl">Language</div>'+lgPicker()+
  '<div class="v3lbl" style="margin-top:18px">Format</div><div class="v3fm">'+FM.map(x=>'<button class="v3fb'+(cur===x[0]?' on':'')+'" data-a="ofmt:'+x[0]+'"><b>'+x[0]+'</b><span>'+x[2]+'</span></button>').join('')+'</div>'+
  '<div class="v3lbl" style="margin-top:18px">How a '+f[0]+' will look in '+lg[1]+'</div>'+(f[1]==='pdf'?BGTG():'')+demoHtml(f[1],d)+'</div>'}
 
@@ -1023,7 +1063,7 @@ const tagStr=a=>(a||[]).map(x=>'#'+x).join(' ');
 function parseTags(s){const o=[];String(s||'').split(/[,\s]+/).forEach(x=>{x=x.replace(/^#/,'').toLowerCase().trim();if(x&&o.indexOf(x)<0)o.push(x)});return o.slice(0,8)}
 function docs(){const a=[];
  ITEMS.forEach(x=>a.push({k:'item',id:x.id,t:x.t,title:x.title||x.platform||'',folder:x.folder||x.topic||'',tags:x.tags||[],fav:!!x.fav,sub:(x.platform||'')+' · '+KIND[x.kind||0]+' · '+LABELS[x.cls||0],
-  hay:[x.title,x.topic,x.channel,x.platform,x.summary,(x.points||[]).join(' '),(x.terms||[]).map(z=>z.w+' '+z.m).join(' '),(x.tags||[]).join(' '),x.folder].join(' ').toLowerCase()}));
+  hay:[x.title,x.topic,x.channel,x.platform,x.summary,(x.points||[]).join(' '),(x.terms||[]).map(z=>z.w+' '+z.m).join(' '),(x.tags||[]).join(' '),x.folder,String(x.tx||'').slice(0,24000)].join(' ').toLowerCase()}));
  S.notes.forEach(n=>a.push({k:'note',id:n.id,t:n.t,title:n.title||'',folder:n.folder||'',tags:n.tags||[],fav:!!n.fav,sub:'Note',hay:[n.title,n.body,(n.tags||[]).join(' '),n.folder].join(' ').toLowerCase()}));
  return a.sort((p,q)=>q.t-p.t)}
 function topLabels(){const c={};docs().forEach(d=>{if(d.folder)c[d.folder]=(c[d.folder]||0)+1;d.tags.forEach(t=>{c['#'+t]=(c['#'+t]||0)+1})});return Object.keys(c).sort((a,b)=>c[b]-c[a]).slice(0,10)}
@@ -1056,9 +1096,9 @@ PGS.item=()=>{const x=ITEMS.find(i=>i.id===CUR.id);if(!x)return '<p class="grey"
  '<div class="row" style="gap:8px;flex-wrap:wrap">'+LABELS.map((l,i)=>'<button class="chip dk'+(x.cls===i?' on':'')+'" data-a="setcls:'+i+'">'+l+'</button>').join('')+fav2(!!x.fav)+'</div>'+
  (x.why?'<div class="grey" style="font-size:12.5px;margin-top:8px">'+esc(x.why)+'</div>':'')+
  (x.summary?'<div style="margin-top:18px">'+docView(x)+'</div>':'<div class="grey" style="font-size:13px;margin-top:20px">'+(AIK?'The note is still being written, or it could not finish. Try “Write summary again”.':'Add your Gemini key in Settings to get a detailed note.')+'</div>')+
- (x.channel?'<div class="grey" style="font-size:12.5px;margin-top:14px">Source: '+esc(({YouTube:'YouTube channel',Instagram:'Instagram account',TikTok:'TikTok account',Facebook:'Facebook account',Snapchat:'Snapchat account'})[x.platform]||x.platform||'')+' · <b style="color:var(--ink);font-weight:600">'+esc(x.channel)+'</b></div>':'')+
+ trHtml(x)+askNoteHtml(x)+(x.channel?'<div class="grey" style="font-size:12.5px;margin-top:14px">Source: '+esc(({YouTube:'YouTube channel',Instagram:'Instagram account',TikTok:'TikTok account',Facebook:'Facebook account',Snapchat:'Snapchat account'})[x.platform]||x.platform||'')+' · <b style="color:var(--ink);font-weight:600">'+esc(x.channel)+'</b></div>':'')+
  (srcTxt?'<div class="grey" style="font-size:12px;margin-top:14px">'+srcTxt+'</div>':'')+
- (x.summary?pdfCard('iexp',false,x.title):'')+folderHelp+folderBox(x.folder||x.topic||'',x.tags)+
+ (x.summary&&!x.nopdf?pdfCard('iexp',false,x.title):(x.junk?'<p class="grey" style="font-size:13px;line-height:1.5;margin:18px 0 4px">The sound was too unclear to write a real note, so no PDF is made for this one.</p>':''))+folderHelp+folderBox(x.folder||x.topic||'',x.tags)+
  '<button class="pill full" data-a="isave" style="margin-top:16px">Save folder and tags</button>'+
  '<div class="row" style="gap:10px;flex-wrap:wrap;margin-top:12px">'+(x.url?'<button class="chip dk" data-a="iopen">Open video</button>':'')+(AIK?'<button class="chip dk" data-a="ireg">Write summary again</button>':'')+'<button class="chip dk" data-a="idel" style="color:#E5484D">Remove</button></div>'};
 PGS.note=()=>{const n=S.notes.find(z=>z.id===CUR.id);if(!n)return '<p class="grey">Note not found.</p>';
@@ -1070,7 +1110,7 @@ const readMeta=()=>({folder:(($('#v3f')||{value:''}).value||'').trim().slice(0,4
 const redrawPg=()=>{recompute();const y=scrollY;render();scrollTo(0,y);pg(PG)};
 
 /* ----- export ----- */
-function buildDoc(items,notes,title){items=(items||[]).filter(x=>!x.nopdf);const H=dx().H,B=[],lg=lc(S.cfg.lang),G=lg==='hg'?'hi-Latn':lg;
+function buildDoc(items,notes,title){LASTDOC={items:(items||[]).map(x=>x.id),notes:(notes||[]).map(n=>n.id)};items=(items||[]).filter(x=>!x.nopdf);const H=dx().H,B=[],lg=lc(S.cfg.lang),G=lg==='hg'?'hi-Latn':lg;
  const dt=t=>new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
  const tg=x=>(x.tags&&x.tags.length?' · '+tagStr(x.tags):'');
  const SRCN={YouTube:'YouTube channel',Instagram:'Instagram account',TikTok:'TikTok account',Facebook:'Facebook account',Snapchat:'Snapchat account'};
@@ -1095,7 +1135,7 @@ function buildDoc(items,notes,title){items=(items||[]).filter(x=>!x.nopdf);const
  if(notes.length){B.push({t:'h2',s:H.notes+' ('+notes.length+')'});
   notes.forEach(n=>{B.push({t:'h3',s:n.title||''});B.push({t:'meta',s:[dt(n.t),n.folder||''].filter(Boolean).join(' · ')+tg(n)});B.push({t:'p',s:n.body||''})})}
  return {title:title,sub:(S.goal?H.goal+': '+S.goal:''),blocks:B,foot:'LearnVault',pageWord:H.page,ofWord:H.of,lang:G}}
-function sendExport(doc){if(doc){doc.bg=!!S.cfg.pdfbg;doc.note=S.cfg.pdfnote!==false}if(!doc){toast(AIK?'The note is not written yet. Open it and tap “Write summary again”.':'Add your Gemini key in Settings so the note can be written first');return}try{Android.exportDoc(fcode(),JSON.stringify(doc));toast('Making your '+(S.cfg.fmt||'PDF')+'…')}catch(e){toast('Export works in the Android app')}}
+function sendExport(doc){if(doc){doc.bg=!!S.cfg.pdfbg;doc.note=S.cfg.pdfnote!==false}if(!doc){toast(AIK?'The note is not written yet. Open it and tap “Write summary again”.':'Add your Gemini key in Settings so the note can be written first');return}try{PDFV.src=LASTDOC||{items:[],notes:[]};Android.exportDoc(fcode(),JSON.stringify(doc));toast('Making your '+(S.cfg.fmt||'PDF')+'…')}catch(e){toast('Export works in the Android app')}}
 function doExport(sc){const fd=t=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});let items,notes,title;
  if(sc==='day'){const d0=new Date();d0.setHours(0,0,0,0);const a=d0.getTime()-(6-S.day)*864e5,b=a+864e5;items=ITEMS.filter(x=>x.t>=a&&x.t<b);notes=S.notes.filter(n=>n.t>=a&&n.t<b);title='LearnVault · '+fd(a)}
  else{items=ITEMS.slice();notes=S.notes.slice();title='LearnVault · '+fd(Date.now())}
@@ -1105,7 +1145,8 @@ function doExport(sc){const fd=t=>new Date(t).toLocaleDateString('en-GB',{day:'n
 /* ----- click handling for the new buttons ----- */
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const m=b.dataset.a.split(/:(.*)/s),a=m[0],arg=m[1];
  switch(a){
-  case 'olang':S.cfg.lang=arg;save();keep();break;
+  case 'olang':S.cfg.lang=arg;LGO=false;save();keep();break;
+  case 'lgopen':LGO=!LGO;keep();if(LGO)setTimeout(()=>{const l=document.querySelector('.v3lgl');if(l){const o=l.getBoundingClientRect().bottom-(innerHeight-90);if(o>0)scrollBy({top:o,behavior:'smooth'})}},60);break;
   case 'pdfbg':S.cfg.pdfbg=!S.cfg.pdfbg;save();keepPg();break;
   case 'pdfnote':S.cfg.pdfnote=S.cfg.pdfnote===false;save();keepPg();break;
   case 'pdfshare':if(PDFV.path)try{Android.fileAction(PDFV.path,PDFV.mime,'share')}catch(e){}break;
@@ -1141,8 +1182,8 @@ function recompute(){
  TOPICS=new Set(ITEMS.filter(x=>x.topic).map(x=>x.topic.toLowerCase())).size;SUMM=ITEMS.filter(x=>x.summary).length;
  G=TOT?T[0]/TOT:0;GM=TOT?T[1]/TOT:0}
 function lvRefresh(msg){recompute();const y=scrollY;render();scrollTo(0,y);if(PG==='item'&&!EDIT&&!(document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName)))pg('item');if(msg)toast(msg);if(window.pdfCheck)pdfCheck();if(window.lvPush)lvPush()}
-var PDFV={on:false,path:'',mime:'application/pdf'};
-function lvPdfOpen(path,name,mime,msg){PDFV.on=true;PDFV.path=path;PDFV.mime=mime||'application/pdf';$('#pvt').textContent=name||'PDF';const b=$('#pvb');b.innerHTML='<div class="grey sm" style="text-align:center;padding:30px">Opening…</div>';b.scrollTop=0;$('#pdfv').classList.add('open');
+var LASTDOC=null,EXPORTING={};var PDFV={on:false,src:null,path:'',mime:'application/pdf'};
+function lvPdfOpen(path,name,mime,msg){EXPORTING={};pvBar();PDFV.on=true;PDFV.path=path;PDFV.mime=mime||'application/pdf';$('#pvt').textContent=name||'PDF';const b=$('#pvb');b.innerHTML='<div class="grey sm" style="text-align:center;padding:30px">Opening…</div>';b.scrollTop=0;$('#pdfv').classList.add('open');
  let n=0;try{n=Android.pdfPages(path)}catch(e){}
  if(!n){pdfClose();try{Android.fileAction(path,PDFV.mime,'share')}catch(e){}return}
  b.innerHTML='';const w=Math.min(1100,Math.round(innerWidth*(window.devicePixelRatio||2)));let i=0;
@@ -1199,7 +1240,7 @@ function peekOpen(mode){sheet(false);let r;try{r=JSON.parse(Android.peek())}catc
  PK=r;PK.mode=mode;peekDraw();try{Android.peekMore(r.url)}catch(e){}}
 window.lvPeekMore=function(s){try{const j=JSON.parse(s);if(!PK||PK.url!==j.url)return;if(j.title)PK.title=j.title;if(j.thumb)PK.thumb=j.thumb;if(j.channel)PK.channel=j.channel;peekDraw()}catch(e){}};
 function itemById(id){return ITEMS.find(x=>x.id===id)}
-function pdfNow(x){const o=S.cfg.lang;if(x.olang&&x.olang!=='Auto'&&LG.some(l=>l[0]===x.olang))S.cfg.lang=x.olang;try{sendExport(buildDoc([x],[],x.title||'LearnVault'))}finally{S.cfg.lang=o}}
+function pdfNow(x){EXPORTING[x.id]=Date.now();if(!PG){try{render()}catch(e){}}const o=S.cfg.lang;if(x.olang&&x.olang!=='Auto'&&LG.some(l=>l[0]===x.olang))S.cfg.lang=x.olang;try{sendExport(buildDoc([x],[],x.title||'LearnVault'))}finally{S.cfg.lang=o}}
 var PDFMULTI=null;
 window.pdfCheck=function(){if(PDFMULTI){const xs=PDFMULTI.map(itemById).filter(Boolean);if(xs.length&&xs.every(x=>x.summary||x.aiErr)){PDFMULTI=null;const ok=xs.filter(x=>x.summary);if(!ok.length){toast('Could not write the notes, so no PDF.');return}try{sendExport(buildDoc(ok,[],'LearnVault notes'))}catch(e){toast('Could not make the PDF')}}return}
  if(!PDFWAIT)return;const x=itemById(PDFWAIT);if(!x){PDFWAIT=null;return}
@@ -1259,6 +1300,96 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
  else if(a==='pdask'){const i=$('#pdq');if(!i)return;const v=i.value.trim();if(!v)return;i.value='';pdAsk(v)}
  else if(a==='pdsum')pdAsk('Summarise this PDF in detail: every main part in short paragraphs, then the key points.')
  else if(a==='pdnote'){if(!AIK){toast('Add your Gemini key in Settings first');return}let st='na';try{st=Android.pdfNote()}catch(er){}if(st==='ok')toast('Writing the note from this PDF…');else toast(st==='wifi'?'Connect to the internet first':'Saathi works in the Android app')}});
+
+
+/* ===== the helper's name ("Saathi" = companion) in the learner's language ===== */
+const SNAMES={English:'Buddy',Hindi:'साथी',Hinglish:'Saathi',Marathi:'सोबती',Bengali:'সাথী',Tamil:'துணை',Telugu:'నేస్తం',Gujarati:'સાથી',Kannada:'ಗೆಳೆಯ',Malayalam:'കൂട്ടുകാരൻ',Punjabi:'ਸਾਥੀ',Urdu:'ساتھی',Odia:'ସାଥୀ',Assamese:'লগৰী',Nepali:'साथी',Spanish:'Compañero',French:'Compagnon',German:'Begleiter',Portuguese:'Companheiro',Italian:'Compagno',Dutch:'Maatje',Russian:'Друг',Ukrainian:'Друг',Polish:'Towarzysz',Turkish:'Arkadaş',Arabic:'رفيق',Persian:'همراه',Hebrew:'חבר',Chinese:'伙伴',Japanese:'相棒',Korean:'친구',Indonesian:'Teman',Malay:'Teman',Filipino:'Kasama',Vietnamese:'Bạn đồng hành',Thai:'เพื่อน',Greek:'Φίλος',Swedish:'Kompis',Swahili:'Rafiki'};
+function SN(){let l=(S.cfg&&S.cfg.lang)||'Auto';if(l==='Auto'){const c=String(navigator.language||'en').toLowerCase().split('-')[0],f=LG.find(x=>x[2]===c);l=f?f[0]:'English'}return SNAMES[l]||'Buddy'}
+function lvNameFix(root){const n=SN();if(n==='Saathi'||!root)return;
+ if(root.nodeType===3){if(root.nodeValue.indexOf('Saathi')>=0)root.nodeValue=root.nodeValue.split('Saathi').join(n);return}
+ if(root.nodeType!==1)return;const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),hit=[];let x;while((x=w.nextNode())){if(x.nodeValue.indexOf('Saathi')>=0)hit.push(x)}
+ hit.forEach(t=>{t.nodeValue=t.nodeValue.split('Saathi').join(n)});
+ const els=[root].concat(Array.prototype.slice.call(root.querySelectorAll('[placeholder],[aria-label]')));
+ els.forEach(e=>{['placeholder','aria-label'].forEach(a=>{const v=e.getAttribute&&e.getAttribute(a);if(v&&v.indexOf('Saathi')>=0)e.setAttribute(a,v.split('Saathi').join(n))})})}
+function lvNameStatic(){const e=$('#askt');if(e)e.textContent='Ask '+SN()}
+try{new MutationObserver(ms=>{ms.forEach(m=>{m.addedNodes.forEach(nd=>lvNameFix(nd));if(m.type==='characterData')lvNameFix(m.target)})}).observe(document.body,{childList:true,subtree:true,characterData:true})}catch(e){}
+(function(){const _r=render;render=function(){const r=_r.apply(this,arguments);lvNameStatic();lvNameFix(document.body);return r}})();
+lvNameStatic();lvNameFix(document.body);
+
+
+/* ===== progress under thumbnails, document viewer actions, reminders, quick talks ===== */
+function wipOf(id){const x=itemById(id);if(!x)return '';
+ if(EXPORTING[id]&&Date.now()-EXPORTING[id]<90000)return 'Making the file…';
+ if(PDFWAIT===id)return 'Writing the note, then the file…';
+ if(AIK&&x.ai!==1&&!x.aiErr&&!x.summary)return 'Writing the note…';return ''}
+function vth2(th,kind,pf,id){const w=wipOf(id);return '<div class="vth2">'+vthumb(th,kind,pf)+(w?'<div class="wbar" title="'+esc(w)+'"><i></i></div>':'')+'</div>'}
+function pvBar(){const el=$('#pvbar');if(!el)return;const s=PDFV.src||{items:[],notes:[]},one=s.items.length===1&&!s.notes.length;
+ const c=(a,t,i)=>'<button class="chip dk" data-a="'+a+'">'+(i?ic(i,15)+' ':'')+t+'</button>';
+ el.innerHTML=c('pdfshare','Share')+(one?c('vlang','Change language','globe')+c('vask','Ask '+SN(),'flower')+c('vedit','Edit note','pencil')+c('vquiz','Quiz me','spark')+c('vrem','Remind me'):'');lvNameFix(el)}
+window.lvTextOpen=function(path,name,mime,text,msg){EXPORTING={};PDFV.on=true;PDFV.path=path;PDFV.mime=mime||'text/plain';$('#pvt').textContent=name||'File';pvBar();const b=$('#pvb');b.scrollTop=0;
+ b.innerHTML=/html/.test(PDFV.mime)?'<iframe sandbox="" srcdoc="'+esc(text)+'" style="width:100%;min-height:72vh;border:0;background:#fff;border-radius:12px"></iframe>':'<pre style="white-space:pre-wrap;word-break:break-word;font:14px/1.6 var(--sans);background:#fff;color:#111;padding:16px;border-radius:12px;margin:0">'+esc(text)+'</pre>';
+ $('#pdfv').classList.add('open');try{lvRefresh(msg)}catch(e){}};
+var REM=null;
+function remindAsk(id,title){const at=(h,d)=>{const x=new Date();x.setDate(x.getDate()+(d||0));x.setHours(h,0,0,0);return x.getTime()};
+ const ev=at(19,0)<Date.now()?at(19,1):at(19,0);
+ const o=[['In 1 hour',Date.now()+36e5],['This evening · 7 PM',ev],['Tomorrow · 8 AM',at(8,1)],['In 3 days · 8 AM',at(8,3)],['Next week · 8 AM',at(8,7)]];
+ REM={id:id,title:title||'Your note'};
+ $('#dlg').innerHTML='<div class="box"><div class="serif" style="font-size:24px">Remind me</div><div style="display:flex;flex-direction:column;gap:8px;margin:14px 0">'+o.map(z=>'<button class="pill full" data-a="rem:'+z[1]+'" style="background:var(--chip);color:var(--ink);box-shadow:none;border:1px solid var(--line)">'+z[0]+'</button>').join('')+'</div><button class="pill full" data-a="dlgno" style="background:var(--chip);color:var(--ink);box-shadow:none;border:1px solid var(--line)">Cancel</button></div>';$('#dlg').classList.add('open')}
+function kickTalk(t){if(LV.on&&LV.st==='live'){try{Android.liveText(t)}catch(e){}return}sheet(true);setTimeout(()=>liveOpen({sheet:true,kick:t}),350)}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const m=b.dataset.a.split(/:(.*)/s),a=m[0],arg=m[1];
+ switch(a){
+  case 'vlang':{if(!PDFV.src||PDFV.src.items.length!==1)break;$('#dlg').innerHTML='<div class="box"><div class="serif" style="font-size:24px">Change language to…</div><div class="chips" style="margin:14px 0 16px">'+LG.filter(l=>l[0]!=='Auto').map(l=>'<button class="chip" data-a="vlg:'+l[0]+'">'+l[1]+'</button>').join('')+'</div><button class="pill full" data-a="dlgno" style="background:var(--chip);color:var(--ink);box-shadow:none;border:1px solid var(--line)">Cancel</button></div>';$('#dlg').classList.add('open');break}
+  case 'vlg':{$('#dlg').classList.remove('open');const id=PDFV.src&&PDFV.src.items[0];if(!id)break;pdfClose();try{Android.reanalyze(id,arg)}catch(er){}PDFWAIT=id;PDFNEW=true;toast('Writing it again in '+arg+'…');try{render()}catch(er){}break}
+  case 'vask':{const id=PDFV.src&&PDFV.src.items[0];pdfClose();sheet(true);setTimeout(()=>liveOpen({sheet:true,cur:id?{k:'item',id:id}:null}),350);break}
+  case 'vedit':{const id=PDFV.src&&PDFV.src.items[0];pdfClose();if(id)openItem(id);break}
+  case 'vquiz':{const id=PDFV.src&&PDFV.src.items[0];pdfClose();if(id)makeQuizFor(id);break}
+  case 'vrem':{const id=PDFV.src&&PDFV.src.items[0],x=id?itemById(id):null;if(x)remindAsk(x.id,x.title);break}
+  case 'edrem':{if(!CUR)break;const x=CUR.k==='item'?curItem():curNote();if(x)remindAsk(x.id,x.title);break}
+  case 'rem':{$('#dlg').classList.remove('open');if(!REM)break;try{Android.remindNote(REM.id,REM.title,String(arg));toast('Reminder set')}catch(er){toast('Reminders work in the Android app')}break}
+  case 'recap':kickTalk('Give me a spoken recap of what I learned today. Use search_notes for today (days_ago_from 0, days_ago_to 0). Say it in at most 5 short lines, in my language, then ask if I want to go deeper into one of them.');break;
+  case 'revtalk':kickTalk('Start a spoken revision with me. Pick my saved notes (older ones first), ask me ONE question at a time from them, wait for my answer, tell me if it is right or what was missing, then ask the next one. Do 5 questions, then tell me how I did.');break;
+ }});
+
+
+
+/* ===== welcome screens in the learner's language (Hindi / Hinglish), language choice on the first screen ===== */
+const OBT={Hindi:{'Get started':'शुरू करें','Continue':'आगे बढ़ें','Skip':'छोड़ें','Your learning goal':'आपका सीखने का लक्ष्य','We use it to decide which videos are Good, Medium or Useless for you.':'इसी से तय होता है कि कौन-सा वीडियो आपके लिए अच्छा, ठीक-ठाक या बेकार है।','What are you trying to learn?':'आप क्या सीखना चाहते हैं?','Your notes':'आपके नोट्स','Language':'भाषा','Format':'फ़ॉर्मेट','Whatever we saw and learned, count it and save the notes on your phone.':'जो भी देखा और सीखा, उसे गिनो और नोट्स अपने फ़ोन में रखो।','Pick the language first, then how your notes should look. Tap a format to see an example.':'पहले भाषा चुनें, फिर देखें कि नोट्स कैसे दिखें। उदाहरण देखने के लिए फ़ॉर्मेट छुएँ।','Choose your language':'अपनी भाषा चुनें'},
+ Hinglish:{'Get started':'Shuru karein','Continue':'Aage badhein','Skip':'Chhodein','Your learning goal':'Aapka seekhne ka goal','We use it to decide which videos are Good, Medium or Useless for you.':'Isi se tay hota hai ki kaun-sa video aapke liye Good, Medium ya Useless hai.','What are you trying to learn?':'Aap kya seekhna chahte hain?','Your notes':'Aapke notes','Language':'Bhasha','Format':'Format','Whatever we saw and learned, count it and save the notes on your phone.':'Jo bhi dekha aur seekha, use ginein aur notes apne phone mein rakhein.','Pick the language first, then how your notes should look. Tap a format to see an example.':'Pehle bhasha chunein, phir dekhein ki notes kaise dikhein. Example ke liye format dabayein.','Choose your language':'Apni bhasha chunein'}};
+function obTr(){if(S.ob)return;const m=OBT[S.cfg.lang];
+ if(S.page===0&&!document.querySelector('.obl')){const nb=document.querySelector('[data-a="next"]');if(nb&&nb.parentNode){const d=document.createElement('div');d.className='obl';d.style.cssText='display:flex;gap:8px;justify-content:center;margin:0 0 14px;flex-wrap:wrap';
+  d.innerHTML=[['English','English'],['Hindi','हिन्दी'],['Hinglish','Hinglish']].map(l=>'<button class="chip'+((S.cfg.lang===l[0]||(S.cfg.lang==='Auto'&&l[0]==='English'))?' on':'')+'" data-a="oblang:'+l[0]+'">'+l[1]+'</button>').join('');nb.parentNode.insertBefore(d,nb)}}
+ if(!m)return;const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),hit=[];let x;while((x=w.nextNode())){const v=x.nodeValue.trim();if(v&&m[v])hit.push([x,v])}hit.forEach(h=>{h[0].nodeValue=h[0].nodeValue.replace(h[1],m[h[1]])})}
+(function(){const _r=render;render=function(){const r=_r.apply(this,arguments);try{obTr()}catch(e){}return r}})();
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a="oblang"],[data-a^="oblang:"]');if(!b)return;const l=b.dataset.a.split(':')[1];S.cfg.lang=l;try{save()}catch(er){}render()});
+try{obTr()}catch(e){}
+
+/* ===== ask one note a question; weekly revision from Good videos ===== */
+var ANS={},WKPEND=false;
+function askNoteHtml(x){if(!x||!x.summary)return '';const a=ANS[x.id]||{h:[]};
+ const hist=a.h.map(z=>'<div style="margin-top:12px"><div class="grey" style="font-size:12px">You asked</div><div style="font-size:14.5px;line-height:1.5">'+esc(z.q)+'</div><div class="grey" style="font-size:12px;margin-top:8px">'+esc(SN())+'</div><div style="font-size:15px;line-height:1.6">'+esc(z.a)+'</div></div>').join('');
+ return '<div class="card" style="padding:16px;margin-top:16px"><div class="serif" style="font-size:19px">Ask this note</div><div class="grey" style="font-size:12.5px;margin-top:4px;line-height:1.5">Answers come only from this video’s summary and words.</div>'+hist+
+  '<div class="row" style="gap:8px;margin-top:12px"><input id="anq" placeholder="e.g. which book did they mention?" maxlength="300" autocomplete="off" style="flex:1;min-width:0;height:44px;margin:0"><button class="pill" data-a="anask:'+esc(x.id)+'" style="height:44px;padding:0 18px">'+(a.busy?'…':'Ask')+'</button></div></div>'}
+function askNoteRun(id){const q=($('#anq')||{value:''}).value.trim();if(!q)return;const a=ANS[id]=ANS[id]||{h:[]};if(a.busy)return;
+ let st='na';try{st=Android.askNote('a'+Date.now(),id,q)}catch(e){}
+ if(st!=='ok'){toast(st==='nokey'?'Add your Gemini key in Settings first':st==='wifi'?'Connect to the internet first':'Asking works in the Android app');return}
+ a.busy=true;a.q=q;if(PG==='item'&&CUR&&CUR.id===id){const t=$('#pg').scrollTop;pg('item');$('#pg').scrollTop=t}}
+window.lvAskNoteDone=function(rid,ans,err){const id=Object.keys(ANS).find(k=>ANS[k].busy);if(!id)return;const a=ANS[id];a.busy=false;
+ if(err||!ans)toast(err==='key'?'Gemini key was rejected. Check it in Settings.':err==='network'?'No internet. Try again.':'Could not answer. Try again.');
+ else a.h.push({q:a.q,a:ans});
+ if(PG==='item'&&CUR&&CUR.id===id){const t=$('#pg').scrollTop;pg('item');$('#pg').scrollTop=t}};
+function weeklyPool(){const good=ITEMS.filter(x=>x.cls===0&&!x.nopdf&&x.summary),out=[];good.forEach(x=>{const e=S.q[x.id];if(e&&e.qs)e.qs.forEach((q,i)=>out.push({id:x.id,i:i,due:q.due||0,st:q.st||0,t:x.t}))});return {good:good,out:out}}
+function weeklyStart(){const p=weeklyPool();
+ if(!p.good.length){toast('Rate a few videos “Good” first. Then the weekly revision works');return}
+ if(p.out.length<5){const need=p.good.filter(x=>!(S.q[x.id]&&S.q[x.id].qs.length)).slice(0,3);
+  if(need.length){if(!AIK){toast('Add your Gemini key in Settings first');return}WKPEND=true;need.forEach(x=>makeQuizFor(x.id));return}}
+ if(!p.out.length){toast('Could not make questions yet');return}
+ const now=Date.now(),q=p.out.sort((a,b)=>((a.due>now)-(b.due>now))||a.st-b.st||b.t-a.t).slice(0,5).map(r=>({id:r.id,i:r.i}));
+ RV={queue:q,i:0,sel:null,show:false,right:0,wrong:0,mode:S.cfg.rmode==='cards'?'cards':'quiz'};pg('rev')}
+function weeklyCard(){const g=ITEMS.filter(x=>x.cls===0&&x.summary).length;
+ return '<div class="card" style="padding:16px;margin-top:18px"><div class="serif" style="font-size:20px">Weekly revision</div><div class="grey" style="font-size:13px;margin-top:6px;line-height:1.5">5 questions from the videos you rated Good'+(g?' ('+g+' now)':'')+'. Things you watch fade fast; this makes them stay.</div><button class="pill full" data-a="wkstart" style="margin-top:12px">Start weekly revision</button></div>'}
+(function(){const _rev=revise;revise=function(){const h=_rev(),mk='<div class="serif" style="font-size:20px;margin:24px 2px 8px">Make a quiz from</div>';return h.indexOf(mk)>=0?h.replace(mk,weeklyCard()+mk):h+weeklyCard()}})();
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const m=b.dataset.a.split(/:(.*)/s),a=m[0],arg=m[1];
+ if(a==='anask')askNoteRun(arg);else if(a==='wkstart')weeklyStart()});
 
 /* ===== Home-screen widget: card + how-to ===== */
 let W={added:false,canPin:false,sdk:0,ever:false,dismissed:0,back:0,hid:false,step:0,tm:null,known:false};
@@ -1322,7 +1453,7 @@ function makeQuizFor(id){const s=qSource(id);if(!s||!s.ok){toast('This needs a l
  if(r==='nokey'){toast('Add your Gemini key in Settings first');return}
  if(r==='wifi'){toast('Wi-Fi only is on. Connect to Wi-Fi first');return}
  QPEND[id]=1;toast('Making questions…');if(S.tab==='revise')reviseRedraw()}
-window.lvQuizDone=function(id,j,err){delete QPEND[id];
+window.lvQuizDone=function(id,j,err){delete QPEND[id];if(WKPEND&&!Object.keys(QPEND).length)setTimeout(()=>{WKPEND=false;weeklyStart()},500);
  if(err||!j){toast(err==='key'?'Gemini key was rejected. Check it in Settings.':err==='network'?'No internet. Try again.':'Could not make the quiz. Try again.')}
  else{try{const d=JSON.parse(j),m=docs().find(x=>x.id===id),cur=S.q[id]||{t:m?m.title:'',k:m?m.k:'item',qs:[]},have={};cur.qs.forEach(x=>have[x.q]=1);let add=0;
   (d.qs||[]).forEach(x=>{if(x&&x.q&&Array.isArray(x.o)&&x.o.length===4&&Number.isInteger(x.a)&&x.a>=0&&x.a<4&&!have[x.q]){cur.qs.push({q:String(x.q),o:x.o.map(String),a:x.a,e:String(x.e||''),st:0,n:0,due:0});add++}});
@@ -1548,7 +1679,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
  }});
 
 /* keep the phone told about the reminder time, profile mode and when questions are due (save() calls this) */
-window.lvPush=function(){try{Android.setVoice(S.cfg.voice||'Aoede')}catch(e){}try{Android.setPrefs(S.cfg.mode||'Auto',S.cfg.rtime||'Off');Android.setDues(JSON.stringify(allQ().map(r=>r.q.due||0).sort((p,q)=>p-q)))}catch(e){}};
+window.lvPush=function(){try{Android.setReelLimit(S.cfg.rlimit==='Off'?0:parseInt(S.cfg.rlimit||'40',10)||0)}catch(e){}try{Android.setVoice(S.cfg.voice||'Aoede')}catch(e){}try{Android.setPrefs(S.cfg.mode||'Auto',S.cfg.rtime||'Off');Android.setDues(JSON.stringify(allQ().map(r=>r.q.due||0).sort((p,q)=>p-q)))}catch(e){}};
 
 /* ===== v6: lists, link box, in-app voice, language popup, generic avatars ===== */
 let TSEL='',VF=-1,BACKTO=null,LKM=null,VOX=false,RGID=null;
@@ -1561,7 +1692,7 @@ avatar=function(i,s){i=((i%5)+5)%5;const c=AVC[i];
 /* ----- Topics / Videos / Notes pages (open from Home, with a Back button) ----- */
 TT.topics='Topics';TT.vids='Videos watched';TT.allnotes='Notes';
 const dayLbl=t=>{const d=new Date(t),n=new Date();d.setHours(0,0,0,0);n.setHours(0,0,0,0);const k=Math.round((n-d)/864e5);return k===0?'Today':k===1?'Yesterday':d.toLocaleDateString('en-US',{day:'numeric',month:'long',year:'numeric'})};
-const vrow=x=>'<button class="v3res" data-a="item:'+esc(x.id)+'"><div class="row" style="gap:10px">'+vthumb(x.thumb,x.kind,x.platform)+'<div style="flex:1;min-width:0"><div class="grey" style="font-size:11px">'+esc(x.platform||'')+' · '+KIND[x.kind||0]+' · '+human(x.t)+'</div><div class="serif" style="font-size:18px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(x.title||x.platform||'')+'</div>'+(x.topic?'<div class="grey" style="font-size:12px;margin-top:2px">'+esc(x.topic)+'</div>':'')+'</div><i class="dot" style="background:'+COL[x.cls|0]+';margin:0"></i></div></button>';
+const vrow=x=>'<button class="v3res" data-a="item:'+esc(x.id)+'"><div class="row" style="gap:10px">'+vth2(x.thumb,x.kind,x.platform,x.id)+'<div style="flex:1;min-width:0"><div class="grey" style="font-size:11px">'+esc(x.platform||'')+' · '+KIND[x.kind||0]+' · '+human(x.t)+'</div><div class="serif" style="font-size:18px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(x.title||x.platform||'')+'</div>'+(x.topic?'<div class="grey" style="font-size:12px;margin-top:2px">'+esc(x.topic)+'</div>':'')+'</div><i class="dot" style="background:'+COL[x.cls|0]+';margin:0"></i></div></button>';
 const emptyMsg=t=>'<div class="card" style="padding:18px;font-size:14px;line-height:1.55" ><span class="grey">'+t+'</span></div>';
 PGS.topics=()=>{const g={};ITEMS.filter(x=>x.topic&&x.topic.trim()).forEach(x=>{const n=x.topic.trim(),k=n.toLowerCase();(g[k]=g[k]||{name:n,list:[]}).list.push(x)});
  if(TSEL){const e=g[TSEL.toLowerCase()];return '<div class="pgrow"><button class="chip dk" data-a="tsel:">← All topics</button></div><div class="serif" style="font-size:26px;margin:2px 0 4px">'+esc(e?e.name:TSEL)+'</div><div class="grey sm" style="margin-bottom:12px">'+(e?e.list.length:0)+' watched</div>'+(e?e.list.slice().sort((a,b)=>b.t-a.t).map(vrow).join(''):'')}
@@ -1595,7 +1726,7 @@ let LKT=null;document.addEventListener('input',e=>{if(!e.target||e.target.id!=='
 
 /* ===== edit a note: by hand (pencil), by instruction, or by talking ===== */
 function editBar(){if(!CUR)return '';const c=(a,t,i)=>'<button class="chip dk" data-a="'+a+'">'+(i?ic(i,15)+' ':'')+t+'</button>';
- return '<div class="edbar">'+c('etalk','Ask Saathi to edit','mic')+c('edq:Make it shorter and tighter','Shorter','pencil')+c('edq:Explain it in simpler words','Simpler','spark')+c('edq:Add more detail and one clear example','More detail','doc')+c('edq:Turn the key points into a short step-by-step list','Step by step','layers')+c('edlang','Change language','globe')+c('edask','Tell what to change…','pencil')+(UNDO&&CUR&&UNDO.id===CUR.id?c('eundo','Undo','back'):'')+c('epdf','Make '+esc(S.cfg.fmt||'PDF'),'share')+c('eqz','Quiz me','spark')+'</div>'}
+ return '<div class="edbar">'+c('etalk','Ask Saathi to edit','mic')+c('edq:Make it shorter and tighter','Shorter','pencil')+c('edq:Explain it in simpler words','Simpler','spark')+c('edq:Add more detail and one clear example','More detail','doc')+c('edq:Turn the key points into a short step-by-step list','Step by step','layers')+c('edlang','Change language','globe')+c('edask','Tell what to change…','pencil')+c('edrem','Remind me')+(UNDO&&CUR&&UNDO.id===CUR.id?c('eundo','Undo','back'):'')+c('epdf','Make '+esc(S.cfg.fmt||'PDF'),'share')+c('eqz','Quiz me','spark')+'</div>'}
 function lvAfterEdit(){recompute();const y=scrollY;render();scrollTo(0,y);if(PG==='item'||PG==='note'){const t=$('#pg').scrollTop;pg(PG);$('#pg').scrollTop=t}}
 function editRun(instr){if(!CUR||EDBUSY)return;if(!AIK){toast('Add your Gemini key in Settings first');return}
  let payload;if(CUR.k==='item'){const x=curItem();if(!x)return;if(!x.summary){toast('This note is not written yet');return}payload={title:x.title||'',summary:x.summary||'',points:x.points||[],terms:x.terms||[]}}
@@ -1627,11 +1758,11 @@ window.lvImgFail=function(m){if(m)toast(m)};
 
 /* ===== Talk (live voice with Gemini) ===== */
 var LV={on:false,st:'off',err:'',muted:false,dock:false,sheet:false,greet:false,greeted:false,cur:null,msgs:[],lu:null,lm:null};
-const LVICON='<svg class="i" viewBox="0 0 30 30" fill="currentColor"><path d="M7.5,12.25C7.5,11.56 8.06,11 8.75,11C9.44,11 10,11.56 10,12.25V19.75C10,20.44 9.44,21 8.75,21C8.06,21 7.5,20.44 7.5,19.75V12.25Z"/><path d="M13.5,9.25C13.5,8.56 14.06,8 14.75,8C15.44,8 16,8.56 16,9.25V22.75C16,23.44 15.44,24 14.75,24C14.06,24 13.5,23.44 13.5,22.75V9.25Z"/><path d="M20.75,10C20.75,9.308 20.881,8.658 21.144,8.05C21.406,7.442 21.763,6.912 22.212,6.463C22.663,6.012 23.192,5.656 23.8,5.394C24.408,5.131 25.058,5 25.75,5C25.058,5 24.408,4.869 23.8,4.606C23.192,4.344 22.663,3.987 22.212,3.537C21.763,3.088 21.406,2.558 21.144,1.95C20.881,1.342 20.75,0.692 20.75,0C20.75,0.692 20.619,1.342 20.356,1.95C20.094,2.558 19.737,3.088 19.288,3.537C18.837,3.987 18.308,4.344 17.7,4.606C17.092,4.869 16.442,5 15.75,5C16.442,5 17.092,5.131 17.7,5.394C18.308,5.656 18.837,6.012 19.288,6.463C19.737,6.912 20.094,7.442 20.356,8.05C20.619,8.658 20.75,9.308 20.75,10Z"/><path d="M19.5,14.25C19.5,13.56 20.06,13 20.75,13C21.44,13 22,13.56 22,14.25V17.75C22,18.44 21.44,19 20.75,19C20.06,19 19.5,18.44 19.5,17.75V14.25Z"/></svg>';
+const LVICON='<img class="fli" src="lv_mark.png" alt="" draggable="false">';
 const lvDigest=()=>docs().slice(0,40).map(d=>d.id+' | '+dlabel(d.t)+' | '+(d.k==='item'?'video':'note')+' | '+String(d.title||'').slice(0,70)+' | '+(d.folder||'')).join('\n');
 function lvCurrent(){if(!LV.cur)return '';const d=LV.cur.k==='item'?ITEMS.find(i=>i.id===LV.cur.id):S.notes.find(n=>n.id===LV.cur.id);return d?LV.cur.id+' | '+(d.title||''):''}
 function liveOpen(o,keep){o=o||{};if(!AIK){toast('Add your Gemini key in Settings first');return}
- if(LV.on&&!keep)liveClose();LV.cur=o.cur||null;LV.dock=!!o.dock;LV.muted=false;LV.sheet=!!o.sheet;LV.greet=!!o.greet;if(!keep){LV.msgs=[];LV.greeted=false}LV.lu=LV.lm=null;
+ if(LV.on&&!keep)liveClose();LV.cur=o.cur||null;LV.dock=!!o.dock;LV.muted=false;LV.sheet=!!o.sheet;LV.greet=!!o.greet;LV.kick=o.kick||null;if(!keep){LV.msgs=[];LV.greeted=false}LV.lu=LV.lm=null;
  let st='na';try{st=Android.liveStart(JSON.stringify({digest:lvDigest(),current:lvCurrent()}))}catch(e){}
  if(st==='nokey'){toast('Add your Gemini key in Settings first');return}
  if(st==='wifi'){toast('Connect to the internet (or Wi-Fi) first');return}
@@ -1651,6 +1782,7 @@ function lvDraw(){const el=$('#live');
  el.innerHTML='<div class="lvbox"><div class="lvhead"><span class="lvdot"></span><div style="flex:1;min-width:0"><div class="serif" style="font-size:22px">Saathi</div><div class="grey sm" id="lvst"></div></div><button class="circle" data-a="lvclose" aria-label="Close">'+ic('x')+'</button></div><div id="lvlog"></div><div class="lvorb" id="lvorb" data-a="lvint" aria-label="Tap to stop the voice">'+LVICON+'</div><div class="lvbar"><button class="chip dk" id="lvmb" data-a="lvmute">Mute</button><button class="chip dk" data-a="lvimg" aria-label="Send a photo">'+ic('img',16)+'</button><input id="lvtxt" placeholder="Or type here…" autocomplete="off"><button class="pill" data-a="lvsend" style="height:44px;padding:0 18px">Send</button></div></div>';
  lvLog();lvStat()}
 window.lvLiveState=function(st,detail){LV.st=st;LV.err=detail||'';
+ if(st==='live'&&LV.kick){const _k=LV.kick;LV.kick=null;try{Android.liveText(_k)}catch(e){}}
  if(st==='live'&&LV.greet&&!LV.greeted){LV.greeted=true;let _gd=false;try{_gd=localStorage.getItem('lvwelcomed')==='1';localStorage.setItem('lvwelcomed','1')}catch(e){}if(!_gd)try{Android.liveText('Say only this, in Hindi, in a warm voice, then wait for me: “LearnVault में आपका स्वागत है। बताइए, आज क्या करना है?”')}catch(e){}}
  if(st==='error'||st==='off'){const q=$('#sheet .orb');if(q)q.style.setProperty('--lv',1);const w=$('#askb');if(w)w.style.setProperty('--lv',1)}
 if(st==='error'||st==='off'){const o=$('#lvorb');if(o)o.style.setProperty('--lv',1)}lvStat();if(st==='error'&&detail)toast(detail)};
@@ -1663,7 +1795,7 @@ window.lvLiveImage=function(url){if(!LV.on)return;LV.msgs.push({r:'u',img:url,t:
 /* tools the voice can use: all of them work on what is saved on this phone */
 const lvDay=n=>{const d=new Date();d.setHours(0,0,0,0);return d.getTime()-n*864e5};
 function lvRange(a){if(a.days_ago_from==null&&a.days_ago_to==null)return null;const f=a.days_ago_from!=null?+a.days_ago_from:+a.days_ago_to,t=a.days_ago_to!=null?+a.days_ago_to:f;if(isNaN(f)||isNaN(t))return null;return [lvDay(Math.max(f,t)),lvDay(Math.min(f,t))+864e5]}
-function lvFull(id){const x=ITEMS.find(i=>i.id===id);if(x)return {id:x.id,type:'video',title:x.title||'',topic:x.topic||'',folder:x.folder||'',when:dlabel(x.t),platform:x.platform||'',rating:LABELS[x.cls||0],summary:x.summary||'(no summary written yet)',points:x.points||[],terms:x.terms||[]};
+function lvFull(id){const x=ITEMS.find(i=>i.id===id);if(x)return {id:x.id,type:'video',title:x.title||'',topic:x.topic||'',folder:x.folder||'',when:dlabel(x.t),platform:x.platform||'',rating:LABELS[x.cls||0],summary:x.summary||'(no summary written yet)',transcript:String(x.tx||'').slice(0,9000),points:x.points||[],terms:x.terms||[]};
  const n=S.notes.find(z=>z.id===id);if(n)return {id:n.id,type:'note',title:n.title||'',when:dlabel(n.t),body:n.body||''};return null}
 function lvShort(id){const f=lvFull(id);if(!f)return null;const o=Object.assign({},f);if(o.summary)o.summary=o.summary.slice(0,700);if(o.body)o.body=o.body.slice(0,700);if(o.points)o.points=o.points.slice(0,6);delete o.terms;return o}
 function lvLang(n){n=String(n||'').trim().toLowerCase();if(!n)return '';const l=LG.find(x=>String(x[0]).toLowerCase()===n||String(x[1]).toLowerCase()===n);return l?l[0]:''}
@@ -1697,10 +1829,30 @@ function lvRunTool(name,a){
   case 'change_language':{const id=String(a.id||''),lg=lvLang(a.language);if(!ITEMS.find(i=>i.id===id))return {ok:false,error:'only video notes can be rewritten in another language'};if(!lg)return {ok:false,error:'unknown language'};try{Android.reanalyze(id,lg)}catch(e){return {ok:false,error:'could not start'}}return {ok:true,message:'Rewriting it now, ready in a few seconds.'}}
   case 'add_video_link':{const lg=lvLang(a.language);let r;try{r=JSON.parse(lg&&Android.addLinkL?Android.addLinkL(String(a.url||''),lg):Android.addLink(String(a.url||'')))}catch(e){return {ok:false,error:'could not add it'}}
    if(r.r==='bad')return {ok:false,error:'that is not a video link'};lvAfter();return {ok:true,status:r.r==='dup'?'already counted today':'counted, the note is being written',id:r.id}}
+  case 'save_study_plan':{const plan={title:String(a.title||'Study routine').slice(0,80),start:String(a.start_date||''),days:parseInt(a.days)||0,sessions:(Array.isArray(a.sessions)?a.sessions:[]).map(z=>({subject:String(z.subject||''),from:String(z.from||''),to:String(z.to||''),items:Array.isArray(z.items)?z.items.map(String):[]}))};let r='na';try{r=Android.savePlan(JSON.stringify(plan))}catch(e){return {ok:false,error:'the routine works in the Android app'}}
+   if(r!=='ok')return {ok:false,error:r};return {ok:true,message:'Saved. Alarms are set.'}}
+  case 'get_study_plan':{let p={has_plan:false};try{p=JSON.parse(Android.getPlan())}catch(e){}p.today=new Date().toLocaleDateString('en-CA');return p}
+  case 'cancel_study_plan':{try{Android.cancelPlan()}catch(e){return {ok:false,error:'could not stop it'}}return {ok:true}}
+  case 'set_lock':{const t=String(a.type||'duration').toLowerCase();let r='na';
+   {const q=t==='daily'?('every unlock between '+String(a.from||'?')+' and '+String(a.to||'?')+' will lock the phone again'):(t==='reels'||t==='reel')?('after '+(parseInt(a.limit)||'?')+' reels in a day the phone will lock for '+(parseInt(a.minutes)||parseInt(a.lock_minutes)||'?')+' minutes'):('the phone will lock every time you unlock it for '+(parseInt(a.minutes)||'?')+' minutes');
+    let ok=false;try{ok=confirm('Phone lock: '+q+'. Stop it from the notification or Settings > Phone lock. Turn it on?')}catch(x){}
+    if(!ok)return {ok:false,error:'The learner did not confirm on the screen. Nothing was turned on.'}}
+   try{
+    if(t==='duration'||t==='now'||t==='timer')r=Android.setLockDuration(parseInt(a.minutes)||0);
+    else if(t==='daily')r=Android.setLockDaily(String(a.from||''),String(a.to||''),Array.isArray(a.days)?a.days.join(','):String(a.days||''));
+    else if(t==='reels'||t==='reel')r=Android.setLockReels(parseInt(a.limit)||0,parseInt(a.minutes)||parseInt(a.lock_minutes)||0);
+    else return {ok:false,error:'type must be duration, daily or reels'}}catch(e){return {ok:false,error:'phone lock works in the Android app'}}
+   if(r!=='ok')return {ok:false,error:r};return {ok:true,message:'Phone lock is on.'}}
+  case 'get_lock':{let p={ok:false};try{p=JSON.parse(Android.getLock())}catch(e){}p.today=new Date().toLocaleDateString('en-CA');return p}
+  case 'stop_lock':{let d={};try{d=JSON.parse(Android.getLock())}catch(e){};if(d.strict)return {ok:false,error:'Strict mode is on. Open Settings > Phone lock and type STOP to turn the lock off.'};let r='na';try{r=Android.clearLock('all')}catch(e){return {ok:false,error:'phone lock works in the Android app'}};if(r!=='ok')return {ok:false,error:r};return {ok:true,message:'Phone lock is off.'}}
+  case 'set_lock_strict':{const on=!!a.on;let d={};try{d=JSON.parse(Android.getLock())}catch(e){};if(!on&&d.strict)return {ok:false,error:'Strict mode can only be turned off in Settings > Phone lock by typing STRICT.'};
+   if(on){let ok=false;try{ok=confirm('Strict mode: the 60 second stop button disappears and stopping needs typing STOP in Settings > Phone lock. Turn it on?')}catch(x){}
+    if(!ok)return {ok:false,error:'The learner did not confirm on the screen. Strict mode stays off.'}}
+   let r='na';try{r=Android.setLockStrict(on)}catch(e){return {ok:false,error:'phone lock works in the Android app'}};if(r!=='ok')return {ok:false,error:r};return {ok:true,message:on?'Strict mode is on. The 60 second stop is gone and the pause is refused.':'Strict mode is off.'}}
   case 'set_rating':{const i=['good','medium','useless'].indexOf(String(a.rating||'').toLowerCase());if(i<0)return {ok:false,error:'rating must be Good, Medium or Useless'};try{Android.setClass(String(a.id||''),i)}catch(e){}lvAfter();return {ok:true}}
  }
  return {ok:false,error:'unknown tool'}}
-const LVT={search_notes:'Looking through your notes…',read_note:'Reading the note…',open_note:'Opening the note…',update_note:'Editing the note…',save_new_note:'Saving a note…',make_pdf:'Making the file…',change_language:'Changing the language…',add_video_link:'Adding the video…',set_rating:'Setting the rating…'};
+const LVT={search_notes:'Looking through your notes…',read_note:'Reading the note…',open_note:'Opening the note…',update_note:'Editing the note…',save_new_note:'Saving a note…',make_pdf:'Making the file…',change_language:'Changing the language…',add_video_link:'Adding the video…',set_rating:'Setting the rating…',save_study_plan:'Saving your routine…',get_study_plan:'Looking at your routine…',cancel_study_plan:'Stopping the routine…',set_lock:'Setting the phone lock…',get_lock:'Checking the phone lock…',stop_lock:'Turning the phone lock off…',set_lock_strict:'Changing strict mode…'};
 window.lvLiveTool=function(id,name,argsJson){let a={};try{a=JSON.parse(argsJson)||{}}catch(e){}
  if(LV.on){LV.msgs.push({r:'t',t:LVT[name]||'Working…'});lvLog()}
  let res;try{res=lvRunTool(name,a)}catch(e){res={ok:false,error:String(e&&e.message||e)}}
@@ -1747,7 +1899,7 @@ const _lvv=window.lvVoice;window.lvVoice=function(t){voxDraw(null);_lvv(t)};
 
 /* ----- summary language: a pop-up that asks, per video ----- */
 function langAsk(id){RGID=id;const cur=(ITEMS.find(x=>x.id===id)||{}).olang||S.cfg.lang;
- $('#dlg').innerHTML='<div class="box"><div class="serif" style="font-size:24px">Write the summary in…</div><p class="grey" style="font-size:13.5px;line-height:1.5;margin:8px 0 14px">Pick the language for this video’s summary.</p><div class="chips" style="margin:0 0 16px">'+LG.map(l=>'<button class="chip'+(cur===l[0]?' on':'')+'" data-a="rlang:'+l[0]+'">'+l[1]+'</button>').join('')+'</div><button class="pill full" data-a="dlgno" style="background:var(--chip);color:var(--ink);box-shadow:none;border:1px solid var(--line)">Cancel</button></div>';$('#dlg').classList.add('open')}
+ $('#dlg').innerHTML='<div class="box"><div class="serif" style="font-size:24px">Write the summary in…</div><p class="grey" style="font-size:13.5px;line-height:1.5;margin:8px 0 14px">Pick the language for this video’s summary.</p><div class="chips" style="margin:0 0 16px;max-height:44vh;overflow-y:auto">'+LG.map(l=>'<button class="chip'+(cur===l[0]?' on':'')+'" data-a="rlang:'+l[0]+'">'+l[1]+'</button>').join('')+'</div><button class="pill full" data-a="dlgno" style="background:var(--chip);color:var(--ink);box-shadow:none;border:1px solid var(--line)">Cancel</button></div>';$('#dlg').classList.add('open')}
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const m=b.dataset.a.split(/:(.*)/s),a=m[0],arg=m[1];
  switch(a){
@@ -1778,8 +1930,8 @@ window.lvTrackState=function(on,msg){S.track=!!on;TMSG=msg||'Listening';const t=
  if(S.tab==='home'&&!PG&&!$('#dlg').classList.contains('open')){const y=scrollY;render();scrollTo(0,y)}};
 window.lvModelProgress=function(p){const e=$('#mdlp');if(e)e.textContent='Downloading… '+p+'%'};
 window.lvModelDone=function(ok,err){const e=$('#mdlp'),b=$('#mdlb');
- if(ok){$('#dlg').classList.remove('open');toast('Speech model ready');trackToggle()}
- else{if(e)e.textContent='Download failed: '+err+'. Check the internet and try again.';if(b){b.disabled=false;b.textContent='Try again'}}};
+ if(ok){let has=true;try{has=!!Android.hasModel()}catch(e){}if(!has){if(e)e.textContent='Download failed: the model could not be used. Try again.';if(b){b.disabled=false;b.textContent='Try again'}return}$('#dlg').classList.remove('open');toast('Speech model ready');trackToggle()}
+ else{if(e)e.textContent='Download failed: '+err+'.';if(b){b.disabled=false;b.textContent='Try again'}}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const m=b.dataset.a.split(/:(.*)/s),a=m[0];
  if(a==='mdl'){const e2=$('#mdlp'),b2=$('#mdlb');if(e2)e2.textContent='Downloading… 0%';if(b2)b2.disabled=true;try{Android.downloadModel()}catch(er){toast('Works in the Android app')}}
  if(a==='slang'){let cur='hi';try{cur=Android.speechLang()}catch(er){}try{Android.setSpeechLang(cur==='en'?'hi':'en')}catch(er){}keepPg()}});
@@ -1904,6 +2056,207 @@ document.addEventListener('click',e=>{
  const inp=b.parentElement.previousElementSibling,v=b.dataset.sg;if(!inp)return;
  if(inp.id==='commq'){const c=S.prof.comm;if(c.indexOf(v)<0)c.push(v);save();pg('profile');return}
  inp.value=v;if(inp.id==='goal')S.goal=v;b.parentElement.innerHTML=''},true);
+})();
+
+/* ===== Knowledge Vault: smarter memory search + related notes ===== */
+(function(){
+const dig=s=>String(s).replace(/[०-९]/g,c=>String('०१२३४५६७८९'.indexOf(c)));
+const UNIT=['(?:days?|din|दिन)','(?:weeks?|hafte|hafta|हफ्ते|हफ़्ते|हफ्ता|सप्ताह)','(?:months?|mahine|mahina|महीने|महीना)'],MUL=[1,7,30];
+const _tr=timeRange;
+timeRange=function(q){const s=dig(String(q).toLowerCase()),t=day0(Date.now());
+ for(let u=0;u<3;u++){const m=s.match(new RegExp('(\\d{1,3})\\s*'+UNIT[u]+'\\s*(?:ago|pehle|pahle|purani|purane|पहले|पुराने|पुरानी)'));
+  if(m){const n=+m[1]*MUL[u],h=Math.max(1,Math.round(n*0.2));return [t-(n+h)*DAY,t-(n-h)*DAY+DAY]}}
+ if(/day before yesterday|parso|परसों/.test(s))return [t-2*DAY,t-DAY];
+ return _tr(q)};
+const SYN=[['python','पाइथन','पायथन','पाइथॉन','पायथॉन'],['javascript','js','जावास्क्रिप्ट'],['editing','edit','एडिटिंग','एडिट'],['invest','investing','investment','निवेश','इन्वेस्ट'],['stock','share','market','शेयर','स्टॉक','बाज़ार'],['gst','जीएसटी'],['sleep','नींद'],['history','इतिहास'],['polity','राजनीति'],['health','सेहत','स्वास्थ्य'],['exam','परीक्षा'],['coding','code','कोडिंग','प्रोग्रामिंग','programming'],['english','अंग्रेज़ी','अंग्रेजी'],['math','maths','गणित']];
+const expand=ws=>{const o=new Set(ws);ws.forEach(w=>SYN.forEach(g=>{if(g.indexOf(w)>=0)g.forEach(x=>o.add(x))}));return Array.from(o)};
+retrieve=function(q){const tr=timeRange(q),toks=expand(tok(dig(q)));let c=docs(),relaxed=false;
+ const pick=list=>list.map(d=>{let s=0;const ti=String(d.title||'').toLowerCase(),fo=(d.folder+' '+d.tags.join(' ')).toLowerCase();toks.forEach(w=>{if(ti.indexOf(w)>=0)s+=3;if(fo.indexOf(w)>=0)s+=2;if(d.hay.indexOf(w)>=0)s+=1});return {d:d,s:s}}).filter(x=>x.s>0).sort((p,q)=>q.s-p.s||q.d.t-p.d.t).map(x=>x.d).slice(0,6);
+ let r;
+ if(tr){const inr=c.filter(d=>d.t>=tr[0]&&d.t<tr[1]);r=toks.length?pick(inr):inr.slice(0,8);
+  if(!r.length&&toks.length){r=pick(c).map(d=>Object.assign({},d,{rel:1}))}}   // nothing in that time: closest matches from other dates, and the answer says so
+ else r=toks.length?pick(c):c.slice(0,8);
+ return r};
+const _cf=ctxFor;
+ctxFor=function(d){const b=_cf(d);if(!b)return b;return 'Date: '+new Date(d.t).toISOString().slice(0,10)+(d.rel?' (NOT in the time the learner mentioned; closest match from another date)':'')+'\n'+b};
+// ---- related notes ("one vault, everything linked")
+function related(id){const me=docs().find(z=>z.id===id);if(!me)return [];
+ const mt=new Set(tok(me.title).concat(me.tags.map(x=>String(x).toLowerCase())));
+ return docs().filter(z=>z.id!==id).map(z=>{let s=0;
+  const shared=z.tags.filter(t=>me.tags.map(x=>String(x).toLowerCase()).indexOf(String(t).toLowerCase())>=0).length;s+=shared*3;
+  if(me.folder&&z.folder&&me.folder.toLowerCase()===z.folder.toLowerCase())s+=2;
+  tok(z.title).forEach(w=>{if(mt.has(w))s+=2});return {z:z,s:s}}).filter(x=>x.s>=3).sort((a,b)=>b.s-a.s||b.z.t-a.z.t).slice(0,4).map(x=>x.z)}
+const relHtml=id=>{const r=related(id);if(!r.length)return '';
+ return '<div class="serif" style="font-size:18px;margin:26px 0 8px">Related in your vault</div>'+r.map(d=>'<button class="v3res" data-a="'+d.k+':'+esc(d.id)+'"><div class="grey" style="font-size:11px">'+esc(d.sub)+' · '+human(d.t)+'</div><div class="serif" style="font-size:17px;margin-top:2px">'+esc(d.title)+'</div></button>').join('')};
+const _pi2=PGS.item,_pn2=PGS.note;
+PGS.item=()=>_pi2()+relHtml(CUR.id);PGS.note=()=>_pn2()+relHtml(CUR.id);
+window.__vault={timeRange,retrieve,related};
+})();
+
+/* ===== Learning Score, Weekly Knowledge Report, Accuracy Checker, Backup, Reel check ===== */
+(function(){
+const VX={chk:{},trk:{},tr:{}};
+const tw=(a,b)=>String(a).split(/\s+/).filter(Boolean).length;
+/* ---- 4. Real Learning Score: topics understood + quiz accuracy + memory kept (not how many videos) ---- */
+function learnScore(){
+ const T={};docs().forEach(d=>{const k=String(d.folder||'').trim().toLowerCase();if(k)(T[k]=T[k]||[]).push(d.id)});
+ const labels=Object.keys(T);let und=0;
+ labels.forEach(k=>{if(T[k].some(id=>S.q[id]&&Array.isArray(S.q[id].qs)&&S.q[id].qs.some(q=>(q.st||0)>=1)))und++});
+ const c=Date.now()-30*DAY,ql=S.qlog.filter(x=>x[0]>=c),acc=ql.length?Math.round(100*ql.reduce((a,x)=>a+x[1],0)/ql.length):null;
+ const aq=allQ().filter(r=>(r.q.n||0)>0),kept=aq.filter(r=>(r.q.st||0)>=2&&(r.q.due||0)>=Date.now()-7*DAY).length,ret=aq.length?Math.round(100*kept/aq.length):null;
+ const topicsP=labels.length?Math.round(100*und/labels.length):null;
+ const ready=ql.length>0||aq.length>0;
+ const total=ready?Math.round(0.35*(topicsP||0)+0.35*(acc||0)+0.30*(ret||0)):null;
+ return {total:total,ready:ready,parts:[
+  {l:'Subjects understood',v:topicsP,d:labels.length?und+' of '+labels.length+' subjects have a question you got right':'Give your notes a subject (folder) first'},
+  {l:'Quiz accuracy',v:acc,d:ql.length?ql.length+' answers in the last 30 days':'No quiz answers yet'},
+  {l:'Memory kept',v:ret,d:aq.length?kept+' of '+aq.length+' questions you remember on repeat':'Do a revision to measure this'}]}}
+function scoreCard(){const sc=learnScore(),col=v=>v===null?'var(--line)':v>=70?'#2FA463':v>=40?'#E8A33A':'#E5484D';
+ const ring=sc.ready?'<div style="width:96px;height:96px;border-radius:50%;background:conic-gradient(#FF7A1A '+(sc.total*3.6)+'deg,var(--line) 0);display:grid;place-items:center;flex:none"><div style="width:76px;height:76px;border-radius:50%;background:var(--card);display:grid;place-items:center"><div class="serif" style="font-size:30px;line-height:1">'+sc.total+'</div></div></div>':'<div style="width:96px;height:96px;border-radius:50%;border:8px solid var(--line);display:grid;place-items:center;flex:none"><div class="serif" style="font-size:26px;color:var(--grey)">—</div></div>';
+ return '<div class="card" style="padding:16px;margin-bottom:12px"><div class="row" style="gap:16px;align-items:center">'+ring+'<div><div class="serif" style="font-size:20px">Real Learning Score</div><div class="grey" style="font-size:12.5px;line-height:1.45;margin-top:4px">'+(sc.ready?'Out of 100. It counts what you understood and remember, not how many videos you watched.':'Answer a few quiz questions to unlock your score. Videos watched are not counted in it.')+'</div></div></div>'+
+ sc.parts.map(p=>'<div style="margin-top:14px"><div class="row sb" style="font-size:13.5px"><span>'+p.l+'</span><b style="font-weight:600">'+(p.v===null?'—':p.v+'%')+'</b></div><div style="height:6px;border-radius:6px;background:var(--line);margin-top:6px;overflow:hidden"><i style="display:block;height:100%;width:'+(p.v||0)+'%;background:'+col(p.v)+'"></i></div><div class="grey" style="font-size:11.5px;margin-top:4px">'+esc(p.d)+'</div></div>').join('')+'</div>'}
+const _pp=PGS.prog;PGS.prog=()=>scoreCard()+_pp()+'<button class="chip dk" data-a="vx:weekly" style="margin-top:12px;width:100%;justify-content:center">Weekly Knowledge Report (PDF)</button>';
+/* ---- 5. Weekly Knowledge Report ---- */
+const WL={
+ en:{t:'Weekly Knowledge Report',sc:'Real Learning Score',a:'What did you learn?',b:'Which subjects mattered most?',c:'Which notes are incomplete?',d:'What to revise next week',none:'Nothing here this week.',pend:'note was not finished',noq:'Good, but no quiz yet',short:'very short note',wrong:'you got this wrong last time',due:'questions due',good:'Good videos',of:'of'},
+ hi:{t:'साप्ताहिक ज्ञान रिपोर्ट',sc:'रियल लर्निंग स्कोर',a:'क्या सीखा?',b:'कौन-से विषय महत्वपूर्ण थे?',c:'कौन-से नोट्स अधूरे हैं?',d:'अगले सप्ताह क्या दोहराना है?',none:'इस सप्ताह कुछ नहीं।',pend:'नोट पूरा नहीं बना',noq:'अच्छा है, पर अभी क्विज़ नहीं बना',short:'बहुत छोटा नोट',wrong:'पिछली बार गलत हुआ था',due:'सवाल दोहराने हैं',good:'अच्छे वीडियो',of:'में से'},
+ hg:{t:'Weekly Knowledge Report',sc:'Real Learning Score',a:'Kya seekha?',b:'Kaun se subject important the?',c:'Kaun se notes adhure hain?',d:'Agle hafte kya dohrana hai?',none:'Is hafte kuch nahi.',pend:'note poora nahi bana',noq:'Good hai, par abhi quiz nahi bana',short:'bahut chhota note',wrong:'pichhli baar galat hua tha',due:'sawal dohrane hain',good:'Good videos',of:'me se'}};
+function firstSent(t){t=String(t||'').replace(/\s+/g,' ').trim();const m=t.match(/^(.{20,180}?[.।!?])(\s|$)/);return m?m[1]:t.slice(0,150)}
+function weeklyDoc(){const lg=lc(S.cfg.lang),L=WL[lg]||WL.en,H=dx().H,b=day0(Date.now())+DAY,a=b-7*DAY,s=stats(a,b),sc=learnScore(),B=[];
+ B.push({t:'h2',s:L.sc});B.push({t:'li',s:sc.ready?sc.total+' / 100':'—'});sc.parts.forEach(p=>B.push({t:'li',s:p.l+': '+(p.v===null?'—':p.v+'%')+' ('+p.d+')'}));
+ B.push({t:'h2',s:L.a});
+ const learned=s.items.concat(s.notes).sort((p,q)=>q.t-p.t).slice(0,12);
+ if(learned.length)learned.forEach(x=>{const f=firstSent(x.summary||x.body);B.push({t:'li',s:(x.title||x.platform||'')+(f?' — '+f:'')})});else B.push({t:'p',s:L.none});
+ B.push({t:'h2',s:L.b});
+ if(s.topics.length){s.topics.forEach(t=>B.push({t:'li',s:t[0]+' — '+t[1]}));if(s.c[0])B.push({t:'li',s:L.good+': '+s.c[0]+' '+L.of+' '+s.tot})}else B.push({t:'p',s:L.none});
+ B.push({t:'h2',s:L.c});
+ const inc=[];
+ ITEMS.filter(x=>x.t>=a&&x.t<b).forEach(x=>{if(x.nopdf)return;if(!x.ai||x.aiErr)inc.push((x.title||x.platform)+' — '+L.pend);else if((x.cls||0)===0&&!(S.q[x.id]&&S.q[x.id].qs&&S.q[x.id].qs.length))inc.push(x.title+' — '+L.noq)});
+ S.notes.filter(n=>n.t>=a&&n.t<b&&tw(n.body||'')<25).forEach(n=>inc.push((n.title||'Note')+' — '+L.short));
+ allQ().filter(r=>(r.q.n||0)>0&&(r.q.st||0)===0).slice(0,6).forEach(r=>{const d=docs().find(z=>z.id===r.id);if(d)inc.push(d.title+' — '+L.wrong)});
+ if(inc.length)Array.from(new Set(inc)).slice(0,14).forEach(x=>B.push({t:'li',s:x}));else B.push({t:'p',s:L.none});
+ B.push({t:'h2',s:L.d});
+ const due={},lim=Date.now()+7*DAY;allQ().filter(r=>(r.q.due||0)<=lim).forEach(r=>{const d=docs().find(z=>z.id===r.id);if(d)due[d.title]=(due[d.title]||0)+1});
+ const dk=Object.keys(due).sort((p,q)=>due[q]-due[p]).slice(0,10);
+ if(dk.length)dk.forEach(k=>B.push({t:'li',s:k+' — '+due[k]+' '+L.due}));else B.push({t:'p',s:L.none});
+ return {title:'LearnVault · '+L.t+' · '+dlabel(a)+' – '+dlabel(b-DAY),sub:(S.goal?H.goal+': '+S.goal:''),blocks:B,foot:'LearnVault',pageWord:H.page,ofWord:H.of,lang:lg==='hg'?'hi-Latn':lg}}
+const _rp=PGS.rep;PGS.rep=()=>_rp()+'<button class="chip dk" data-a="vx:weekly" style="margin-top:12px;width:100%;justify-content:center">Weekly Knowledge Report</button>';
+/* ---- 8. AI Accuracy Checker ---- */
+function chkHtml(x){if(!x||x.nopdf||!x.summary)return '';const a=x.acc,busy=VX.chk[x.id];
+ const btn='<button class="chip dk" data-a="vx:chk:'+esc(x.id)+'"'+(busy?' disabled':'')+'>'+(busy?'Checking…':a?'Check again':'Check accuracy')+'</button>';
+ let h='<div class="serif" style="font-size:18px;margin:26px 0 6px">Accuracy check</div>';
+ if(!a)return h+'<p class="grey" style="font-size:13px;line-height:1.5;margin:0 0 10px">Compares this note with the original words of the video and shows what is right, wrong, missing or only a guess.</p>'+btn;
+ const sec=(t,col,arr,fn)=>arr&&arr.length?'<div style="margin-top:12px"><div style="font-size:13px;font-weight:600;color:'+col+'">'+t+' ('+arr.length+')</div>'+arr.map(z=>'<div style="font-size:13.5px;line-height:1.5;margin-top:5px;padding-left:10px;border-left:3px solid '+col+'">'+fn(z)+'</div>').join('')+'</div>':'';
+ h+='<div class="card" style="padding:14px"><div class="row sb"><div style="font-size:15px;font-weight:600">'+(a.score!=null?a.score+'% accurate':'Checked')+'</div><span class="grey" style="font-size:11px">'+(a.t?human(a.t):'')+'</span></div>'+(a.note?'<div class="grey" style="font-size:13px;margin-top:4px">'+esc(a.note)+'</div>':'')+
+  sec('Correct','#2FA463',a.correct,z=>esc(z))+sec('Wrong','#E5484D',a.wrong,z=>'<b>'+esc(z.c||'')+'</b><br><span class="grey">'+esc(z.w||'')+'</span>')+sec('Incomplete (left out of the note)','#8A8A8A',a.missing,z=>esc(z))+sec('Guess (not in the source)','#E8A33A',a.guess,z=>esc(z))+'</div><div style="margin-top:10px">'+btn+'</div>';
+ return h}
+const _pi3=PGS.item;PGS.item=()=>{const x=ITEMS.find(i=>i.id===CUR.id);return _pi3()+chkHtml(x)};
+window.lvChkDone=function(id,j,err){delete VX.chk[id];if(err){toast(err==='key'?'Gemini key was rejected':err==='network'?'No internet. Try again.':'Could not check. Try again.')}
+ else{try{const d=JSON.parse(j),x=ITEMS.find(i=>i.id===id);if(x)x.acc=d}catch(e){}}
+ if(PG==='item'&&CUR&&CUR.id===id)pg('item')};
+/* ---- 9. Memory trick ("Trick batao") ---- */
+function trkHtml(x){if(!x||x.nopdf||!x.summary)return '';const a=x.trk,busy=VX.trk[x.id];
+ const btn='<button class="chip dk" data-a="vx:trk:'+esc(x.id)+'"'+(busy?' disabled':'')+'>'+(busy?'Thinking…':a?'Another trick':'Trick batao')+'</button>';
+ let h='<div class="serif" style="font-size:18px;margin:26px 0 6px">Memory trick</div>';
+ if(!a)return h+'<p class="grey" style="font-size:13px;line-height:1.5;margin:0 0 10px">A short way to remember this note. If it needs understanding, you get the logic instead of a trick.</p>'+btn;
+ const col={ACRONYM:'#5B8DEF',STORY:'#B05BEF',PLACE:'#2FA463',RHYME:'#E8A33A',TABLE:'#8A8A8A',NUMBER:'#E5484D',ELIMINATE:'#E5484D',SKELETON:'#5B8DEF'};
+ h+='<div class="card" style="padding:14px">';
+ if(a.kind==='logic'&&a.logic)h+='<div style="font-size:13px;font-weight:600;color:#8A8A8A">Understand it, no trick needed</div><div style="font-size:14px;line-height:1.55;margin-top:6px">'+esc(a.logic)+'</div>';
+ else(a.tricks||[]).forEach((z,i)=>{const c=col[String(z.type||'').toUpperCase()]||'#8A8A8A';h+='<div style="'+(i?'margin-top:14px;':'')+'padding-left:10px;border-left:3px solid '+c+'"><div style="font-size:12px;font-weight:600;color:'+c+'">'+esc(z.type||'')+'</div><div style="font-size:15px;font-weight:600;margin-top:2px">'+esc(z.hook||'')+'</div><div style="font-size:13.5px;line-height:1.55;margin-top:4px">'+esc(z.how||'').replace(/\n/g,'<br>')+'</div></div>'});
+ if(a.note)h+='<div class="grey" style="font-size:12.5px;margin-top:12px">'+esc(a.note)+'</div>';
+ return h+'</div><div style="margin-top:10px">'+btn+'</div>'}
+const _pi4=PGS.item;PGS.item=()=>{const x=ITEMS.find(i=>i.id===CUR.id);return _pi4()+trkHtml(x)};
+window.lvTrickDone=function(id,j,err){delete VX.trk[id];if(err){toast(err==='key'?'Gemini key was rejected':err==='network'?'No internet. Try again.':'Could not make a trick. Try again.')}
+ else{try{const d=JSON.parse(j),x=ITEMS.find(i=>i.id===id);if(x)x.trk=d}catch(e){}}
+ if(PG==='item'&&CUR&&CUR.id===id)pg('item')};
+/* ---- 6. Backup and restore ---- */
+const noKey=o=>{const r=Array.isArray(o)?o.map(noKey):(o&&typeof o==='object'?Object.keys(o).reduce((m,k)=>{if(!/key|token|secret/i.test(k))m[k]=noKey(o[k]);return m},{}):o);return r};
+function pageState(){return noKey({notes:S.notes,q:S.q,qlog:S.qlog,prof:S.prof,cfg:S.cfg,goal:S.goal,acc:S.acc,plan:S.plan,prem:S.prem})}
+window.lvRestore=function(j){try{const d=JSON.parse(j);
+  const ids=new Set(S.notes.map(n=>n.id));(d.notes||[]).forEach(n=>{if(n&&!ids.has(n.id))S.notes.push(n)});
+  Object.keys(d.q||{}).forEach(id=>{const o=d.q[id],c=S.q[id];if(!c||(o.qs||[]).reduce((a,x)=>a+(x.n||0),0)>(c.qs||[]).reduce((a,x)=>a+(x.n||0),0))S.q[id]=o});
+  const seen=new Set(S.qlog.map(x=>x.join(',')));(d.qlog||[]).forEach(x=>{if(!seen.has(x.join(',')))S.qlog.push(x)});S.qlog.sort((p,q)=>p[0]-q[0]);S.qlog=S.qlog.slice(-400);
+  if(!S.goal&&d.goal)S.goal=d.goal;if(d.prof&&(!S.prof||!S.prof.name))S.prof=Object.assign({},d.prof,S.prof||{});if(d.cfg)S.cfg=Object.assign({},d.cfg,S.cfg||{});
+  S.ob=true;save();toast('Backup restored');setTimeout(()=>location.reload(),600)}catch(e){toast('This file is not a LearnVault backup')}};
+/* ---- 3. Reel counter check (what the watcher saw) ---- */
+TT.rlog='Reel counter check';
+PGS.rlog=()=>{let t='';try{t=Android.reelLog()}catch(e){}
+ return '<p class="grey" style="font-size:13.5px;line-height:1.5;margin:0 0 12px">The last things the reel counter saw: the app, whether it found the reel, the title and channel it read, and why it counted or skipped. If a reel is counted wrongly, copy this and send it. Nothing leaves your phone unless you send it.</p>'+
+ '<div class="row" style="gap:8px;margin-bottom:10px"><button class="chip dk" data-a="vx:rrefresh">Refresh</button><button class="chip dk" data-a="vx:rcopy">Copy</button><button class="chip dk" data-a="vx:rclear">Clear</button></div>'+
+ '<pre id="rlogt" style="white-space:pre-wrap;word-break:break-word;font-size:11.5px;line-height:1.5;background:var(--card);border-radius:16px;padding:12px;max-height:60vh;overflow:auto">'+esc(t||'Nothing yet. Open YouTube Shorts or Reels with the counter on, swipe a few, then come back.')+'</pre>'};
+/* ---- 10. Study routine page ---- */
+TT.plan='Study routine';
+PGS.plan=()=>{let d={has_plan:false};try{d=JSON.parse(Android.getPlan())}catch(e){}
+ if(!d.has_plan)return '<p class="grey" style="font-size:14px;line-height:1.6">No routine yet. Open the talk screen and say it, for example: "30 days, every day 6 to 8 in the evening, day 1 lesson 1, second subject at 9 pm". Your helper makes the plan, reads it back, and saves it after you say yes.</p>';
+ const p=d.plan,st=new Date(p.start+'T00:00:00'),td=new Date();td.setHours(0,0,0,0);const di=Math.round((td-st)/864e5);
+ let h='<div class="serif" style="font-size:20px">'+esc(p.title||'Study routine')+'</div><div class="grey" style="font-size:13px;margin:4px 0 12px">'+p.days+' days from '+esc(p.start)+(di>=0&&di<p.days?' · today is day '+(di+1):di<0?' · starts in '+(-di)+' day(s)':' · finished')+'</div>';
+ (p.sessions||[]).forEach(z=>{const t=di>=0&&di<p.days?(z.items||[])[di]:'';h+='<div class="card" style="padding:14px;margin-bottom:10px"><div style="font-size:15px;font-weight:600">'+esc(z.subject)+'</div><div class="grey" style="font-size:13px">'+esc(z.from)+' to '+esc(z.to)+' every day</div>'+(t?'<div style="font-size:14px;margin-top:6px">Today: '+esc(t)+'</div>':'')+'</div>'});
+ h+='<p class="grey" style="font-size:12.5px;line-height:1.5">If alarms do not ring, set LearnVault to "Battery: no restrictions" in your phone settings.</p><button class="chip dk" data-a="vx:plancancel" style="margin-top:6px">Stop this routine</button>';return h};
+/* ---- Transcript: the words themselves, next to the AI note ---- */
+function trParas(t){t=String(t||'').replace(/\s+/g,' ').trim();if(!t)return [];
+ const parts=t.replace(/([.!?।])\s+/g,'$1\u0001').split('\u0001'),out=[];let cur='';
+ parts.forEach(s=>{cur+=(cur?' ':'')+s;if(cur.length>=320){out.push(cur);cur=''}});if(cur)out.push(cur);
+ const res=[];out.forEach(p=>{if(p.length<=700){res.push(p);return}const w=p.split(' ');for(let i=0;i<w.length;i+=55)res.push(w.slice(i,i+55).join(' '))});return res}
+function trHtml(x){if(!x)return '';const tx=String(x.tx||'').trim();if(tx.length<20)return '';const open=!!VX.tr[x.id];
+ const how=x.aud?'The words your phone heard, turned into text on the phone. It may have mistakes.':(x.src==='transcript'?'The video’s own captions.':'');
+ return '<div class="card" style="padding:14px;margin-top:18px"><div class="row" style="justify-content:space-between;align-items:center;gap:10px"><b>Transcript</b><span class="grey" style="font-size:12px">'+tx.split(/\s+/).length+' words</span></div>'+(how?'<div class="grey" style="font-size:12.5px;line-height:1.5;margin-top:4px">'+how+'</div>':'')+
+ '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><button class="chip dk" data-a="vx:trshow:'+esc(x.id)+'">'+(open?'Hide transcript':'Read transcript')+'</button>'+(open?'<button class="chip dk" data-a="vx:trcopy:'+esc(x.id)+'">Copy</button><button class="chip dk" data-a="vx:trpdf:'+esc(x.id)+'">Make PDF</button>':'')+'</div>'+
+ (open?'<div style="margin-top:12px;max-height:62vh;overflow:auto;font-size:15px;line-height:1.75;-webkit-overflow-scrolling:touch">'+trParas(tx).map(p=>'<p style="margin:0 0 12px">'+esc(p)+'</p>').join('')+'</div>':'')+'</div>'}
+function trDoc(x){const H=dx().H,lg=lc(S.cfg.lang),G=lg==='hg'?'hi-Latn':lg;return {title:(x.title||x.platform||'Video')+' · Transcript',sub:['LearnVault','Transcript',x.platform,x.channel||''].filter(Boolean).join(' · '),blocks:trParas(x.tx).map(p=>({t:'p',s:p})),foot:'LearnVault',pageWord:H.page,ofWord:H.of,lang:G}}
+/* ---- 11. Phone lock page ---- */
+TT.lock='Phone lock';
+PGS.lock=()=>{let d={};try{d=JSON.parse(Android.getLock())}catch(e){}
+ let g={list:[]};try{g=JSON.parse(Android.getGate())}catch(e){}
+ if(!d.android9)return '<p class="grey" style="font-size:14px;line-height:1.6">Phone lock needs Android 9 (API 28) or newer. This phone cannot use it, so nothing here will be turned on.</p>';
+ const dur=d.duration||{},day=d.daily||{},reel=d.reels||{};
+ const days=Array.isArray(day.days)&&day.days.length?day.days.map(Number):[1,2,3,4,5,6,7];
+ const dn=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+ let h='';
+ if(!d.accessibility)h+='<div class="card" style="padding:14px;margin-bottom:12px"><b>Accessibility is off</b><div class="grey" style="font-size:13px;line-height:1.5;margin-top:6px">The lock needs LearnVault in Android Settings &gt; Accessibility &gt; LearnVault &gt; On. Rules save now, but the phone cannot lock until that is on.</div><button class="pill full sm" data-a="vx:lockacc" style="margin-top:10px">Open Accessibility settings</button></div>';
+ if(d.accessibility&&(d.reels||{}).on&&!d.reel_counting)h+='<div class="card" style="padding:14px;margin-bottom:12px"><b>Reel counting is off</b><div class="grey" style="font-size:13px;line-height:1.5;margin-top:6px">The reel limit only counts while tracking is on and reels are tracked. Turn on Start tracking, or it will never trigger.</div></div>';
+ h+='<p class="grey" style="font-size:13.5px;line-height:1.5;margin:0 0 12px">While a rule is on, the phone locks every time you unlock it. Emergency calls, the dialer, clock alarms, Settings and LearnVault itself are never locked.</p>';
+ if(d.paused_sec>0)h+='<div class="card" style="padding:14px;margin-bottom:12px"><b>Paused for '+d.paused_sec+' seconds</b><div class="grey" style="font-size:13px;margin-top:4px">It starts again by itself.</div></div>';
+ h+='<div class="gl">Lock now for</div><div class="card" style="padding:14px"><div class="row" style="gap:8px;flex-wrap:wrap">'+[30,60,120].map(m=>'<button class="chip dk" data-a="vx:lockdur:'+m+'">'+(m<60?m+' min':(m/60)+' hour'+(m>60?'s':''))+'</button>').join('')+'</div>'+(dur.on?'<div class="grey" style="font-size:13px;margin-top:10px">On · about '+dur.minutes_left+' minute(s) left.</div><button class="chip dk" data-a="vx:lockoff:duration" style="margin-top:8px">Cancel this timer</button>':'')+'</div>';
+ h+='<div class="gl">Every day, at this time</div><div class="card" style="padding:14px"><div class="row" style="gap:10px"><div style="flex:1"><div class="v3lbl" style="margin-top:0">From</div><input type="time" id="lkfrom" value="'+esc(day.from||'18:00')+'"></div><div style="flex:1"><div class="v3lbl" style="margin-top:0">To</div><input type="time" id="lkto" value="'+esc(day.to||'20:00')+'"></div></div><div class="chips" style="margin-top:10px">'+dn.map((n,i)=>'<label class="chip'+(days.includes(i+1)?' on':'')+'" style="cursor:pointer"><input type="checkbox" class="lkday" value="'+(i+1)+'" '+(days.includes(i+1)?'checked':'')+' style="margin-right:5px">'+n+'</label>').join('')+'</div><button class="pill full sm" data-a="vx:lockdaily" style="margin-top:12px">Save daily window</button>'+(day.on?'<div class="grey" style="font-size:12.5px;margin-top:8px">On: '+esc(day.from)+' to '+esc(day.to)+' · '+(day.days&&day.days.length?day.days.length+' chosen day(s)':'every day')+'.</div><button class="chip dk" data-a="vx:lockoff:daily" style="margin-top:8px">Turn this off</button>':'')+'</div>';
+ h+='<div class="gl">After too many reels</div><div class="card" style="padding:14px"><div class="row" style="gap:10px"><div style="flex:1"><div class="v3lbl" style="margin-top:0">Reels in a day</div><input type="number" id="lklimit" min="1" max="500" value="'+(reel.limit||20)+'"></div><div style="flex:1"><div class="v3lbl" style="margin-top:0">Lock for (minutes)</div><input type="number" id="lkmin" min="1" max="1440" value="'+(reel.minutes||30)+'"></div></div><button class="pill full sm" data-a="vx:lockreels" style="margin-top:12px">Save reel limit</button>'+(reel.on?'<div class="grey" style="font-size:12.5px;margin-top:8px">On: after '+reel.limit+' reels, locked for '+reel.minutes+' minutes. Counted today: '+reel.count+'.</div><button class="chip dk" data-a="vx:lockoff:reels" style="margin-top:8px">Turn this off</button>':'')+'</div>';
+ h+='<div class="gl">Which reels count?</div><div class="card" style="padding:14px"><p class="grey" style="font-size:13px;line-height:1.5;margin:0">Now every reel counts. Turn this on to count only reels from channels that are not for your goal. A channel you saved a real video note from is always good. A new channel is asked from Gemini once, and its name and one title are sent to Google for that. A channel it cannot judge is never counted.</p>'+(g.on?'<button class="chip dk" data-a="vx:gateoff" style="margin-top:10px">Turn this off (count every reel)</button>':'<button class="pill full sm" data-a="vx:gateon" style="margin-top:12px">Count only reels not for my goal</button>')+((g.list||[]).length?'<div class="v3lbl">Channels seen</div>'+g.list.map(c=>'<div class="row" style="gap:8px;align-items:center;margin-top:8px"><div style="flex:1;min-width:0;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(c.n)+'<div class="grey" style="font-size:12px">'+(c.v==='good'?'For my goal':c.v==='bad'?'Not for my goal':'Not sure')+(c.s==='user'?' · you chose':' · Gemini')+'</div></div><button class="chip'+(c.v==='good'&&c.s==='user'?' on':'')+'" data-a="vx:gatemark:good:'+esc(c.k)+'">Good</button><button class="chip'+(c.v==='bad'&&c.s==='user'?' on':'')+'" data-a="vx:gatemark:bad:'+esc(c.k)+'">Bad</button><button class="chip" data-a="vx:gatemark:forget:'+esc(c.k)+'">Ask again</button></div>').join(''):'')+'</div>';
+ h+='<div class="gl">Stopping it</div><div class="card" style="padding:14px">';
+ if(d.strict)h+='<p class="grey" style="font-size:13px;line-height:1.5;margin:0"><b>Strict mode is on.</b> There is no 60 second stop button, and the app refuses the pause even from outside. Turning strict mode off needs typing STRICT. The lock still stops if you turn off LearnVault accessibility, so it is honest, not a trap.</p>';
+ else h+='<p class="grey" style="font-size:13px;line-height:1.5;margin:0">In normal mode the notification has a “Stop 60 sec” button. It pauses the lock for 60 seconds, then it starts again by itself.</p><button class="pill full sm" data-a="vx:lockpause" style="margin-top:12px">Stop for 60 seconds</button>';
+ h+='<button class="chip dk" data-a="vx:lockstrict" style="margin-top:10px">'+(d.strict?'Turn strict mode off':'Turn on strict mode')+'</button><button class="chip dk" data-a="vx:lockoff:all" style="margin-top:10px">Turn the whole lock off</button><p class="grey" style="font-size:12px;line-height:1.5;margin:8px 0 0">Strict mode asks you to type STRICT to turn it on or off. While it is on, any lock can only be turned off by typing STOP.</p>';
+ h+='<p class="grey" style="font-size:12px;line-height:1.5;margin:10px 0 0">We cannot stop you from turning LearnVault off in Android Settings &gt; Accessibility. That also stops the lock. This is how Android works, and we do not hide it.</p></div>';
+ return h};
+/* ---- Settings rows + click handling ---- */
+const _gs=window.grp;
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-a^="vx:"]');if(!b)return;e.stopPropagation();e.preventDefault();
+ const p=b.getAttribute('data-a').split(':'),k=p[1],arg=p.slice(2).join(':');
+ if(k==='weekly'){const d=weeklyDoc();sendExport(d)}
+ else if(k==='chk'){if(!AIK){toast('Add your Gemini key in Settings first');return}let r='na';try{r=Android.checkNote(arg)}catch(x){}
+  if(r==='ok'){VX.chk[arg]=1;pg('item')}else toast(r==='nokey'?'Add your Gemini key in Settings first':r==='wifi'?'Wi-Fi only is on. Connect to Wi-Fi first.':r==='nosrc'?'This note has no original text or YouTube link to compare with':'Checking works in the Android app')}
+ else if(k==='trk'){if(!AIK){toast('Add your Gemini key in Settings first');return}let r='na';try{r=Android.trickNote(arg,'')}catch(x){}
+  if(r==='ok'){VX.trk[arg]=1;pg('item')}else toast(r==='nokey'?'Add your Gemini key in Settings first':r==='wifi'?'Wi-Fi only is on. Connect to Wi-Fi first.':r==='empty'?'This note is too short for a trick':'Tricks work in the Android app')}
+ else if(k==='backup'){try{Android.backupNow(JSON.stringify(pageState()))}catch(x){toast('Backup works in the Android app')}}
+ else if(k==='restore'){try{Android.restoreBackup()}catch(x){toast('Restore works in the Android app')}}
+ else if(k==='plan'){pg('plan')}else if(k==='plancancel'){try{Android.cancelPlan()}catch(x){}toast('Routine stopped');pg('plan')}
+ else if(k==='lockpage'){pg('lock')}
+ else if(k==='lockdur'){const m=parseInt(arg)||0;if(!confirm('Phone lock: the phone will lock every time you unlock it for '+m+' minutes. Stop it for 60 seconds from the notification, or turn it off in Settings > Phone lock. Turn it on?'))return;let r='na';try{r=Android.setLockDuration(m)}catch(x){};toast(r==='ok'?'Phone lock is on':r);pg('lock')}
+ else if(k==='lockdaily'){const f=($('#lkfrom')||{}).value||'',t=($('#lkto')||{}).value||'',ds=Array.from(document.querySelectorAll('.lkday:checked')).map(x=>x.value).join(',');if(!confirm('Phone lock: every unlock between '+f+' and '+t+' will lock the phone again. Stop it for 60 seconds from the notification, or turn it off in Settings > Phone lock. Turn it on?'))return;let r='na';try{r=Android.setLockDaily(f,t,ds)}catch(x){};toast(r==='ok'?'Daily window saved':r);pg('lock')}
+ else if(k==='lockreels'){const l=parseInt(($('#lklimit')||{}).value)||0,m=parseInt(($('#lkmin')||{}).value)||0;if(!confirm('Phone lock: after '+l+' reels in a day the phone locks for '+m+' minutes. Stop it for 60 seconds from the notification, or turn it off in Settings > Phone lock. Turn it on?'))return;let r='na';try{r=Android.setLockReels(l,m)}catch(x){};toast(r==='ok'?'Reel limit saved':r);pg('lock')}
+ else if(k==='lockoff'){let d={};try{d=JSON.parse(Android.getLock())}catch(x){};if(d.strict&&(prompt('Strict mode is on. Type STOP to turn this lock off.','')||'').trim().toUpperCase()!=='STOP'){toast('Nothing changed');return}let r='na';try{r=Android.clearLock(arg||'all')}catch(x){};toast(r==='ok'?'Turned off':r);pg('lock')}
+ else if(k==='gateon'){if(!confirm('Count only reels not for your goal: the channel name and one video title of a new channel are sent to Gemini (once per channel) to ask if it is for your goal. Turn it on?'))return;let r='na';try{r=Android.setGate(true)}catch(x){};toast(r==='ok'?'On. Only reels not for your goal count now':r);pg('lock')}
+ else if(k==='gateoff'){try{Android.setGate(false)}catch(x){};toast('Every reel counts again');pg('lock')}
+ else if(k==='gatemark'){const q=arg.indexOf(':'),vv=arg.slice(0,q),kk=arg.slice(q+1);let r='na';try{r=Android.gateMark(kk,vv)}catch(x){};if(r!=='ok')toast(r);pg('lock')}
+ else if(k==='trshow'){VX.tr[arg]=!VX.tr[arg];pg('item')}
+ else if(k==='trcopy'){const x=ITEMS.find(i=>i.id===arg);if(x){try{Android.copyText(String(x.tx||''));toast('Transcript copied')}catch(e){toast('Copy works in the Android app')}}}
+ else if(k==='trpdf'){const x=ITEMS.find(i=>i.id===arg);if(x){LASTDOC={items:[],notes:[]};sendExport(trDoc(x))}}
+ else if(k==='lockacc'){try{Android.openAccessibility()}catch(x){toast('Works in the Android app')}}
+ else if(k==='lockpause'){let r='na';try{r=Android.pauseLock()}catch(x){};toast(r==='ok'?'Paused for 60 seconds':r);pg('lock')}
+ else if(k==='lockstrict'){let d={};try{d=JSON.parse(Android.getLock())}catch(x){};const on=!d.strict;const ask=on?'Strict mode removes the 60 second stop and refuses the pause. To turn it on, type STRICT.':'To turn strict mode off, type STRICT.';if((prompt(ask,'')||'').trim().toUpperCase()!=='STRICT'){toast('Nothing changed');return}let r='na';try{r=Android.setLockStrict(on)}catch(x){};toast(r==='ok'?(on?'Strict mode is on':'Strict mode is off'):r);pg('lock')}
+ else if(k==='rlog'){pg('rlog')}else if(k==='rrefresh'){pg('rlog')}
+ else if(k==='rclear'){try{Android.clearReelLog()}catch(x){}pg('rlog')}
+ else if(k==='rcopy'){const t=($('#rlogt')||{}).textContent||'';try{navigator.clipboard.writeText(t);toast('Copied')}catch(x){try{Android.copyText(t);toast('Copied')}catch(y){toast('Could not copy')}}}
+},true);
+window.trHtml=trHtml;window.__vx={learnScore,weeklyDoc,chkHtml,trkHtml,pageState,VX};
 })();
 </script>
 

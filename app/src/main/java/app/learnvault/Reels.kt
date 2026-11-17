@@ -95,6 +95,7 @@ object ReelSessions {
         val f = JSONObject().put("tx", if (words >= 3) spoken.takeLast(24000) else "").put("cap", cap).put("dur", dwell).put("prog", r.prog.toDouble()).put("ai", 0).put("aiErr", 0)
             .put("aud", if (words >= 3) 1 else 0)
         st.update(r.id, f)
+        ReelNudge.check(app)
         Tracker.onChange?.invoke(); Tracker.onOverlay?.invoke()
         Tracker.onItem?.invoke(r.id)
     }
@@ -126,4 +127,20 @@ object ReelSessions {
         Tracker.onItem?.invoke(r.id)
         return true
     }
+}
+
+
+/** The last things the reel counter saw and decided. Shown in Settings so a wrongly counted reel can be understood and fixed. */
+object RLog {
+    private val lines = ArrayDeque<String>()
+    private var last = ""
+    private val fmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+    @Synchronized fun add(msg: String) {
+        if (msg == last) return
+        last = msg
+        lines.addLast(fmt.format(java.util.Date()) + "  " + msg)
+        while (lines.size > 80) lines.removeFirst()
+    }
+    @Synchronized fun text(): String = lines.toList().asReversed().joinToString("\n")
+    @Synchronized fun clear() { lines.clear(); last = "" }
 }

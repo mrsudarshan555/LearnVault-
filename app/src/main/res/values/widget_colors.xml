@@ -1,7 +1,7 @@
 <resources>
     <color name="w_ink">#111111</color>
-    <color name="w_grey">#5F5A54</color>
-    <color name="w_chip">#B8FFFFFF</color>
+    <color name="w_grey">#7E7870</color>
+    <color name="w_chip">#CCFFFFFF</color>
     <color name="w_btn_bg">#111111</color>
     <color name="w_btn_fg">#FFFFFF</color>
     <color name="w_orange">#FF7A1A</color>
