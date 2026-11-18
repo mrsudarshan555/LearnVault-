@@ -11,13 +11,17 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import android.content.pm.PackageManager
+import android.media.MediaScannerConnection
 import android.os.Build
+import android.os.Environment
 import android.provider.MediaStore
 import android.text.SpannableStringBuilder
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.style.StyleSpan
 import androidx.annotation.RequiresApi
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
@@ -31,7 +35,7 @@ import java.io.FileOutputStream
 object Exporter {
     class Out(val share: Intent, val msg: String, val file: File, val mime: String)
 
-    fun export(ctx: Context, fmt: String, doc: JSONObject): Out {
+    fun export(ctx: Context, fmt: String, doc: JSONObject, auto: Boolean = false): Out {
         val ext: String
         val mime: String
         when (fmt) {
@@ -40,7 +44,7 @@ object Exporter {
             "txt" -> { ext = "txt"; mime = "text/plain" }
             else -> { ext = "pdf"; mime = "application/pdf" }
         }
-        val dir = File(ctx.cacheDir, "exports")
+        val dir = File(ctx.cacheDir, if (auto) "exports-auto" else "exports")   // the automatic daily save must not delete the file you are viewing
         dir.mkdirs()
         dir.listFiles()?.forEach { it.delete() }
         val file = File(dir, safeName(doc.optString("title", "LearnVault")) + "." + ext)
@@ -51,7 +55,7 @@ object Exporter {
             else -> file.writeText(plain(doc), Charsets.UTF_8)
         }
         var saved = false
-        if (Build.VERSION.SDK_INT >= 29) saved = try { saveToDownloads(ctx, file, mime) } catch (e: Exception) { false }
+        saved = try { if (Build.VERSION.SDK_INT >= 29) saveToDownloads(ctx, file, mime) else saveLegacy(ctx, file) } catch (e: Exception) { false }
         val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
         val send = Intent(Intent.ACTION_SEND).apply {
             type = mime
@@ -87,6 +91,17 @@ object Exporter {
     private fun safeName(s: String): String {
         val n = s.replace(Regex("[^\\p{L}\\p{N}._ -]"), "").trim().replace(Regex("\\s+"), "_").take(60)
         return if (n.isEmpty()) "LearnVault" else n
+    }
+
+    /** Android 9 and older: a normal file in Downloads/LearnVault (needs the storage permission), then tell the system so other apps see it. */
+    private fun saveLegacy(ctx: Context, file: File): Boolean {
+        if (ContextCompat.checkSelfPermission(ctx, "android.permission.WRITE_EXTERNAL_STORAGE") != PackageManager.PERMISSION_GRANTED) return false
+        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "LearnVault")
+        dir.mkdirs()
+        val out = File(dir, file.name)
+        file.copyTo(out, overwrite = true)
+        MediaScannerConnection.scanFile(ctx, arrayOf(out.absolutePath), null, null)
+        return true
     }
 
     @RequiresApi(29)

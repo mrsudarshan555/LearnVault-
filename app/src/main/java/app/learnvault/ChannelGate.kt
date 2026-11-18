@@ -121,6 +121,29 @@ object ChannelGate {
         return null
     }
 
+    /** What the learner decided about a channel: "good" (marked good, or a real video note was saved from it), "bad" (marked bad) or null. Final, no AI. */
+    fun userVerdict(ctx: Context, channel: String): String? {
+        val app = ctx.applicationContext
+        val k = norm(channel)
+        if (k.isEmpty()) return null
+        val e = synchronized(LOCK) { read(app) }.optJSONObject("ch")?.optJSONObject(k)
+        if (e != null && e.optString("s") == "user") {
+            val v = e.optString("v")
+            if (v == "good" || v == "bad") return v
+        }
+        return if (fromNotes(app).contains(k)) "good" else null
+    }
+
+    /** The goal guard shows the channels it judged in the "Channels seen" list, so the learner can mark one Good or Bad by hand. */
+    fun seen(ctx: Context, channel: String, good: Boolean) {
+        val k = norm(channel)
+        if (k.isEmpty()) return
+        val app = ctx.applicationContext
+        val e = synchronized(LOCK) { read(app) }.optJSONObject("ch")?.optJSONObject(k)
+        if (e != null && e.optString("s") == "user") return
+        remember(app, k, channel, if (good) "good" else "bad", "ai", goalHash(Store(app).goal))
+    }
+
     private fun remember(ctx: Context, k: String, name: String, verdict: String, src: String, gh: String) {
         synchronized(LOCK) {
             val o = read(ctx)

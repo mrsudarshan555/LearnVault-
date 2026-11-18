@@ -68,6 +68,8 @@ class MainActivity : AppCompatActivity() {
         if (!t.isNullOrBlank()) js("window.lvVoice&&lvVoice(" + JSONObject.quote(t) + ")")
     }
     private val notifPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    /** Phone lock: the AI on the lock screen may place calls (CALL_PHONE) and look names up in the contacts (READ_CONTACTS). */
+    private val callPerms = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { js("window.lvLockRefresh&&lvLockRefresh()") }
 
     /** Audio tracking: microphone permission, then the screen-capture consent (this is how Android lets an app hear what the phone plays). */
     private val micPermTrack = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -925,10 +927,15 @@ class MainActivity : AppCompatActivity() {
             if (store.key.isBlank()) return "nokey"
             if (!networkOk()) return "wifi"
             Thread {
-                val r = Ai.ask(store.key, store.goal, store.mode, question, context)
-                val d = r.data
-                if (d != null) js("window.lvAskDone&&lvAskDone(" + JSONObject.quote(qid) + "," + JSONObject.quote(d.toString()) + ",'')")
-                else js("window.lvAskDone&&lvAskDone(" + JSONObject.quote(qid) + ",''," + JSONObject.quote(r.error ?: "error") + ")")
+                try {
+                    val r = Ai.ask(store.key, store.goal, store.mode, question, context)
+                    val d = r.data
+                    if (d != null) js("window.lvAskDone&&lvAskDone(" + JSONObject.quote(qid) + "," + JSONObject.quote(d.toString()) + ",'')")
+                    else js("window.lvAskDone&&lvAskDone(" + JSONObject.quote(qid) + ",''," + JSONObject.quote(r.error ?: "error") + ")")
+                } catch (e: Throwable) {
+                    // never leave the Ask button stuck on "Thinking…"
+                    js("window.lvAskDone&&lvAskDone(" + JSONObject.quote(qid) + ",''," + JSONObject.quote("error") + ")")
+                }
             }.start()
             return "ok"
         }
@@ -1034,7 +1041,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         /** Phone lock. Every setter returns "ok" or a short error text for the page to show. */
-        @JavascriptInterface fun getLock(): String = StudyLock.status(applicationContext).toString()
+        @JavascriptInterface fun getLock(): String { LockService.sync(applicationContext); return StudyLock.status(applicationContext).toString() }
         @JavascriptInterface fun setLockDuration(minutes: Int): String {
             val e = StudyLock.setDuration(applicationContext, minutes)
             if (e == null) askLockNotification()
@@ -1047,6 +1054,50 @@ class MainActivity : AppCompatActivity() {
         }
         @JavascriptInterface fun setLockReels(limit: Int, minutes: Int): String {
             val e = StudyLock.setReels(applicationContext, limit, minutes)
+            if (e == null) askLockNotification()
+            return e ?: "ok"
+        }
+        /** Goal guard: 0 off, 1 count only what is not for the goal, 2 also close it. */
+        /** "Keep calls open": the Phone and Contacts apps are not locked in strict mode. */
+        @JavascriptInterface fun setLockAllowCalls(on: Boolean): String = StudyLock.setAllowCalls(applicationContext, on) ?: "ok"
+        /** Asks for the two permissions the lock-screen AI needs to place a call. */
+        @JavascriptInterface fun requestCallPerms(): String {
+            runOnUiThread { try { callPerms.launch(arrayOf(Manifest.permission.CALL_PHONE, Manifest.permission.READ_CONTACTS)) } catch (e: Throwable) { } }
+            return "ok"
+        }
+        /** "Display over other apps": Android only lets LearnVault put the AI screen over the lock screen with it. */
+        @JavascriptInterface fun openLockOverlay(): String { runOnUiThread { openOverlaySettings() }; return "ok" }
+        /** A test: opens the lock-screen AI screen now. */
+        @JavascriptInterface fun openLockHelper(): String {
+            runOnUiThread { try { startActivity(Intent(this@MainActivity, LockAskActivity::class.java)) } catch (e: Throwable) { } }
+            return "ok"
+        }
+        /** Opens Android's "Activate device admin?" screen for LearnVault (the lock power only). */
+        @JavascriptInterface fun openAdminSetup(): String {
+            runOnUiThread {
+                try {
+                    startActivity(Intent(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+                        .putExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN, android.content.ComponentName(applicationContext, LvAdmin::class.java))
+                        .putExtra(android.app.admin.DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                            "LearnVault only gets the power to lock the screen. It lets the lock work at once after every unlock, and stops the app from being uninstalled while a lock is on."))
+                } catch (e: Throwable) { }
+            }
+            return "ok"
+        }
+        /** Opens the system list of device admin apps (where it is turned off before uninstalling). */
+        @JavascriptInterface fun openAdminList(): String {
+            runOnUiThread {
+                try { startActivity(Intent().setClassName("com.android.settings", "com.android.settings.DeviceAdminSettings")) }
+                catch (e: Throwable) { try { startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)) } catch (x: Throwable) { } }
+            }
+            return "ok"
+        }
+        @JavascriptInterface fun getGuard(): String = GoalGuard.status(applicationContext).toString()
+        @JavascriptInterface fun setGuardMode(m: Int): String = GoalGuard.setMode(applicationContext, m) ?: "ok"
+        @JavascriptInterface fun setGuardUnsure(on: Boolean): String { GoalGuard.setUnsureBad(applicationContext, on); return "ok" }
+        /** "Useless minutes" lock rule: after [limit] minutes in a day not for the goal, lock for [minutes]. */
+        @JavascriptInterface fun setLockWaste(limit: Int, minutes: Int): String {
+            val e = StudyLock.setWaste(applicationContext, limit, minutes)
             if (e == null) askLockNotification()
             return e ?: "ok"
         }
@@ -1389,6 +1440,21 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread { try { startActivity(i) } catch (e: Exception) { js("toast(" + JSONObject.quote("No app found to open this file") + ")") } }
                 true
             } catch (e: Exception) { false }
+        }
+
+        /** Daily automatic save: makes the file quietly (no viewer) and puts it in Downloads/LearnVault. Returns ok, perm (asked for storage permission, try again next time) or fail. */
+        @JavascriptInterface fun exportAuto(fmt: String, json: String): String {
+            if (Build.VERSION.SDK_INT < 29 && ContextCompat.checkSelfPermission(applicationContext, "android.permission.WRITE_EXTERNAL_STORAGE") != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread { try { androidx.core.app.ActivityCompat.requestPermissions(this@MainActivity, arrayOf("android.permission.WRITE_EXTERNAL_STORAGE"), 77) } catch (e: Exception) { } }
+                return "perm"
+            }
+            Thread {
+                try {
+                    val res = Exporter.export(applicationContext, fmt, JSONObject(json), true)
+                    js("window.lvAutoSaved&&lvAutoSaved(" + JSONObject.quote(res.file.name) + ")")
+                } catch (e: Throwable) { }
+            }.start()
+            return "ok"
         }
 
         @JavascriptInterface fun exportDoc(fmt: String, json: String) {

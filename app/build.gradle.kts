@@ -11,17 +11,31 @@ android {
         applicationId = "app.learnvault"
         minSdk = 24            // Android 7+ (your Oppo A21 on Android 9 works)
         targetSdk = 34
-        versionCode = 22
-        versionName = "4.2"
+        // versionCode goes up by itself on every GitHub build (run number), so every new APK installs over the old one as an update.
+        versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
+        versionName = "4.18"
         // Vosk and JNA ship native libraries for 4 processor types. Phones need only these two: this cuts the app by about half.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
     // the Hindi speech model sits inside the app as a .zip: keep it uncompressed (it is already compressed)
     androidResources { noCompress += "zip" }
+    // Your own signature: GitHub Actions passes the keystore details through environment variables (from GitHub Secrets).
+    // If they are missing (for example a local build) it falls back to the debug key so the build still works.
+    val ksPath = System.getenv("KEYSTORE_PATH")
+    signingConfigs {
+        if (ksPath != null && File(ksPath).exists()) {
+            create("release") {
+                storeFile = File(ksPath)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug") // personal testing only
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {

@@ -3,6 +3,8 @@ package app.learnvault
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.KeyguardManager
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -17,6 +19,7 @@ import androidx.core.app.NotificationCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Calendar
 import java.util.Locale
 
@@ -47,10 +50,13 @@ object StudyLock {
         .put("pause_until", 0L)
         .put("daily", JSONObject().put("from", "").put("to", "").put("days", JSONArray()))
         .put("reels", JSONObject().put("limit", 0).put("minutes", 0).put("count", 0).put("day", ""))
+        .put("waste_until", 0L)
+        .put("waste", JSONObject().put("limit", 0).put("minutes", 0).put("acc", 0L).put("day", ""))
 
     private fun fix(o: JSONObject): JSONObject {
         if (o.optJSONObject("daily") == null) o.put("daily", JSONObject().put("from", "").put("to", "").put("days", JSONArray()))
         if (o.optJSONObject("reels") == null) o.put("reels", JSONObject().put("limit", 0).put("minutes", 0).put("count", 0).put("day", ""))
+        if (o.optJSONObject("waste") == null) o.put("waste", JSONObject().put("limit", 0).put("minutes", 0).put("acc", 0L).put("day", ""))
         val d = o.optJSONObject("daily")!!
         if (d.optJSONArray("days") == null) d.put("days", JSONArray())
         return o
@@ -101,9 +107,10 @@ object StudyLock {
     }
 
     private fun reasonOf(o: JSONObject, now: Long, cal: Calendar): String? {
-        if (now < o.optLong("pause_until", 0L)) return null
+        // (an old saved "pause" is ignored: there is no stop any more)
         if (o.optLong("duration_end", 0L) > now) return "duration"
         if (o.optLong("reel_until", 0L) > now) return "reels"
+        if (o.optLong("waste_until", 0L) > now) return "waste"
         if (dailyActive(o.optJSONObject("daily"), cal)) return "daily"
         return null
     }
@@ -146,6 +153,9 @@ object StudyLock {
         val d = o.optJSONObject("daily") ?: JSONObject()
         val r = o.optJSONObject("reels") ?: JSONObject()
         val reelsOn = r.optInt("limit", 0) > 0 && r.optInt("minutes", 0) > 0
+        val w = o.optJSONObject("waste") ?: JSONObject()
+        val wasteOn = w.optInt("limit", 0) > 0 && w.optInt("minutes", 0) > 0
+        val wasteUsedMs = (if (w.optString("day") == today()) w.optLong("acc", 0L) else 0L) + synchronized(wasteLock) { wastePending }
         val day = today()
         val count = if (r.optString("day") == day) r.optInt("count", 0) else 0
         val reason = reasonOf(o, now, cal)
@@ -155,7 +165,13 @@ object StudyLock {
             .put("accessibility", isAccessibilityOn(ctx))
             .put("reel_counting", reelCountingOn(ctx))
             .put("strict", o.optBoolean("strict", false))
-            .put("paused_sec", maxOf(0L, (pauseUntil - now + 999) / 1000))
+            .put("admin", isAdminActive(ctx))
+            .put("allow_calls", allowCalls(o))
+            .put("call_perms", LockCall.hasPerms(ctx))
+            .put("overlay", Build.VERSION.SDK_INT < 23 || android.provider.Settings.canDrawOverlays(ctx))
+            .put("active_until", activeUntil(o, now, cal))
+            .put("strict_busy", strictBusy(o) ?: "")
+            .put("paused_sec", 0)
             .put("active", reason != null)
             .put("reason", reason ?: "")
             .put("duration", JSONObject()
@@ -173,8 +189,14 @@ object StudyLock {
                 .put("minutes", r.optInt("minutes", 0))
                 .put("count", count)
                 .put("until", reelUntil))
+            .put("waste", JSONObject()
+                .put("on", wasteOn)
+                .put("limit", w.optInt("limit", 0))
+                .put("minutes", w.optInt("minutes", 0))
+                .put("used_min", wasteUsedMs / 60_000L)
+                .put("until", o.optLong("waste_until", 0L)))
             .put("today", day)
-            .put("how_to_stop", "Open LearnVault > Settings > Phone lock. In normal mode the 60 second stop button is in the notification. Strict mode has no stop button and refuses pause; turning it off needs typing STRICT, and turning any lock off needs typing STOP. Turning off LearnVault's accessibility service also stops the lock, and the app cannot prevent that.")
+            .put("how_to_stop", "A lock runs until its time is over. There is no 60 second stop. In normal mode you can turn it off in LearnVault > Settings > Phone lock. Strict mode cannot be changed while it runs. To call someone urgently, press the power button and tell the AI on the lock screen.")
     }
 
     fun setDuration(ctx: Context, minutes: Int): String? {
@@ -182,6 +204,7 @@ object StudyLock {
         if (minutes !in 1..1440) return "minutes must be between 1 and 1440"
         synchronized(LOCK) {
             val o = read(ctx)
+            strictBusy(o)?.let { return it }
             o.put("duration_end", System.currentTimeMillis() + minutes * 60_000L)
             o.put("pause_until", 0L)
             write(ctx, o)
@@ -196,6 +219,7 @@ object StudyLock {
         if (seconds < 10L || seconds > 366L * 86_400L) return "Choose a time between 10 seconds and 366 days"
         synchronized(LOCK) {
             val o = read(ctx)
+            strictBusy(o)?.let { return it }
             o.put("duration_end", System.currentTimeMillis() + seconds * 1000L)
             o.put("pause_until", 0L)
             write(ctx, o)
@@ -212,6 +236,7 @@ object StudyLock {
         val days = daysCsv.split(",", " ").mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..7 }.distinct()
         synchronized(LOCK) {
             val o = read(ctx)
+            strictBusy(o)?.let { return it }
             val d = o.optJSONObject("daily")!!
             d.put("from", from.trim()); d.put("to", to.trim()); d.put("days", JSONArray(days))
             o.put("pause_until", 0L)
@@ -227,6 +252,7 @@ object StudyLock {
         if (minutes !in 1..1440) return "lock minutes must be between 1 and 1440"
         synchronized(LOCK) {
             val o = read(ctx)
+            strictBusy(o)?.let { return it }
             val r = o.optJSONObject("reels")!!
             r.put("limit", limit); r.put("minutes", minutes); r.put("count", 0); r.put("day", today())
             o.put("pause_until", 0L)
@@ -236,10 +262,62 @@ object StudyLock {
         return null
     }
 
-    /** part = duration, daily, reels or all. Strict mode is a separate choice and is not changed here. */
+    /** "Useless minutes" rule: after [limitMin] minutes of watching things that are not for the goal in a day, lock for [minutes]. */
+    fun setWaste(ctx: Context, limitMin: Int, minutes: Int): String? {
+        if (Build.VERSION.SDK_INT < 28) return "Phone lock needs Android 9 or newer"
+        if (limitMin !in 1..600) return "useless minutes must be between 1 and 600"
+        if (minutes !in 1..1440) return "lock minutes must be between 1 and 1440"
+        synchronized(wasteLock) { wastePending = 0L }
+        synchronized(LOCK) {
+            val o = read(ctx)
+            strictBusy(o)?.let { return it }
+            val w = o.optJSONObject("waste")!!
+            w.put("limit", limitMin); w.put("minutes", minutes); w.put("acc", 0L); w.put("day", today())
+            o.put("pause_until", 0L)
+            write(ctx, o)
+        }
+        changed(ctx)
+        return null
+    }
+
+    private val wasteLock = Any()
+    private var wastePending = 0L
+
+    /** The goal guard saw [ms] of watching that is not for the goal. Written to disk every ~10 seconds, not every tick. */
+    fun wasteTick(ctx: Context, ms: Long) {
+        if (ms <= 0L) return
+        val flush: Long
+        synchronized(wasteLock) {
+            wastePending += ms
+            if (wastePending < 10_000L) return
+            flush = wastePending; wastePending = 0L
+        }
+        var triggered = false
+        synchronized(LOCK) {
+            val o = read(ctx)
+            val w = o.optJSONObject("waste") ?: return
+            val limit = w.optInt("limit", 0); val mins = w.optInt("minutes", 0)
+            if (limit <= 0 || mins <= 0) return
+            val now = System.currentTimeMillis()
+            if (now < o.optLong("waste_until", 0L)) return          // already locked
+            val day = today()
+            if (w.optString("day") != day) { w.put("day", day); w.put("acc", 0L) }
+            val acc = w.optLong("acc", 0L) + flush
+            if (acc >= limit * 60_000L) {
+                o.put("waste_until", now + mins.coerceIn(1, 1440) * 60_000L)
+                w.put("acc", 0L)
+                triggered = true
+            } else w.put("acc", acc)
+            write(ctx, o)
+        }
+        if (triggered) changed(ctx)
+    }
+
+    /** part = duration, daily, reels, waste or all. Strict mode is a separate choice and is not changed here. */
     fun clear(ctx: Context, part: String): String? {
         synchronized(LOCK) {
             val o = read(ctx)
+            strictBusy(o)?.let { return it }
             when (part.trim().lowercase()) {
                 "duration" -> o.put("duration_end", 0L)
                 "daily" -> o.put("daily", JSONObject().put("from", "").put("to", "").put("days", JSONArray()))
@@ -247,9 +325,15 @@ object StudyLock {
                     o.put("reels", JSONObject().put("limit", 0).put("minutes", 0).put("count", 0).put("day", ""))
                     o.put("reel_until", 0L)   // a reel lock that is already running must stop too
                 }
+                "waste" -> {
+                    o.put("waste", JSONObject().put("limit", 0).put("minutes", 0).put("acc", 0L).put("day", ""))
+                    o.put("waste_until", 0L)
+                }
                 else -> {
                     o.put("duration_end", 0L)
                     o.put("reel_until", 0L)
+                    o.put("waste_until", 0L)
+                    o.put("waste", JSONObject().put("limit", 0).put("minutes", 0).put("acc", 0L).put("day", ""))
                     o.put("pause_until", 0L)
                     o.put("daily", JSONObject().put("from", "").put("to", "").put("days", JSONArray()))
                     o.put("reels", JSONObject().put("limit", 0).put("minutes", 0).put("count", 0).put("day", ""))
@@ -262,8 +346,10 @@ object StudyLock {
     }
 
     fun setStrict(ctx: Context, on: Boolean): String? {
+        if (on && !isAdminActive(ctx)) return "Turn on Device admin first. Strict lock needs it: it locks at once after each unlock and stops the app from being uninstalled."
         synchronized(LOCK) {
             val o = read(ctx)
+            if (!on) strictBusy(o)?.let { return it }
             o.put("strict", on)
             if (on) o.put("pause_until", 0L)   // strict mode must not start during a 60 second pause
             write(ctx, o)
@@ -272,18 +358,10 @@ object StudyLock {
         return null
     }
 
-    /** The normal "stop now" button: no lock for 60 seconds, then it starts again by itself. Refused in strict mode. */
-    fun pause(ctx: Context, seconds: Int = 60): String? {
-        if (seconds !in 5..3600) return "Choose a pause between 5 seconds and 60 minutes"
-        synchronized(LOCK) {
-            val o = read(ctx)
-            if (o.optBoolean("strict", false)) return "Strict mode is on. The 60 second stop is turned off; turn strict mode off in Settings > Phone lock by typing STRICT first."
-            o.put("pause_until", System.currentTimeMillis() + seconds * 1000L)
-            write(ctx, o)
-        }
-        changed(ctx)
-        return null
-    }
+    /** The 60 second stop is gone: a lock runs until its time is over. (Kept so old callers get a clear answer.) */
+    @Suppress("UNUSED_PARAMETER")
+    fun pause(ctx: Context, seconds: Int = 60): String? =
+        "There is no stop button any more. A lock runs until its time is over. If you must call someone, use the AI on the lock screen."
 
     /**
      * One new reel was counted. Returns true when this reel reached the limit and a lock was started.
@@ -316,6 +394,119 @@ object StudyLock {
     fun activeNow(ctx: Context): Boolean {
         val now = System.currentTimeMillis()
         return synchronized(LOCK) { reasonOf(read(ctx), now, Calendar.getInstance()) != null }
+    }
+
+    // ---------------- device admin: fast lock + uninstall protection ----------------
+
+    private fun adminName(ctx: Context) = ComponentName(ctx, LvAdmin::class.java)
+
+    fun isAdminActive(ctx: Context): Boolean = try {
+        (ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager)?.isAdminActive(adminName(ctx)) == true
+    } catch (e: Throwable) { false }
+
+    /** Locks the screen at once through the device admin. False when the admin is not on. */
+    private fun adminLock(ctx: Context): Boolean = try {
+        val dpm = ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+        if (dpm != null && dpm.isAdminActive(adminName(ctx))) { dpm.lockNow(); true } else false
+    } catch (e: Throwable) { false }
+
+    /** The text Android shows when someone tries to turn the device admin off. */
+    fun adminWarning(ctx: Context): String {
+        val o = synchronized(LOCK) { read(ctx) }
+        val running = o.optBoolean("strict", false) && reasonOf(o, System.currentTimeMillis(), Calendar.getInstance()) != null
+        return if (running) "A STRICT phone lock is running right now. If you turn this off, the phone stops locking and LearnVault can be removed."
+        else "Without this the phone lock cannot lock at once, and LearnVault can be uninstalled. Really turn it off?"
+    }
+
+    /** True when at least one lock rule is set (running now or waiting for its time). The lock service runs only then. */
+    fun hasAnyRule(ctx: Context): Boolean {
+        val o = synchronized(LOCK) { read(ctx) }
+        val now = System.currentTimeMillis()
+        val d = o.optJSONObject("daily"); val r = o.optJSONObject("reels"); val w = o.optJSONObject("waste")
+        val dailyOn = d != null && minutesOf(d.optString("from")) >= 0 && minutesOf(d.optString("to")) >= 0 && d.optString("from") != d.optString("to")
+        val reelsOn = r != null && r.optInt("limit", 0) > 0 && r.optInt("minutes", 0) > 0
+        val wasteOn = w != null && w.optInt("limit", 0) > 0 && w.optInt("minutes", 0) > 0
+        return o.optLong("duration_end", 0L) > now || o.optLong("reel_until", 0L) > now || o.optLong("waste_until", 0L) > now || dailyOn || reelsOn || wasteOn
+    }
+
+    /** When the lock that is on right now ends (the latest of the rules that are on), or 0. */
+    private fun activeUntil(o: JSONObject, now: Long, cal: Calendar): Long {
+        var end = 0L
+        for (k in arrayOf("duration_end", "reel_until", "waste_until")) { val v = o.optLong(k, 0L); if (v > now && v > end) end = v }
+        val d = o.optJSONObject("daily")
+        if (dailyActive(d, cal) && d != null) {
+            val from = minutesOf(d.optString("from")); val to = minutesOf(d.optString("to"))
+            val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+            val c = cal.clone() as Calendar
+            c.set(Calendar.HOUR_OF_DAY, to / 60); c.set(Calendar.MINUTE, to % 60); c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0)
+            if (from > to && nowMin >= from) c.add(Calendar.DAY_OF_YEAR, 1)    // a window that runs past midnight ends tomorrow
+            if (c.timeInMillis > end) end = c.timeInMillis
+        }
+        return end
+    }
+
+    /**
+     * A strict lock that is running cannot be changed, paused, shortened or turned off until it ends. Returns the text to show, or null.
+     * (Outside its running time, strict mode can be changed again.)
+     */
+    private fun strictBusy(o: JSONObject): String? {
+        if (!o.optBoolean("strict", false)) return null
+        val now = System.currentTimeMillis()
+        val cal = Calendar.getInstance()
+        if (reasonOf(o, now, cal) == null) return null
+        val until = activeUntil(o, now, cal)
+        val t = if (until > now) " until " + SimpleDateFormat("d MMM, HH:mm", Locale.US).format(Date(until)) else ""
+        return "Strict lock is running$t. It cannot be changed, paused or turned off until it ends."
+    }
+
+    private var lastFast = 0L
+    private var lastHelper = 0L
+
+    /**
+     * While a lock is on and the lock screen is showing, put the "ask the AI to call someone" screen over it (no unlock needed).
+     * Needs "Display over other apps" for LearnVault; without it Android refuses to start a screen from the background.
+     */
+    fun showHelper(ctx: Context): Boolean {
+        val now = System.currentTimeMillis()
+        val o = synchronized(LOCK) { read(ctx) }
+        if (reasonOf(o, now, Calendar.getInstance()) == null) return false
+        val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+        if (!pm.isInteractive) return false
+        if (AlarmService.active || inCallOrRinging(ctx)) return false
+        val km = ctx.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        if (km?.isKeyguardLocked != true) return false
+        if (LockAskActivity.showing || now - lastHelper < 1500L) return false
+        lastHelper = now
+        return try {
+            ctx.startActivity(Intent(ctx, LockAskActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            true
+        } catch (e: Throwable) { RLog.add("lock screen helper could not open: " + (e.message ?: "")); false }
+    }
+
+    /**
+     * The quick lock, used by the lock service right after an unlock: no waiting, no accessibility round trip.
+     * Strict mode locks whatever is on screen except a call, the dialer, an emergency screen and a ringing alarm.
+     * Normal mode also leaves LearnVault, Settings and the other safe screens alone when the accessibility service can see them.
+     */
+    fun fastLock(ctx: Context, justUnlocked: Boolean): Boolean {
+        val now = System.currentTimeMillis()
+        val o = synchronized(LOCK) { read(ctx) }
+        val reason = reasonOf(o, now, Calendar.getInstance()) ?: return false
+        val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+        if (!pm.isInteractive) return false
+        if (inCallOrRinging(ctx)) return false
+        if (AlarmService.active) return false                              // a ringing alarm must be stoppable
+        val km = ctx.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        if (km?.isKeyguardLocked == true) return false
+        val strict = o.optBoolean("strict", false)
+        var front = try { ReelWatcher.frontPkg() } catch (e: Throwable) { "" }
+        if (justUnlocked && front.lowercase(Locale.US) == "com.android.systemui") front = ""    // unlock animation: it is the home screen
+        if (front.isNotEmpty() && (if (strict) isSafeStrict(front, allowCalls(o)) else isSafe(front))) return false
+        if (now - lastFast < 250L) return false                            // one command, then give the keyguard a moment
+        lastFast = now
+        val ok = adminLock(ctx)
+        if (ok) RLog.add("phone lock (admin): $reason" + (if (strict) " (strict)" else "") + " | " + front.ifEmpty { "home" })
+        return ok
     }
 
     /** A harmless throttle so a burst of accessibility events cannot send more than 3 lock commands a second. */
@@ -352,13 +543,13 @@ object StudyLock {
             pkg = if (fb.isNotEmpty() && fb.lowercase(Locale.US) != "com.android.systemui") fb else "home-after-unlock"
         }
         if (pkg.isEmpty()) return false
-        if (isSafe(pkg)) return false
+        if (if (o.optBoolean("strict", false)) isSafeStrict(pkg, allowCalls(o)) else isSafe(pkg)) return false
         synchronized(lastTries) {
             if (lastTries.size >= 3) return false
             lastTries.addLast(now)
         }
         val ok = try {
-            service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
+            adminLock(service) || service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
         } catch (e: Throwable) { false }
         if (ok) {
             RLog.add("phone lock: $reason | $pkg")
@@ -375,7 +566,38 @@ object StudyLock {
             m == AudioManager.MODE_IN_COMMUNICATION || m == AudioManager.MODE_CALL_SCREENING
     } catch (e: Throwable) { false }
 
-    /** Emergency / dialer / clock alarm / keyguard / Settings / LearnVault are never locked. */
+    /**
+     * Strict mode: only a call, the dialer, an emergency screen and the clock alarm stay open.
+     * Settings, LearnVault, the app installer and the home screen are locked like everything else.
+     */
+    private fun isSafeStrict(pkg: String, allowCalls: Boolean): Boolean {
+        val p = pkg.lowercase(Locale.US)
+        // a call that is ringing or running, an emergency screen and the clock alarm are always open
+        if (p == "com.android.incallui" || p == "com.android.emergency") return true
+        if (p.contains("incall") || p.contains("telecom") || p.contains("emergency") || p.contains("deskclock") || p.contains("alarmclock")) return true
+        if (!allowCalls) return false
+        // "Keep calls open": the Phone and Contacts apps are not locked
+        if (p == "com.android.phone" || p == "com.android.contacts") return true
+        if (p.endsWith(".dialer") || p.endsWith(".phone")) return true
+        return p.contains("dialer") || p.contains("contacts")
+    }
+
+    /** Option "Keep calls open" (on by default): the Phone and Contacts apps stay open in strict mode. */
+    private fun allowCalls(o: JSONObject): Boolean = o.optBoolean("allow_calls", true)
+
+    /** Turns "Keep calls open" on or off. Turning it ON while a strict lock runs would loosen it, so that is refused; OFF is always fine. */
+    fun setAllowCalls(ctx: Context, on: Boolean): String? {
+        synchronized(LOCK) {
+            val o = read(ctx)
+            if (on) strictBusy(o)?.let { return it }
+            o.put("allow_calls", on)
+            write(ctx, o)
+        }
+        changed(ctx)
+        return null
+    }
+
+    /** Emergency / dialer / clock alarm / keyguard / Settings / LearnVault are never locked (normal mode). */
     private fun isSafe(pkg: String): Boolean {
         val p = pkg.lowercase(Locale.US)
         if (p == "app.learnvault" || p == "com.android.systemui" || p == "com.android.settings" || p == "com.android.phone") return true
@@ -390,18 +612,18 @@ object StudyLock {
     private fun changed(ctx: Context) {
         refreshNotification(ctx)
         try { ctx.sendBroadcast(Intent(ACTION_CHECK).setPackage(ctx.packageName)) } catch (e: Exception) { }
+        try { LockService.sync(ctx) } catch (e: Throwable) { }
     }
 
     private fun hint(o: JSONObject): String =
-        if (o.optBoolean("strict", false)) " Strict mode: tap here to open LearnVault > Settings > Phone lock." else " Tap here to open LearnVault and stop it."
+        if (o.optBoolean("strict", false)) " Strict: it cannot be stopped. Need a call? Tap Call." else " Need a call? Tap Call."
 
     fun refreshNotification(ctx: Context) {
         val now = System.currentTimeMillis()
         val o = synchronized(LOCK) { read(ctx) }
-        val pause = o.optLong("pause_until", 0L) - now
         val reason = reasonOf(o, now, Calendar.getInstance())
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        if (reason == null && pause <= 0) {
+        if (reason == null) {
             if (shown) { try { nm.cancel(NID) } catch (e: Exception) { }; shown = false }
             return
         }
@@ -412,14 +634,12 @@ object StudyLock {
         val r = o.optJSONObject("reels") ?: JSONObject()
         val title: String
         val text: String
-        if (pause > 0) {
-            title = "Phone lock paused"
-            text = "Paused for " + ((pause + 999) / 1000) + " seconds. It starts again by itself."
-        } else {
+        run {
             title = if (o.optBoolean("strict", false)) "Phone lock is on (strict)" else "Phone lock is on"
             text = when (reason) {
                 "duration" -> "The timer is running. Each time you unlock, the phone locks again." + hint(o)
                 "reels" -> "Reel limit reached: locked for " + r.optInt("minutes", 30) + " minutes." + hint(o)
+                "waste" -> "Too much time on things that are not for your goal: locked for " + (o.optJSONObject("waste")?.optInt("minutes", 30) ?: 30) + " minutes." + hint(o)
                 else -> "Daily " + d.optString("from") + " to " + d.optString("to") + ". Each unlock locks the phone again." + hint(o)
             }
         }
@@ -439,21 +659,17 @@ object StudyLock {
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setContentIntent(open)
-        if (!o.optBoolean("strict", false)) {
-            val stop = PendingIntent.getBroadcast(
-                ctx, 4302, Intent(ctx, LockStopReceiver::class.java).setAction("app.learnvault.LOCK_STOP"),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-            )
-            b.addAction(0, "Stop 60 sec", stop)
-        }
+        // no stop button: the only action is the AI call screen
+        val ask = PendingIntent.getActivity(
+            ctx, 4302, Intent(ctx, LockAskActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        b.addAction(0, "Call (ask the AI)", ask)
         try { nm.notify(NID, b.build()); shown = true } catch (e: Exception) { }
     }
 }
 
-/** "Stop now" from the phone-lock notification. It only pauses for 60 seconds. */
+/** Old "Stop 60 sec" button of earlier versions. It is gone and this does nothing; the class stays so an old notification cannot crash. */
 class LockStopReceiver : BroadcastReceiver() {
-    override fun onReceive(c: Context?, i: Intent?) {
-        c ?: return
-        StudyLock.pause(c)
-    }
+    override fun onReceive(c: Context?, i: Intent?) { }
 }

@@ -9,6 +9,7 @@ import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.widget.Toast
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.content.ContextCompat
@@ -40,6 +41,15 @@ class ReelWatcher : AccessibilityService() {
     @Volatile private var unlockAt = 0L
     private var lockQueued = false
     private var rxOn = false
+    // ---- goal guard ----
+    private var inVideo = false             // a YouTube video page (not a short) is open
+    private var vPollQueued = false
+    private var curItem = ""                // key of the reel / video the verdict below belongs to
+    private var curV: GoalGuard.V? = null   // verdict for it; null = not known yet
+    private var lastTickAt = 0L
+    private var lastBlockAt = 0L
+    private var gMode = 0
+    private var gModeAt = 0L
 
     /** Screen on / unlocked: the phone lock checks the rules each time the learner comes back to the phone. */
     private val screenRx = object : BroadcastReceiver() {
@@ -70,6 +80,8 @@ class ReelWatcher : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         connected = true
+        instance = this
+        LockService.sync(this)
         screenOn = (getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive == true
         if (!rxOn) {
             var ok = false
@@ -93,10 +105,12 @@ class ReelWatcher : AccessibilityService() {
     override fun onInterrupt() { leave() }
     override fun onDestroy() {
         connected = false
+        if (instance === this) instance = null
         super.onDestroy()
     }
     override fun onUnbind(intent: Intent?): Boolean {
         connected = false
+        if (instance === this) instance = null
         leave()
         h.removeCallbacks(lockTick)
         if (rxOn) {
@@ -142,9 +156,58 @@ class ReelWatcher : AccessibilityService() {
     }
 
     private fun leave() {
-        val was = inReel
-        inReel = false; curKey = ""; candKey = ""; inAd = false
+        inReel = false; inVideo = false; curKey = ""; candKey = ""; inAd = false
+        curItem = ""; curV = null; lastTickAt = 0L
         try { ReelSessions.end(applicationContext) } catch (e: Throwable) { }
+    }
+
+    /** 0 = guard off (every reel and short counts), 1 = count only what is not for the goal, 2 = also close it. Re-read every 2 s. */
+    private fun guardMode(): Int {
+        val n = System.currentTimeMillis()
+        if (recheck || n - gModeAt > 2000) { gModeAt = n; gMode = try { GoalGuard.mode(this) } catch (e: Throwable) { 0 } }
+        return gMode
+    }
+
+    /** Adds the time since the last look to today's good / useless totals (never more than 4 s at once). */
+    private fun tick(now: Long) {
+        val v = curV
+        val dt = if (lastTickAt == 0L) 0L else now - lastTickAt
+        lastTickAt = now
+        if (v == null || guardMode() == 0) return
+        if (dt in 1..4000L) try { GoalGuard.addTime(this, v, dt) } catch (e: Throwable) { }
+    }
+
+    /** Judges the reel / short / video that just came on screen, and counts it when it is not for the goal. */
+    private fun judgeItem(key: String, platform: String, author: String, title: String, countIt: Boolean) {
+        curItem = key; curV = null
+        if (guardMode() == 0) {
+            if (countIt && StudyLock.reelSeen(this)) burst(200, 1200)
+            return
+        }
+        val v = try { GoalGuard.judge(this, platform, author, title) { fin -> h.post { gotVerdict(key, fin, countIt) } } } catch (e: Throwable) { GoalGuard.V.UNKNOWN }
+        if (v != null) gotVerdict(key, v, countIt)
+    }
+
+    private fun gotVerdict(key: String, v: GoalGuard.V, countIt: Boolean) {
+        RLog.add("goal check: " + v.name + " | " + key.take(30))
+        if (key == curItem) curV = v
+        // a reel / short that is not known to be for the goal counts toward the limit (also when Gemini could not be asked)
+        if (countIt && v != GoalGuard.V.GOOD && v != GoalGuard.V.MID) { if (StudyLock.reelSeen(this)) burst(200, 1200) }
+        if (key == curItem && guardMode() >= 2 && GoalGuard.isBad(this, v)) blockNow(key, inVideo)
+    }
+
+    /** Closes what is on screen. A reel / short: Back first, Home if it is still there. A video: Home at once (Back would keep it playing small). */
+    private fun blockNow(key: String, home: Boolean) {
+        if (!screenOn) return
+        val now = System.currentTimeMillis()
+        if (now - lastBlockAt < 1500L) return
+        lastBlockAt = now
+        RLog.add("CLOSED (not for your goal): " + key.take(30))
+        try { Toast.makeText(this, "Not for your goal. Closed by LearnVault.", Toast.LENGTH_SHORT).show() } catch (e: Throwable) { }
+        try { performGlobalAction(if (home) GLOBAL_ACTION_HOME else GLOBAL_ACTION_BACK) } catch (e: Throwable) { }
+        if (!home) h.postDelayed({
+            if (screenOn && (inReel || inVideo) && curItem == key) { try { performGlobalAction(GLOBAL_ACTION_HOME) } catch (e: Throwable) { } }
+        }, 1200)
     }
 
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
@@ -154,7 +217,7 @@ class ReelWatcher : AccessibilityService() {
         if (screenOn) scheduleLock(10)
         if (p !in APPS) {
             // another app came to the front: the reel is over (its screen is never read)
-            if (inReel && e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && p != "com.android.systemui") leave()
+            if ((inReel || inVideo) && e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && p != "com.android.systemui") leave()
             return
         }
         if (!on()) return
@@ -177,13 +240,17 @@ class ReelWatcher : AccessibilityService() {
 
     private fun check() {
         // Stop was pressed: finish quietly, read nothing more, schedule nothing more
-        if (!on()) { if (inReel) leave(); return }
+        if (!on()) { if (inReel || inVideo) leave(); return }
         val root = rootInActiveWindow ?: return
         if (root.packageName?.toString() != pkg) return
         val s = Scan(pkg, resources.displayMetrics.heightPixels, resources.displayMetrics.widthPixels)
         s.walk(root, 0)
         s.resolve()
-        if (!s.player) { RLog.add(shortPkg() + ": no reel on screen"); if (inReel) leave(); return }
+        if (!s.player) {
+            if (s.video && pkg == "com.google.android.youtube" && guardMode() > 0) { handleVideo(s); return }
+            RLog.add(shortPkg() + ": no reel on screen"); if (inReel || inVideo) leave(); return
+        }
+        if (inVideo) leave()
         inReel = true
         ReelSessions.touch()
         if (s.progress >= 0f) ReelSessions.progress(s.progress)
@@ -193,7 +260,9 @@ class ReelWatcher : AccessibilityService() {
         if (s.ad) { if (!inAd) { ReelSessions.end(applicationContext); inAd = true; curKey = ""; candKey = "" }; return }
         inAd = false
         val now = System.currentTimeMillis()
-        val key = titleKey(s.caption)
+        // some app versions give no caption: the like button ("like this video along with 12,345 other people") is different for every short
+        val key = titleKey(s.caption).ifEmpty { if (s.likeSig.isNotEmpty()) "l" + titleKey(s.likeSig) else "" }
+        tick(now)
         // 1) the title on screen is still this reel's title (or only grew / got cut with "...more"): same reel, nothing to do
         if (key.isNotEmpty() && curKey.isNotEmpty() && sameKey(key, curKey)) { candKey = ""; return }
         // 2) no title found: only a real swipe may start a reel, and a swipe that has not changed the title never does when a title exists
@@ -210,18 +279,40 @@ class ReelWatcher : AccessibilityService() {
             RLog.add("seen before, not counted again: " + newKey.take(30))
             if (!sameKey(newKey, curKey)) ReelSessions.end(applicationContext)
             seen[old] = now; curKey = newKey; candKey = ""; scrollAtStart = scrollN
+            if (guardMode() > 0) judgeItem(newKey, NAMES[pkg] ?: "Reel", s.author, s.caption, false)
             return
         }
         curKey = newKey; candKey = ""; scrollAtStart = scrollN; seen[newKey] = now
         val yt = pkg == "com.google.android.youtube"
         RLog.add("COUNTED new reel: " + s.caption.take(40))
         ReelSessions.start(applicationContext, NAMES[pkg] ?: "Reel", if (yt) 2 else 1, s.caption, s.author)
-        // with "count only reels that are not for my goal" on, a good (or not yet known) channel does not count
-        if (ChannelGate.offGoal(this, NAMES[pkg] ?: "Reel", s.author, s.caption) == true && StudyLock.reelSeen(this)) burst(200, 1200)
+        // goal guard off: every reel and short counts. On: only the ones that are not for the goal count (and, in mode 2, are closed)
+        judgeItem(newKey, NAMES[pkg] ?: "Reel", s.author, s.caption, true)
         val shotId = ReelSessions.currentId()
         val shotKey = newKey
         // wait a moment so the new reel is really on screen, then take one small picture of it
         if (shotId != null && Store(this).trkReels) h.postDelayed({ if (inReel && curKey == shotKey) Shots.capture(this, shotId) }, 2500)
+    }
+
+    /** A normal YouTube video (not a short): judge it once its title has stayed on screen for a moment, then keep adding the watch time. */
+    private fun handleVideo(s: Scan) {
+        if (inReel) leave()
+        inVideo = true
+        val now = System.currentTimeMillis()
+        if (!vPollQueued) { vPollQueued = true; h.postDelayed({ vPollQueued = false; if (inVideo) schedule(0) }, 1500) }
+        RLog.add("youtube video | title=\"" + s.vTitle.take(40) + "\" | by=\"" + s.author.take(24) + "\"" + (if (s.ad) " | AD" else ""))
+        if (s.ad) { lastTickAt = 0L; return }
+        val key = titleKey(s.vTitle)
+        if (key.isEmpty()) { tick(now); return }                       // title not readable now (full screen?): keep the last verdict
+        if (!sameKey(key, curItem)) {
+            // a different title must stay a moment, so a half-changed screen is not judged
+            if (!sameKey(key, candKey)) { candKey = key; candSince = now; schedule(400); return }
+            if (now - candSince < 1200L) { schedule(400); return }
+            candKey = ""
+            lastTickAt = 0L
+            judgeItem(key, "YouTube", s.author, s.vTitle, false)
+        }
+        tick(now)
     }
 
     /** Letters and digits only, lower case: "Title!! ...more" and "title more" are the same key. */
@@ -251,6 +342,11 @@ class ReelWatcher : AccessibilityService() {
         var author = ""
         /** How far the video's own thin progress bar is (0..1), or -1 when the app does not show / expose one. */
         var progress = -1f
+        /** YouTube only: a normal video page (the big watch player is on screen), its title and the like-button text of a short. */
+        var video = false
+        var vTitle = ""
+        var likeSig = ""
+        private var playerBottom = 0
         private var count = 0
         private var authorR: Rect? = null
         private class Cand(val t: String, val r: Rect, val id: String)
@@ -267,6 +363,16 @@ class ReelWatcher : AccessibilityService() {
                 // the real reel player fills most of the screen; small cards (History, related videos) do not count
                 val r = Rect(); n.getBoundsInScreen(r)
                 if (n.isVisibleToUser && r.height() >= screenH * 0.6) player = true
+            }
+            if (pkg == "com.google.android.youtube") {
+                if (!video && (id.contains("watch_player") || id.endsWith(":id/player_view") || id.contains("watch_while_player")) && n.isVisibleToUser) {
+                    val r = Rect(); n.getBoundsInScreen(r)
+                    if (r.width() >= screenW * 0.9 && r.height() >= screenH * 0.18) { video = true; playerBottom = r.bottom }
+                }
+                if (likeSig.isEmpty() && desc.isNotEmpty() && n.isVisibleToUser) {
+                    val dl = desc.lowercase()
+                    if (dl.startsWith("like this video") || (dl.startsWith("like") && dl.contains("other people"))) likeSig = desc.take(80)
+                }
             }
             val ri = n.rangeInfo
             if (ri != null && n.isVisibleToUser && ri.max > ri.min) {
@@ -289,6 +395,12 @@ class ReelWatcher : AccessibilityService() {
 
         /** Call after walk(). Picks the title: the nearest text under the channel name, in the lower part of the screen. */
         fun resolve() {
+            if (video && !player) {
+                // the title of a video page: the first text just under the player (a node called title wins)
+                val below = cands.filter { it.r.top >= playerBottom - 4 && it.r.top <= playerBottom + screenH * 0.30 && it.t.length >= 6 }.sortedBy { it.r.top }
+                vTitle = (below.firstOrNull { it.id.endsWith("/title") || it.id.contains("video_title") } ?: below.firstOrNull())?.t ?: ""
+                return
+            }
             val a = authorR
             if (a != null) {
                 val best = cands.filter {
@@ -306,7 +418,7 @@ class ReelWatcher : AccessibilityService() {
         private fun isPlayer(id: String, desc: String): Boolean {
             val s = desc.lowercase()
             return when (pkg) {
-                "com.google.android.youtube" -> id.contains(":id/reel_")
+                "com.google.android.youtube" -> id.contains(":id/reel_") || id.contains("shorts_player") || id.contains("shorts_pager")
                 "com.instagram.android", "com.instagram.lite" -> id.contains("clips_viewer") || id.contains(":id/clips_") || id.contains(":id/reel") || s.startsWith("reel by")
                 "com.facebook.katana", "com.facebook.lite" -> id.contains("reel") || s.startsWith("reel by")
                 "com.snapchat.android" -> id.contains("spotlight")
@@ -335,6 +447,9 @@ class ReelWatcher : AccessibilityService() {
         @Volatile var recheck = true
         /** True from onServiceConnected until the service is unbound: the surest sign that Accessibility is on. */
         @Volatile var connected = false
+        @Volatile private var instance: ReelWatcher? = null
+        /** The app that is on screen right now, or "" when the accessibility service is off or the window cannot be read. Used by the quick lock. */
+        fun frontPkg(): String = try { instance?.rootInActiveWindow?.packageName?.toString() ?: "" } catch (e: Throwable) { "" }
         val APPS = setOf("com.google.android.youtube", "com.instagram.android", "com.instagram.lite", "com.facebook.katana",
             "com.facebook.lite", "com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.snapchat.android")
         val NAMES = mapOf("com.google.android.youtube" to "YouTube", "com.instagram.android" to "Instagram", "com.instagram.lite" to "Instagram",

@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />  <!-- Android 9 and older only: saving PDFs in Downloads/LearnVault -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />  <!-- floating tracking panel ("Display over other apps") -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />   <!-- the phone lock service -->
+    <uses-permission android:name="android.permission.CALL_PHONE" />      <!-- the lock-screen AI places a call for you -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />   <!-- ...and finds the name in your contacts, on the phone -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <queries>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
@@ -113,9 +118,33 @@
             android:launchMode="singleInstance"
             android:screenOrientation="portrait" />
         <receiver android:name=".LockStopReceiver" android:exported="false" />
+        <!-- shows over the lock screen while a phone lock is on: "tell the AI who to call" (no unlock needed) -->
+        <activity
+            android:name=".LockAskActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:launchMode="singleInstance"
+            android:windowSoftInputMode="adjustResize"
+            android:screenOrientation="portrait" />
+        <!-- device admin, only "lock the screen": the phone locks at once after an unlock, and Android refuses to uninstall the app until this is turned off -->
+        <receiver
+            android:name=".LvAdmin"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data android:name="android.app.device_admin" android:resource="@xml/lv_admin" />
+            <intent-filter><action android:name="android.app.action.DEVICE_ADMIN_ENABLED" /></intent-filter>
+        </receiver>
+        <service android:name=".LockService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="phone_lock_after_unlock" />
+        </service>
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
         <!-- lets the Export button hand PDF / Markdown / HTML files to the share sheet -->

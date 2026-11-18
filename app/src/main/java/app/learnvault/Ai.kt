@@ -189,7 +189,8 @@ object Ai {
                 if (r.data != null || r.error == "key") return r
                 last = r
                 if (r.error == "rate" || r.error == "http 503" || r.error == "http 500") busy = true
-                else if (r.error != "http 404") return r          // network / format: another model will not help
+                else if (r.error == "network") { busy = true; break }   // weak or dropped internet: wait a little and try again (up to 3 rounds)
+                else if (r.error != "http 404") return r          // format error: another model will not help
             }
             if (!busy) return last                                 // every model said "not found"
             if (round < 2) try { Thread.sleep(if (round == 0) 8000L else 20000L) } catch (e: InterruptedException) { return last }
@@ -328,6 +329,60 @@ object Ai {
             "unsure = you do not know the channel and the name and title do not tell. Judge only from the channel name and the one title. Never invent facts."
         val user = "GOAL: " + goal.take(300) + "\nPLATFORM: " + platform + "\nCHANNEL NAME: " + channel.take(100) + "\nONE VIDEO TITLE FROM IT: " + sampleTitle.take(200)
         return llm(key, sys, user, 300)
+    }
+
+    /** One quick try with at most two models and no long waiting: the goal guard needs the answer in a second or two. */
+    private fun llmQuick(key: String, system: String, user: String, maxTokens: Int): Result {
+        var last = Result(null, "network")
+        for (m in CHAIN.take(2)) {
+            val r = llmOnce(m, key, system, user, maxTokens, null)
+            if (r.data != null || r.error == "key") return r
+            last = r
+            if (r.error != "rate" && r.error != "http 503" && r.error != "http 500" && r.error != "http 404") return r
+        }
+        return last
+    }
+
+    /**
+     * Goal guard: is THIS one video / reel / short for the learner's goal? Strict on purpose.
+     * Reply: {"fit":"yes"|"partial"|"no"|"unsure","why":"..."}
+     */
+    fun videoFit(key: String, goal: String, platform: String, channel: String, title: String): Result {
+        val sys = "You are a strict gatekeeper that protects a learner's time. Decide if ONE video, reel or short helps the learner's goal. " +
+            "Reply with ONLY a JSON object, no other text: {\"fit\":\"yes\" or \"partial\" or \"no\" or \"unsure\",\"why\":\"at most 10 words\"}. " +
+            "yes = it clearly teaches or explains something that helps the goal. " +
+            "partial = related to the goal, but shallow or only partly useful. " +
+            "no = not about the goal: comedy, memes, gossip, celebrities, movies, songs, dance, pranks, gaming, sports, news drama, relationships, dating, motivational quotes with no real teaching, clickbait, ads, or any other topic. " +
+            "unsure = the title and channel really tell nothing about the topic. " +
+            "Titles may be Hindi, Hinglish or English, with hashtags. Judge by the real topic, never by popularity. " +
+            "Be strict: when the topic is not clearly about the goal, answer no. Never invent facts."
+        val user = "GOAL: " + goal.take(300) + "\nPLATFORM: " + platform + "\nCHANNEL: " + channel.ifBlank { "unknown" }.take(100) + "\nTITLE: " + title.take(300)
+        return llmQuick(key, sys, user, 200)
+    }
+
+    /**
+     * The lock-screen helper: what does the person want? Only phone calls are allowed while the lock is on.
+     * Reply: {"action":"call"|"none","names":["mummy","मम्मी"],"number":"","say":"..."}
+     */
+    fun callIntent(key: String, text: String): Result {
+        val sys = "You help a person who has locked their own phone to stay focused. While the lock is on they may ONLY ask for a phone call. " +
+            "They may write or speak Hindi, Hinglish or English. Reply with ONLY a JSON object, no other text: " +
+            "{\"action\":\"call\" or \"none\",\"names\":[...],\"number\":\"\",\"say\":\"\"}. " +
+            "action = call when they want to phone or call someone. names = the person's name or relation as they said it, " +
+            "written in English letters AND in Devanagari when it is Hindi, for example [\"mummy\",\"मम्मी\"]. " +
+            "number = only the digits when they said a phone number, else empty. " +
+            "action = none for anything else (open an app, unlock, watch something, chat): say = one short polite sentence, in their language, " +
+            "that while the lock is on you can only place phone calls. Never invent a name or number."
+        return llmQuick(key, sys, text.take(300), 200)
+    }
+
+    /** Words that show up in the titles of videos about the goal (English, Hindi, Hinglish). Used for a fast offline check. */
+    fun goalWords(key: String, goal: String): Result {
+        val sys = "List single words that appear in the titles of videos about a learner's goal. " +
+            "Reply with ONLY a JSON object, no other text: {\"words\":[\"word\", ...]} with 40 to 60 lowercase single words, no phrases. " +
+            "Include English words, Hindi words in Devanagari, and Hindi written in English letters, and the common names, exams, tools and subtopics of the goal. " +
+            "Do not include generic words like video, new, best, how, tips, learn, free."
+        return llmQuick(key, sys, "GOAL: " + goal.take(300), 1200)
     }
 
     /** Answers a question from the learner's own saved notes. Context is numbered sources. Reply: {"answer","used":[numbers]} */
