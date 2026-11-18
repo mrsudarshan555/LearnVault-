@@ -11,7 +11,14 @@ jobs:
         with: { gradle-version: 8.7 }
 
       - name: Decode keystore
-        run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
+        env:
+          KS: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          # keep only real base64 characters, so stray spaces, quotes or new lines from pasting do not break it
+          CLEAN=$(printf '%s' "$KS" | tr -cd 'A-Za-z0-9+/=')
+          echo "Keystore secret length after cleaning: ${#CLEAN} characters"
+          if [ ${#CLEAN} -lt 500 ]; then echo "KEYSTORE_BASE64 is empty or too short. Paste the whole base64 text again."; exit 1; fi
+          printf '%s' "$CLEAN" | base64 -d > "$RUNNER_TEMP/release.jks"
 
       - name: Build signed release APK
         run: gradle assembleRelease
