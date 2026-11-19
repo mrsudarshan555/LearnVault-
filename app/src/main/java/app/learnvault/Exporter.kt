@@ -202,8 +202,10 @@ object Exporter {
     private fun html(doc: JSONObject): String {
         val sb = StringBuilder()
         sb.append("<!doctype html><html lang=\"").append(e(doc.optString("lang", "en"))).append("\"").append(if (doc.optString("lang") in setOf("ar", "ur", "fa", "he")) " dir=\"rtl\"" else "").append("><head><meta charset=\"utf-8\">")
-        sb.append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>").append(e(doc.optString("title"))).append("</title><style>")
+        sb.append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>").append(e(doc.optString("title"))).append("</title>").append(if (doc.optString("font", "notes") == "notes") "<link href=\"https://fonts.googleapis.com/css2?family=Inter:wght@600&display=swap\" rel=\"stylesheet\">" else "").append("<style>")
+        val hf = when (doc.optString("font", "notes")) { "serif" -> "Georgia,'Times New Roman','Noto Serif',serif"; "mono" -> "ui-monospace,Menlo,Consolas,monospace"; else -> "Inter,system-ui,-apple-system,'Segoe UI',Roboto,'Noto Sans Devanagari','Noto Sans',Arial,sans-serif" }
         sb.append("body{margin:0;background:#FBF5EC;color:#1c1b1a;font:16px/1.65 system-ui,-apple-system,'Segoe UI',Roboto,'Noto Sans Devanagari','Noto Sans',Arial,sans-serif}")
+        sb.append("h1,h2,h3{font-family:").append(hf).append(";font-weight:600;letter-spacing:0}")
         sb.append("main{max-width:720px;margin:0 auto;padding:28px 20px 60px}")
         sb.append("h1{font-size:32px;line-height:1.15;margin:0 0 6px}h2{font-size:22px;color:#C25A14;margin:36px 0 8px;padding-bottom:6px;border-bottom:1px solid #eadfd6}")
         sb.append("h3{font-size:19px;margin:26px 0 2px}p{margin:8px 0}ul{margin:6px 0 10px;padding-left:22px}li{margin:3px 0}")
@@ -321,13 +323,20 @@ object Exporter {
         }
         // same look as the example: Roboto + Noto Sans Devanagari for text (the phone's own default font, exactly what Chrome used),
         // Noto Serif (+ Noto Serif Devanagari) for the title and section headings. No colours: everything is the same dark ink.
-        val serif = Typeface.SERIF
-        val titleP = paint(TITLE_PT, false, ink).apply { typeface = serif }
-        val metaP = paint(SMALL_PT, false, soft)
-        val h2P = paint(H2_PT, false, accentDark).apply { typeface = serif }
-        val h3P = paint(H3_PT, true, ink)
-        val bodyP = paint(TEXT_PT, false, ink)
-        val noteP = paint(TEXT_PT, false, ink)
+        // Font choice (doc.font): "notes" = the same look as the title in the Notes screen (Inter-like semibold sans), "serif", "mono".
+        val fontKey = doc.optString("font", "notes")
+        val titleFace: Typeface = when (fontKey) {
+            "serif" -> Typeface.SERIF
+            "mono" -> Typeface.MONOSPACE
+            else -> if (Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.DEFAULT, 600, false) else Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+        val bodyFace: Typeface? = when (fontKey) { "serif" -> Typeface.SERIF; "mono" -> Typeface.MONOSPACE; else -> null }
+        val titleP = paint(TITLE_PT, false, ink).apply { typeface = titleFace }
+        val metaP = paint(SMALL_PT, false, soft).apply { if (bodyFace != null) typeface = bodyFace }
+        val h2P = paint(H2_PT, false, accentDark).apply { typeface = titleFace }
+        val h3P = paint(H3_PT, true, ink).apply { if (bodyFace != null) typeface = Typeface.create(bodyFace, Typeface.BOLD) }
+        val bodyP = paint(TEXT_PT, false, ink).apply { if (bodyFace != null) typeface = bodyFace }
+        val noteP = paint(TEXT_PT, false, ink).apply { if (bodyFace != null) typeface = bodyFace }
         val footP = paint(FOOT_PT, false, 0xFF8A857D.toInt())
 
         val pages = ArrayList<ArrayList<Item>>()

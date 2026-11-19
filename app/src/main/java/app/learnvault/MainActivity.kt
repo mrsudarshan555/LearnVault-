@@ -397,6 +397,7 @@ class MainActivity : AppCompatActivity() {
                 pageReady = true
                 handleIntent(pending ?: intent)
                 pending = null
+                web.postDelayed({ askAllPermissions() }, 1200)
             }
         }
         web.webChromeClient = object : WebChromeClient() {
@@ -441,6 +442,33 @@ class MainActivity : AppCompatActivity() {
                 web.evaluateJavascript("(window.lvBack&&lvBack())") { r -> if (r != "true") finish() }
             }
         })
+    }
+
+    private var permAskedThisRun = false
+
+    /** Asks for every normal permission at the start (notifications, microphone, phone calls, contacts, old-phone storage).
+     *  Accessibility and the other special screens are not asked here. Asks at most on two app starts, so it never nags. */
+    private fun askAllPermissions() {
+        if (permAskedThisRun) return
+        permAskedThisRun = true
+        val sp = getSharedPreferences("lv_native", MODE_PRIVATE)
+        val n = sp.getInt("perm_up_front", 0)
+        if (n >= 2) return
+        val need = ArrayList<String>()
+        fun add(p: String) { if (ContextCompat.checkSelfPermission(this, p) != PackageManager.PERMISSION_GRANTED) need.add(p) }
+        if (Build.VERSION.SDK_INT >= 33) add("android.permission.POST_NOTIFICATIONS")
+        add(Manifest.permission.RECORD_AUDIO)
+        add(Manifest.permission.CALL_PHONE)
+        add(Manifest.permission.READ_CONTACTS)
+        if (Build.VERSION.SDK_INT <= 28) add("android.permission.WRITE_EXTERNAL_STORAGE")
+        if (need.isEmpty()) return
+        sp.edit().putInt("perm_up_front", n + 1).apply()
+        try { androidx.core.app.ActivityCompat.requestPermissions(this, need.toTypedArray(), 91) } catch (e: Throwable) { }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 91 && pageReady) js("window.lvRefresh&&lvRefresh()")
     }
 
     private fun pdfPageCount(path: String): Int {
@@ -1415,7 +1443,7 @@ class MainActivity : AppCompatActivity() {
                 if (i < 0 || i >= r.pageCount) return ""
                 val pg = r.openPage(i)
                 try {
-                    val ww = w.coerceIn(300, 1400)
+                    val ww = w.coerceIn(300, 2400)
                     val hh = (ww.toFloat() * pg.height / pg.width).toInt()
                     val bmp = Bitmap.createBitmap(ww, hh, Bitmap.Config.ARGB_8888)
                     bmp.eraseColor(android.graphics.Color.WHITE)
@@ -1457,12 +1485,21 @@ class MainActivity : AppCompatActivity() {
             return "ok"
         }
 
+        /** Saves edited text (Markdown / HTML / text file made by LearnVault) back to the same file. */
+        @JavascriptInterface fun saveText(path: String, text: String): Boolean {
+            return try {
+                val f = File(path).canonicalFile
+                val okDir = listOf(applicationContext.cacheDir, applicationContext.filesDir).any { f.path.startsWith(it.canonicalPath + File.separator) }
+                if (!okDir || !f.exists()) false else { f.writeText(text); true }
+            } catch (e: Throwable) { false }
+        }
+
         @JavascriptInterface fun exportDoc(fmt: String, json: String) {
             Thread {
                 try {
                     val res = Exporter.export(applicationContext, fmt, JSONObject(json))
                     runOnUiThread {
-                        if (res.file.name.endsWith(".pdf") && pdfPageCount(res.file.absolutePath) > 0) {
+                        if (res.file.name.endsWith(".pdf")) {
                             // a PDF opens inside LearnVault (viewer page); sharing is a button there
                             js("lvPdfOpen(" + JSONObject.quote(res.file.absolutePath) + "," + JSONObject.quote(res.file.name) + "," + JSONObject.quote(res.mime) + "," + JSONObject.quote(res.msg) + ")")
                         } else {

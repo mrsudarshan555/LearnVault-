@@ -14,7 +14,9 @@ import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -50,6 +52,15 @@ class LockAskActivity : Activity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+    // header / main views that are hidden while the dial pad or the contact list is open
+    private val hdr = ArrayList<View>()
+    private lateinit var callRow: LinearLayout
+    private var mode = 0                      // 0 = ask the AI, 1 = dial pad, 2 = contacts
+    private val typed = StringBuilder()
+    private var numView: TextView? = null
+    private var pendingNum: String? = null
+    private var pendingName: String = ""
+
     private fun pill(label: String, bg: Int, fg: Int, stroke: Int, onClick: () -> Unit) = TextView(this).apply {
         text = label; textSize = 17f; setTextColor(fg); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
         background = GradientDrawable().apply { cornerRadius = dp(28).toFloat(); setColor(bg); if (stroke != 0) setStroke(dp(1), stroke) }
@@ -76,10 +87,11 @@ class LockAskActivity : Activity() {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             setBackgroundColor(Color.parseColor("#0F1418")); setPadding(dp(22), dp(48), dp(22), dp(24))
         }
-        root.addView(tv("\uD83D\uDD12", 44f, "#FFFFFF"))
-        root.addView(tv("Phone is locked", 28f, "#FFFFFF", true, 6))
-        root.addView(tv(sub, 15f, "#9AA5B1", false, 4))
-        root.addView(tv("Need to call someone urgently? Tell the AI who to call. It can only place phone calls, nothing else.", 15f, "#D5DBE1", false, 22))
+        fun addHdr(v: View) { hdr.add(v); root.addView(v) }
+        addHdr(tv("\uD83D\uDD12", 44f, "#FFFFFF"))
+        addHdr(tv("Phone is locked", 28f, "#FFFFFF", true, 6))
+        addHdr(tv(sub, 15f, "#9AA5B1", false, 4))
+        addHdr(tv("Need to call someone urgently? Dial a number, pick a contact, or tell the AI who to call. It can only place phone calls, nothing else.", 15f, "#D5DBE1", false, 22))
 
         input = EditText(this).apply {
             hint = "Example: call Mummy"; setHintTextColor(Color.parseColor("#6B7782")); setTextColor(Color.WHITE); textSize = 18f
@@ -90,19 +102,30 @@ class LockAskActivity : Activity() {
             setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_SEND) { ask(); true } else false }
         }
         root.addView(input)
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) { if (mode == 2) showContacts() }
+        })
 
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        callRow = row
         micBtn = pill("\uD83C\uDF99 Speak", Color.parseColor("#1B232B"), Color.WHITE, Color.parseColor("#2C3742")) { listen() }
         askBtn = pill("Call", Color.parseColor("#2E9E5B"), Color.WHITE, 0) { ask() }
         row.addView(micBtn); row.addView(askBtn)
         root.addView(row)
+
+        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row2.addView(pill("\u2328 Dial pad", Color.parseColor("#1B232B"), Color.WHITE, Color.parseColor("#2C3742")) { if (mode == 1) showMain() else showPad() })
+        row2.addView(pill("\uD83D\uDC64 Contacts", Color.parseColor("#1B232B"), Color.WHITE, Color.parseColor("#2C3742")) { if (mode == 2) showMain() else showContacts() })
+        root.addView(row2)
 
         status = tv("", 15f, "#F2C94C", false, 16)
         root.addView(status)
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        if (!LockCall.hasPerms(this)) status.text = "First allow calls and contacts: LearnVault > Settings > Phone lock > Allow calls and contacts."
+        if (!LockCall.hasPerms(this)) status.text = "Calls and contacts are not allowed yet. Tap Dial or Contacts and allow them when asked."
         root.addView(tv("Emergency call: press Home, then use Emergency on the lock screen.", 12.5f, "#7C8896", false, 10))
         root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -158,11 +181,94 @@ class LockAskActivity : Activity() {
         }
     }
 
-    private fun place(hit: LockCall.Hit) {
-        say("Calling " + hit.name + "...")
-        list.removeAllViews()
-        val err = LockCall.dial(this, hit.number)
+    private fun hasCall() = ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+    private fun hasContacts() = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+
+    private fun setHeader(show: Boolean) { for (v in hdr) v.visibility = if (show) View.VISIBLE else View.GONE }
+
+    private fun showMain() {
+        mode = 0; list.removeAllViews(); say("")
+        setHeader(true); input.visibility = View.VISIBLE; callRow.visibility = View.VISIBLE
+    }
+
+    private fun key(label: String, bg: Int, fg: Int, onClick: () -> Unit) = pill(label, bg, fg, 0, onClick).apply {
+        textSize = 24f
+        layoutParams = LinearLayout.LayoutParams(0, dp(58), 1f).apply { setMargins(dp(4), dp(8), dp(4), 0) }
+    }
+
+    /** Dial pad: type a number, press Dial (the green button at the bottom). */
+    private fun showPad() {
+        mode = 1; list.removeAllViews(); say("")
+        setHeader(false); input.visibility = View.GONE; callRow.visibility = View.GONE
+        val nv = TextView(this).apply {
+            text = typed.toString(); textSize = 32f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, dp(6)); minHeight = dp(56)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        }
+        numView = nv; list.addView(nv)
+        val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#")
+        val dark = Color.parseColor("#1B232B")
+        for (r in 0 until 4) {
+            val rowL = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (c in 0 until 3) { val k = keys[r * 3 + c]; rowL.addView(key(k, dark, Color.WHITE) { typed.append(k); nv.text = typed.toString() }) }
+            list.addView(rowL)
+        }
+        val bottom = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val del = key("\u232B", dark, Color.WHITE) { if (typed.isNotEmpty()) typed.setLength(typed.length - 1); nv.text = typed.toString() }
+        del.setOnLongClickListener { typed.setLength(0); nv.text = ""; true }
+        bottom.addView(del)
+        bottom.addView(key("\uD83D\uDCDE Dial", Color.parseColor("#2E9E5B"), Color.WHITE) { dialTyped() }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(58), 2f).apply { setMargins(dp(4), dp(8), dp(4), 0) }
+        })
+        list.addView(bottom)
+    }
+
+    private fun dialTyped() {
+        val n = typed.toString()
+        if (n.isEmpty()) { say("Type a number first."); return }
+        placeNumber(n, n)
+    }
+
+    /** Contact list A to Z. The box above works as a search while this is open. */
+    private fun showContacts() {
+        mode = 2
+        setHeader(false); callRow.visibility = View.GONE; input.visibility = View.VISIBLE
+        input.hint = "Search name or number"
+        if (!hasContacts()) {
+            list.removeAllViews()
+            say("Allow contacts to see your list.")
+            pendingNum = null
+            try { androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CALL_PHONE, Manifest.permission.READ_CONTACTS), 78) } catch (e: Throwable) { }
+            return
+        }
+        val f = input.text.toString().trim()
+        say(""); list.removeAllViews()
+        val hits = try { LockCall.allContacts(this, f) } catch (e: Throwable) { emptyList() }
+        if (hits.isEmpty()) { say(if (f.isEmpty()) "No contacts with a phone number." else "No contact matches."); return }
+        for (hit in hits) list.addView(TextView(this).apply {
+            text = hit.name + "\n" + hit.number; textSize = 17f; setTextColor(Color.WHITE)
+            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Color.parseColor("#1B232B")) }
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+            setOnClickListener { place(hit) }
+        })
+    }
+
+    private fun placeNumber(name: String, number: String) {
+        if (!hasCall()) {
+            pendingNum = number; pendingName = name
+            say("Allow phone calls when asked, then the call goes through.")
+            try { androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CALL_PHONE, Manifest.permission.READ_CONTACTS), 78) } catch (e: Throwable) { }
+            return
+        }
+        say("Calling " + name + "...")
+        val err = LockCall.dial(this, number)
         if (err != null) say(err) else h.postDelayed({ finish() }, 1500)
+    }
+
+    private fun place(hit: LockCall.Hit) {
+        list.removeAllViews()
+        placeNumber(hit.name, hit.number)
     }
 
     // ---------- speaking ----------
@@ -204,6 +310,13 @@ class LockAskActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 78) {
+            val n = pendingNum; pendingNum = null
+            if (hasCall() && n != null) placeNumber(pendingName, n)
+            else if (mode == 2) showContacts()
+            else if (!hasCall()) say("Phone calls are not allowed. Allow them in the phone Settings > Apps > LearnVault > Permissions.")
+            return
+        }
         if (requestCode == 77 && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) listen()
         else if (requestCode == 77) say("Microphone is not allowed. Type instead.")
     }

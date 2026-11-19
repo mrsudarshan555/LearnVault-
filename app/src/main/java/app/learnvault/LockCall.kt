@@ -85,6 +85,33 @@ object LockCall {
         return scored.sortedByDescending { it.first }.take(5).map { it.second }
     }
 
+    /** All contacts with a phone number, A to Z (for picking one by hand). [filter] narrows by name or digits. */
+    fun allContacts(ctx: Context, filter: String = ""): List<Hit> {
+        val out = ArrayList<Hit>()
+        val seen = HashSet<String>()
+        val f = norm(filter)
+        val fd = filter.filter { it.isDigit() }
+        try {
+            ctx.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER),
+                null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE NOCASE ASC"
+            )?.use { c ->
+                var n = 0
+                while (c.moveToNext() && n < 6000 && out.size < 400) {
+                    n++
+                    val name = c.getString(0) ?: continue
+                    val num = c.getString(1) ?: continue
+                    val digits = num.filter { it.isDigit() }
+                    if (digits.isEmpty() || !seen.add(digits.takeLast(10))) continue
+                    if (f.isNotEmpty() && !norm(name).contains(f) && !(fd.length >= 2 && digits.contains(fd))) continue
+                    out.add(Hit(name, num))
+                }
+            }
+        } catch (e: Throwable) { RLog.add("lock helper: contacts could not be read") }
+        return out
+    }
+
     /** Several name spellings in a row (e.g. "mummy" and "मम्मी"): the best contacts of all of them. */
     private fun plan(ctx: Context, names: List<String>): Plan {
         val all = ArrayList<Hit>()
