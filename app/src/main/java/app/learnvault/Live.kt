@@ -96,7 +96,10 @@ class LiveSession(
     private fun open() {
         ready = false
         ev.onState("connecting", "")
-        val req = Request.Builder().url("$WS?key=$key").build()
+        val url = if (key.startsWith(Store.PROXY_TAG))
+            Store.PROXY.replaceFirst("https://", "wss://") + "/live?install=" + key.removePrefix(Store.PROXY_TAG)
+        else "$WS?key=$key"
+        val req = Request.Builder().url(url).build()
         ws = http.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (webSocket !== ws) return
@@ -150,7 +153,7 @@ class LiveSession(
         if (stopped.get()) { ev.onState("off", ""); return }
         val r = reason.lowercase()
         if (r.contains("api key") || r.contains("api_key")) {
-            fatal("Gemini key was rejected. Check it in Settings.")
+            fatal("Could not reach the server. Try again.")
             return
         }
         if (code == 1008 && (r.contains("not found") || r.contains("not supported") || r.contains("bidigenerate"))) {
@@ -165,7 +168,7 @@ class LiveSession(
     private fun failed(t: Throwable, code: Int) {
         ready = false
         if (stopped.get()) { ev.onState("off", ""); return }
-        if (code == 400 || code == 401 || code == 403) { fatal("Gemini key was rejected. Check it in Settings."); return }
+        if (code == 400 || code == 401 || code == 403) { fatal("Could not reach the server. Try again."); return }
         if (code == 429) { fatal("Gemini is busy (free limit). Try again in a minute."); return }
         retry(900)
     }
@@ -193,7 +196,7 @@ class LiveSession(
                 val e = j.optJSONObject("error")
                 val msg = e?.optString("message") ?: j.optString("error")
                 val code = e?.optInt("code", 0) ?: 0
-                if (code == 400 || code == 403 || msg.contains("API key", true)) fatal("Gemini key was rejected. Check it in Settings.")
+                if (code == 400 || code == 403 || msg.contains("API key", true)) fatal("Could not reach the server. Try again.")
                 else if (code == 429 || msg.contains("quota", true)) fatal("Gemini is busy (free limit). Try again in a minute.")
                 else ev.onState("error", msg)
                 return

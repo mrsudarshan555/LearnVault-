@@ -10,25 +10,26 @@ jobs:
       - uses: gradle/actions/setup-gradle@v3
         with: { gradle-version: 8.7 }
 
-      - name: Decode keystore
+      - name: Decode keystore (optional)
         env:
           KS: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           # keep only real base64 characters, so stray spaces, quotes or new lines from pasting do not break it
           CLEAN=$(printf '%s' "$KS" | tr -cd 'A-Za-z0-9+/=')
-          echo "Keystore secret length after cleaning: ${#CLEAN} characters"
-          if [ ${#CLEAN} -lt 500 ]; then echo "KEYSTORE_BASE64 is empty or too short. Paste the whole base64 text again."; exit 1; fi
-          printf '%s' "$CLEAN" | base64 -d > "$RUNNER_TEMP/release.jks"
+          if [ ${#CLEAN} -lt 500 ]; then
+            echo "No keystore secret found. Building with a temporary test key (fine for testing on your phone, NOT for Play Store)."
+          else
+            printf '%s' "$CLEAN" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "Keystore decoded."
+          fi
 
-      - name: Build signed release APK
+      - name: Build release APK
         run: gradle assembleRelease
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/release.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          CLAUDE_API_KEY: ${{ secrets.CLAUDE_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
 
       - name: Show signing certificate (check it is your key)
         run: |

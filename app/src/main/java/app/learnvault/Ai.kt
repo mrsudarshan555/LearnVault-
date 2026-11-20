@@ -95,6 +95,15 @@ object Ai {
         }
     }
 
+    // ---- Gemini address + headers: direct (user's own key) or through your server (key starts with LVPROXY:)
+    private fun viaProxy(key: String) = key.startsWith(Store.PROXY_TAG)
+    private fun gUrl(key: String, model: String): String =
+        if (viaProxy(key)) "${Store.PROXY}/v1beta/models/$model:generateContent"
+        else "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
+    private fun gHeaders(key: String): Map<String, String> =
+        if (viaProxy(key)) mapOf("x-lv-install" to key.removePrefix(Store.PROXY_TAG), "content-type" to "application/json")
+        else mapOf("x-goog-api-key" to key, "content-type" to "application/json")
+
     private fun http(method: String, url: String, headers: Map<String, String>, body: String?, readMs: Int = 45000): Pair<Int, String> {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
@@ -132,10 +141,10 @@ object Ai {
                         .put("responseModalities", JSONArray().put("AUDIO"))
                         .put("speechConfig", JSONObject().put("voiceConfig", vc)))
                     .toString()
-                val (code, resp) = http("POST", "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
-                    mapOf("x-goog-api-key" to key, "content-type" to "application/json"), body, 60000)
+                val (code, resp) = http("POST", gUrl(key, model),
+                    gHeaders(key), body, 60000)
                 if (code == 401 || code == 403 || (code == 400 && resp.contains("API_KEY_INVALID"))) { ttsError = "key"; return null }
-                if (code == 429) { ttsError = "rate"; return null }
+                if (code == 429 || code == 402) { ttsError = "rate"; return null }
                 if (code != 200) { ttsError = "http $code"; continue }
                 val data = JSONObject(resp).optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")
                     ?.optJSONArray("parts")?.optJSONObject(0)?.optJSONObject("inlineData")?.optString("data") ?: ""
@@ -214,12 +223,12 @@ object Ai {
             .toString()
         return try {
             val (code, text) = http(
-                "POST", "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
-                mapOf("x-goog-api-key" to key, "content-type" to "application/json"), body,
+                "POST", gUrl(key, model),
+                gHeaders(key), body,
                 if (videoUrl != null || pdfB64 != null) 180000 else 45000
             )
             if (code == 401 || code == 403 || (code == 400 && text.contains("API_KEY_INVALID"))) return Result(null, "key")
-            if (code == 429) return Result(null, "rate")
+            if (code == 429 || code == 402) return Result(null, "rate")
             if (code != 200) return Result(null, "http $code")
             val p = JSONObject(text).optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
                 ?: return Result(null, "format")

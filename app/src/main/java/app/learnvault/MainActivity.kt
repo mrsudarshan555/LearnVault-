@@ -794,8 +794,8 @@ class MainActivity : AppCompatActivity() {
             NoteProgress.done(id, f.optString("title", "")); pct(id, 100, "Note ready")
             js("window.lvRefresh&&lvRefresh()")
         } else if (r.error == "key") {
-            NoteProgress.problem(id, "Gemini key was rejected"); pct(id, -1, "")
-            js("window.lvRefresh&&lvRefresh('Gemini key was rejected. Check it in Settings.')")
+            NoteProgress.problem(id, "Could not reach the server"); pct(id, -1, "")
+            js("window.lvRefresh&&lvRefresh('Could not reach the server. Try again.')")
         } else if (r.error == "rate") {
             NoteProgress.problem(id, "Gemini is busy, will retry"); pct(id, -1, "")
             js("window.lvRefresh&&lvRefresh('Gemini is busy (free limit). It will try again when you open the app.')")

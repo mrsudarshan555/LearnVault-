@@ -85,8 +85,23 @@ class Store(ctx: Context) {
         val a = all(); for (i in 0 until a.length()) { val x = a.getJSONObject(i); if (x.optString("thumb").contains("/shots/")) x.remove("thumb") }; save(a)
     }
 
+    companion object {
+        /** Your Cloudflare Worker address, e.g. https://learnvault-proxy.yourname.workers.dev  (no slash at the end). */
+        const val PROXY = "https://learnvault-proxy.skboy809226.workers.dev"
+        const val PROXY_TAG = "LVPROXY:"
+    }
+    /** A random id for this install (not the phone's identity). The server uses it to count daily use. */
+    val installId: String
+        get() {
+            var v = sp.getString("iid", "") ?: ""
+            if (v.length < 32) { v = java.util.UUID.randomUUID().toString(); sp.edit().putString("iid", v).apply() }
+            return v
+        }
+    /** If the proxy is set up, a marker that sends the call through your server. */
     var key: String
-        get() = sp.getString("gkey", "") ?: ""   // Gemini key (the old "key" was a Claude key and is ignored)
+        get() {
+            return if (PROXY.startsWith("https://")) PROXY_TAG + installId else ""
+        }
         set(v) { sp.edit().putString("gkey", v).apply() }
     var goal: String
         get() = sp.getString("goal", "") ?: ""
