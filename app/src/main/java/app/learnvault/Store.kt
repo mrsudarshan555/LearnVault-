@@ -89,6 +89,8 @@ class Store(ctx: Context) {
         /** Your Cloudflare Worker address, e.g. https://learnvault-proxy.yourname.workers.dev  (no slash at the end). */
         const val PROXY = "https://learnvault-proxy.skboy809226.workers.dev"
         const val PROXY_TAG = "LVPROXY:"
+        /** The *Web application* OAuth client ID from Google Cloud (ends with .apps.googleusercontent.com). */
+        const val GOOGLE_WEB_CLIENT_ID = "132274309014-m9ncjfnjkdeg611c2g4qubndq4qsn3lj.apps.googleusercontent.com"
     }
     /** A random id for this install (not the phone's identity). The server uses it to count daily use. */
     val installId: String
@@ -103,6 +105,13 @@ class Store(ctx: Context) {
             return if (PROXY.startsWith("https://")) PROXY_TAG + installId else ""
         }
         set(v) { sp.edit().putString("gkey", v).apply() }
+    /** Sign-in session for your server (empty = not signed in). */
+    var session: String
+        get() = sp.getString("sess", "") ?: ""
+        set(v) { sp.edit().putString("sess", v).apply() }
+    var uid: String
+        get() = sp.getString("suid", "") ?: ""
+        set(v) { sp.edit().putString("suid", v).apply() }
     var goal: String
         get() = sp.getString("goal", "") ?: ""
         set(v) { sp.edit().putString("goal", v).apply() }

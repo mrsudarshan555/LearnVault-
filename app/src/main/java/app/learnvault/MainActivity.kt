@@ -404,7 +404,9 @@ class MainActivity : AppCompatActivity() {
             override fun onShowFileChooser(w: WebView, cb: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean {
                 fileCb?.onReceiveValue(null)
                 fileCb = cb
-                return try { picker.launch("image/*"); true } catch (e: Exception) { fileCb = null; cb.onReceiveValue(null); false }
+                val acc = try { p.acceptTypes?.joinToString(",") ?: "" } catch (e: Exception) { "" }
+                val mime = if (acc.contains("pdf") || acc.contains(".txt")) "*/*" else "image/*"   // Community "attach file" also takes PDF and text
+                return try { picker.launch(mime); true } catch (e: Exception) { fileCb = null; cb.onReceiveValue(null); false }
             }
             override fun onJsConfirm(view: WebView, url: String, message: String, result: android.webkit.JsResult): Boolean {
                 try {
@@ -837,6 +839,36 @@ class MainActivity : AppCompatActivity() {
     }
 
     inner class Bridge {
+        // ---- Google sign-in and calls that need your server account
+        @JavascriptInterface fun googleSignIn() {
+            runOnUiThread {
+                Account.signIn(this@MainActivity) { j -> js("window.lvSignDone&&lvSignDone(" + org.json.JSONObject.quote(j) + ")") }
+            }
+        }
+        @JavascriptInterface fun hasSession(): Boolean = store.session.isNotBlank()
+        @JavascriptInterface fun myUid(): String = store.uid
+        @JavascriptInterface fun clearSession() { store.session = ""; store.uid = "" }
+        @JavascriptInterface fun apiCall(id: Int, method: String, path: String, body: String) {
+            if (!(path.startsWith("/community/") || path == "/account") || method !in listOf("GET", "POST", "DELETE")) {
+                js("window.lvApiDone&&lvApiDone($id,400,\"\")"); return
+            }
+            val sess = store.session
+            Thread {
+                val r = Account.call(sess, method, path, body)
+                js("window.lvApiDone&&lvApiDone($id,${r.first}," + org.json.JSONObject.quote(r.second) + ")")
+            }.start()
+        }
+        /** Community: a downloaded file (base64) is written to a private cache folder; returns its path ("" = failed). */
+        @JavascriptInterface fun saveCommunityFile(name: String, b64: String): String {
+            return try {
+                val dir = File(applicationContext.cacheDir, "community"); dir.mkdirs()
+                dir.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 3600000L) it.delete() }
+                val safe = name.replace(Regex("[^\\p{L}\\p{M}\\p{N}._ -]"), "").trim().replace(Regex("\\s+"), "_").take(60).ifEmpty { "file" }
+                val f = File(dir, safe)
+                f.writeBytes(Base64.decode(b64, Base64.DEFAULT))
+                f.absolutePath
+            } catch (e: Throwable) { "" }
+        }
         @JavascriptInterface fun getItems(): String = store.all().toString()
 
         @JavascriptInterface fun pasteLink(): String {
@@ -1282,7 +1314,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         /** Draws the first pages as pictures. Result comes back through lvPdfPages(json, totalPages). */
-        @JavascriptInterface fun pdfPages(max: Int) {
+        @JavascriptInterface fun pdfReaderPages(max: Int) {
             val f = pdfFile ?: return
             io.execute {
                 try {

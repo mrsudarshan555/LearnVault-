@@ -51,6 +51,9 @@ dependencies {
     implementation("com.alphacephei:vosk-android:0.3.47")      // on-device speech to text (Hindi / Indian English)
     implementation("net.java.dev.jna:jna:5.13.0@aar")           // needed by Vosk
     implementation("com.squareup.okhttp3:okhttp:4.12.0")          // live voice talk (WebSocket)
+    implementation("androidx.credentials:credentials:1.2.2")       // Google sign-in
+    implementation("androidx.credentials:credentials-play-services-auth:1.2.2")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.0")
 }
 
 // The Hindi speech model (about 40 MB) is fetched at BUILD time (GitHub Actions has internet) and packed into the app,

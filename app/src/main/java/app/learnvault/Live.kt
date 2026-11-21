@@ -50,9 +50,14 @@ class LiveSession(
 
     companion object {
         private const val WS = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
-        /** First one is tried first; if Google says "model not found" we move to the next. */
-        val MODELS = listOf("models/gemini-3.1-flash-live-preview", "models/gemini-3.8-live")
+        /**
+         * Google shut down gemini-3.1-flash-live-preview on 17 Nov 2026. A shut-down model does not answer with an error,
+         * it just stays silent, so the app sat on "Connecting" forever. gemini-3.8-live is the replacement.
+         */
+        val MODELS = listOf("models/gemini-3.8-live")
         private const val RENEW_MS = 9 * 60 * 1000L
+        /** If Google has not said "setupComplete" by then, the connection is treated as failed instead of waiting forever. */
+        private const val SETUP_WAIT_MS = 9000L
         private val http = OkHttpClient.Builder()
             .readTimeout(0, TimeUnit.MILLISECONDS)
             .connectTimeout(8, TimeUnit.SECONDS)
@@ -66,6 +71,7 @@ class LiveSession(
     private val stopped = AtomicBoolean(false)
     private var modelIx = 0
     private var attempts = 0
+    private var silentTries = 0
 
     // what was said, so a renewed connection can carry on the same conversation
     private val lines = ArrayList<String>()
@@ -125,6 +131,19 @@ class LiveSession(
                 failed(t, response?.code ?: 0)
             }
         })
+        // watchdog: connected but Google never answered the setup message
+        val me = ws
+        worker.schedule(Runnable {
+            if (stopped.get() || ready || ws !== me) return@Runnable
+            silentTries++
+            if (silentTries >= 2) {
+                ws = null   // the cancelled socket's callbacks are then ignored, so they cannot hide the message below
+                try { me?.cancel() } catch (e: Exception) { }
+                fatal("Talk is not answering right now. Please try again in a minute.")
+            } else {
+                try { me?.cancel() } catch (e: Exception) { }   // lands in onFailure, which retries once more
+            }
+        }, SETUP_WAIT_MS, TimeUnit.MILLISECONDS)
     }
 
     private fun setupJson(): String {
@@ -205,6 +224,7 @@ class LiveSession(
                 if (!ready) {
                     ready = true
                     attempts = 0
+                    silentTries = 0
                     ev.onState("live", "")
                     startAudio()
                     worker.schedule(Runnable { renew() }, RENEW_MS, TimeUnit.MILLISECONDS)

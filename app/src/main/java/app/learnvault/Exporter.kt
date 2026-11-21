@@ -89,7 +89,8 @@ object Exporter {
     }
 
     private fun safeName(s: String): String {
-        val n = s.replace(Regex("[^\\p{L}\\p{N}._ -]"), "").trim().replace(Regex("\\s+"), "_").take(60)
+        // \p{M}: Hindi vowel signs (matras) are marks; without them the file name lost letters
+        val n = s.replace(Regex("[^\\p{L}\\p{M}\\p{N}._ -]"), "").trim().replace(Regex("\\s+"), "_").take(60)
         return if (n.isEmpty()) "LearnVault" else n
     }
 
