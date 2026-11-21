@@ -280,8 +280,8 @@ object Exporter {
      */
     // Measured from the example PDF (Wikipedia page printed from Chrome): body 12 pt, line pitch 19.5 pt, title 20.4 pt serif,
     // section heading 18 pt serif with a thin grey line, sub-heading 14.4 pt bold, ink #202122, left margin 40.5 pt.
-    private const val TITLE_PT = 20.4f
-    private const val H2_PT = 18f
+    private const val TITLE_PT = 30f   // the Notes screen shows the title at 20 px on a 330 px wide column; that is 30 pt on this 514 pt wide column
+    private const val H2_PT = 20f
     private const val H3_PT = 14.4f
     private const val TEXT_PT = 12f
     private const val SMALL_PT = 10f
@@ -386,7 +386,7 @@ object Exporter {
         }
 
         // title, one detail line, a thin rule: the same order and gaps as the example
-        put(doc.optString("title"), titleP, m, cw, 4f, 0f, false, 27f)
+        put(doc.optString("title"), titleP, m, cw, 4f, 2f, false, 39f)
         put(doc.optString("sub"), metaP, m, cw, 2f, 0f, false, 15f)
         rule(9, 6f, 10f)
 

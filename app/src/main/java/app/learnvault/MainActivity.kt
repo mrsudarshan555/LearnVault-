@@ -68,6 +68,8 @@ class MainActivity : AppCompatActivity() {
         if (!t.isNullOrBlank()) js("window.lvVoice&&lvVoice(" + JSONObject.quote(t) + ")")
     }
     private val notifPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    /** Microphone asked from the Permissions page: just ask, do not start listening. */
+    private val micPermOnly = registerForActivityResult(ActivityResultContracts.RequestPermission()) { js("window.lvRefresh&&lvRefresh()") }
     /** Phone lock: the AI on the lock screen may place calls (CALL_PHONE) and look names up in the contacts (READ_CONTACTS). */
     private val callPerms = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { js("window.lvLockRefresh&&lvLockRefresh()") }
 
@@ -777,7 +779,7 @@ class MainActivity : AppCompatActivity() {
             }
             d.optJSONArray("tags")?.let { tg -> val have = store.get(id)?.optJSONArray("tags"); if (tg.length() > 0 && (have == null || have.length() == 0)) f.put("tags", tg) }
             d.optJSONArray("points")?.let { f.put("points", it) }
-            d.optJSONArray("terms")?.let { f.put("terms", it) }
+            d.optJSONArray("terms")?.let { f.put("terms", cleanTerms(it)) }
             d.optJSONArray("sections")?.let { f.put("sections", it) }
             d.optJSONArray("todo")?.let { f.put("todo", it) }
             if (d.optString("sh").isNotBlank()) f.put("sh", d.optString("sh").take(40))
@@ -1076,6 +1078,9 @@ class MainActivity : AppCompatActivity() {
         /** id of one alarm, or "all". Returns how many were removed. */
         @JavascriptInterface fun cancelAlarm(id: String): Int = Alarms.cancel(applicationContext, id)
         /** Settings: "AI voice" / "Phone voice" / "Ring only", and the name the alarm says. */
+        /** The quiz questions the ringing alarm asks, and how many must be right (0 = off). */
+        @JavascriptInterface fun setAlarmQs(json: String) { store.alarmQs = json.take(120000) }
+        @JavascriptInterface fun setAlarmQuiz(n: Int) { store.alarmQuizN = n.coerceIn(0, 50) }
         @JavascriptInterface fun setAlarmCfg(mode: String, name: String) { if (AlarmVoice.setCfg(applicationContext, mode, name)) AlarmVoice.prepareAsync(applicationContext) }
         /** What the alarm needs from the phone: exact alarms, battery, the lock-screen screen, notifications. */
         @JavascriptInterface fun alarmStatus(): String {
@@ -1085,6 +1090,8 @@ class MainActivity : AppCompatActivity() {
             val full = if (Build.VERSION.SDK_INT >= 34) nm.canUseFullScreenIntent() else true
             return JSONObject().put("exact", Alarms.canExact(c)).put("battery", pm.isIgnoringBatteryOptimizations(c.packageName))
                 .put("fullscreen", full).put("notifications", androidx.core.app.NotificationManagerCompat.from(c).areNotificationsEnabled())
+                .put("access", StudyLock.isAccessibilityOn(c)).put("overlay", this@MainActivity.canOverlay())
+                .put("mic", ContextCompat.checkSelfPermission(c, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
                 .put("sdk", Build.VERSION.SDK_INT).toString()
         }
         /** Opens the phone's own page: "exact", "battery", "fullscreen" or "app" (the app's settings). */
@@ -1093,6 +1100,10 @@ class MainActivity : AppCompatActivity() {
                 val pkg = android.net.Uri.parse("package:" + packageName)
                 val tries = ArrayList<Intent>()
                 if (which == "exact" && Build.VERSION.SDK_INT >= 31) tries.add(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg))
+                if (which == "access") tries.add(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                if (which == "overlay") { waitingOverlay = true; tries.add(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkg)) }
+                if (which == "mic") { if (android.os.Build.VERSION.SDK_INT >= 23) { micPermOnly.launch(Manifest.permission.RECORD_AUDIO); return@runOnUiThread } }
+                if (which == "notif" && android.os.Build.VERSION.SDK_INT >= 33) { notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS); return@runOnUiThread }
                 if (which == "battery") { tries.add(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg)); tries.add(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
                 if (which == "fullscreen" && Build.VERSION.SDK_INT >= 34) tries.add(Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pkg))
                 tries.add(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
@@ -1175,6 +1186,10 @@ class MainActivity : AppCompatActivity() {
             return e ?: "ok"
         }
         @JavascriptInterface fun setLockStrict(on: Boolean): String = StudyLock.setStrict(applicationContext, on) ?: "ok"
+        /** "Lock these apps": the apps that can be picked, the saved rule, and saving it. */
+        @JavascriptInterface fun getInstalledApps(): String = try { AppLock.installed(applicationContext).toString() } catch (e: Throwable) { "[]" }
+        @JavascriptInterface fun getAppLock(): String = AppLock.status(applicationContext).toString()
+        @JavascriptInterface fun setAppLock(json: String): String = AppLock.save(applicationContext, json) ?: "ok"
         private fun askLockNotification() {
             if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 runOnUiThread { try { notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS) } catch (e: Exception) { } }
@@ -1427,7 +1442,7 @@ class MainActivity : AppCompatActivity() {
             try {
                 val j = JSONObject(json)
                 val f = JSONObject()
-                for (k in listOf("title", "summary", "points", "terms", "why")) if (j.has(k)) f.put(k, j.get(k))
+                for (k in listOf("title", "summary", "points", "terms", "why")) if (j.has(k)) f.put(k, if (k == "terms" && j.optJSONArray(k) != null) cleanTerms(j.optJSONArray(k)!!) else j.get(k))
                 f.put("ai", 1).put("aiErr", 0).put("edited", 1)
                 store.update(id, f)
             } catch (e: Exception) { }
@@ -1565,4 +1580,21 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) { }
         }
     }
+}
+
+/** Every word in a note's "terms" list must have a word and a meaning, so the PDF never prints "undefined". */
+fun cleanTerms(src: org.json.JSONArray): org.json.JSONArray {
+    val out = org.json.JSONArray()
+    for (i in 0 until src.length()) {
+        val x = src.opt(i)
+        var w = ""; var m = ""
+        if (x is JSONObject) {
+            w = x.optString("w").ifBlank { x.optString("term").ifBlank { x.optString("word") } }.trim()
+            m = x.optString("m").ifBlank { x.optString("meaning").ifBlank { x.optString("definition") } }.trim()
+        } else if (x is String) w = x.trim()
+        if (w.isEmpty() || w == "null" || w == "undefined") continue
+        if (m == "null" || m == "undefined") m = ""
+        out.put(JSONObject().put("w", w).put("m", m))
+    }
+    return out
 }

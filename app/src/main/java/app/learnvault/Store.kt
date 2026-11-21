@@ -143,6 +143,14 @@ class Store(ctx: Context) {
     var dues: String
         get() = sp.getString("dues", "[]") ?: "[]"
         set(v) { sp.edit().putString("dues", v).apply() }
+    /** Quiz questions the ringing alarm asks (JSON array of {q,o,a}), refreshed by the page whenever the questions change */
+    var alarmQs: String
+        get() = sp.getString("alarm_qs", "[]") ?: "[]"
+        set(v) { sp.edit().putString("alarm_qs", v).apply() }
+    /** How many quiz answers must be right before an alarm can be stopped. 0 = plain Stop button. */
+    var alarmQuizN: Int
+        get() = sp.getInt("alarm_quiz_n", 15)
+        set(v) { sp.edit().putInt("alarm_quiz_n", v).apply() }
     /** Which speech model the audio tracking uses: "hi" (Hindi / Hinglish) or "en" (Indian English) */
     var speechLang: String
         get() = sp.getString("slang", "hi") ?: "hi"

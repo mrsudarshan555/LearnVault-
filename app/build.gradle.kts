@@ -13,7 +13,7 @@ android {
         targetSdk = 34
         // versionCode goes up by itself on every GitHub build (run number), so every new APK installs over the old one as an update.
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
-        versionName = "4.18"
+        versionName = "4.32"
         // Vosk and JNA ship native libraries for 4 processor types. Phones need only these two: this cuts the app by about half.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }

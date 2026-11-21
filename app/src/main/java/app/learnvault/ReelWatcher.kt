@@ -10,6 +10,13 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.widget.Toast
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.media.AudioManager
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.WindowManager
+import android.widget.TextView
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.content.ContextCompat
@@ -156,6 +163,7 @@ class ReelWatcher : AccessibilityService() {
     }
 
     private fun leave() {
+        holdEnd(false)
         inReel = false; inVideo = false; curKey = ""; candKey = ""; inAd = false
         curItem = ""; curV = null; lastTickAt = 0L
         try { ReelSessions.end(applicationContext) } catch (e: Throwable) { }
@@ -179,6 +187,7 @@ class ReelWatcher : AccessibilityService() {
 
     /** Judges the reel / short / video that just came on screen, and counts it when it is not for the goal. */
     private fun judgeItem(key: String, platform: String, author: String, title: String, countIt: Boolean) {
+        holdEnd(false)
         curItem = key; curV = null
         if (guardMode() == 0) {
             if (countIt && StudyLock.reelSeen(this)) burst(200, 1200)
@@ -186,14 +195,81 @@ class ReelWatcher : AccessibilityService() {
         }
         val v = try { GoalGuard.judge(this, platform, author, title) { fin -> h.post { gotVerdict(key, fin, countIt) } } } catch (e: Throwable) { GoalGuard.V.UNKNOWN }
         if (v != null) gotVerdict(key, v, countIt)
+        else if (guardMode() >= 2) holdStart(key)      // Gemini is being asked: keep it paused until the answer comes
     }
 
     private fun gotVerdict(key: String, v: GoalGuard.V, countIt: Boolean) {
         RLog.add("goal check: " + v.name + " | " + key.take(30))
+        if (key == heldKey) holdEnd(!(guardMode() >= 2 && GoalGuard.isBad(this, v)))
         if (key == curItem) curV = v
         // a reel / short that is not known to be for the goal counts toward the limit (also when Gemini could not be asked)
         if (countIt && v != GoalGuard.V.GOOD && v != GoalGuard.V.MID) { if (StudyLock.reelSeen(this)) burst(200, 1200) }
         if (key == curItem && guardMode() >= 2 && GoalGuard.isBad(this, v)) blockNow(key, inVideo)
+    }
+
+    // ---- keep the video paused (and covered) until Gemini has answered ----
+    private var heldKey = ""
+    private var heldPaused = false
+    private var holdView: android.view.View? = null
+    private val holdTimeout = Runnable { holdEnd(true) }
+
+    private fun mediaKey(code: Int) {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+            am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        } catch (e: Throwable) { }
+    }
+
+    private fun holdStart(key: String) {
+        if (!screenOn || heldKey == key) return
+        holdEnd(false)
+        heldKey = key
+        heldPaused = true
+        mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)
+        try {
+            val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            val tv = TextView(this)
+            tv.text = "Checking if this is for your goal…"
+            tv.setTextColor(Color.WHITE)
+            tv.textSize = 16f
+            tv.gravity = Gravity.CENTER
+            tv.setBackgroundColor(0xF2101010.toInt())
+            val lp = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            )
+            wm.addView(tv, lp)
+            holdView = tv
+        } catch (e: Throwable) { holdView = null }
+        h.removeCallbacks(holdTimeout)
+        h.postDelayed(holdTimeout, 8000L)       // never hold longer than 8 s
+    }
+
+    /** [play]: send Play again (the video is for the goal, or Gemini could not answer). Not sent when the video is being closed. */
+    private fun holdEnd(play: Boolean) {
+        h.removeCallbacks(holdTimeout)
+        val v = holdView
+        if (v != null) { try { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(v) } catch (e: Throwable) { } }
+        holdView = null
+        if (heldPaused && play) mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
+        heldPaused = false
+        heldKey = ""
+    }
+
+    // ---- "Lock these apps" ----
+    private var lastAppBlockAt = 0L
+
+    private fun appBlock(p: String) {
+        val now = System.currentTimeMillis()
+        if (now - lastAppBlockAt < 800L) return
+        lastAppBlockAt = now
+        val label = try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(p, 0)).toString() } catch (e: Throwable) { p }
+        RLog.add("app lock: closed $label")
+        try { Toast.makeText(this, "$label is locked right now.", Toast.LENGTH_SHORT).show() } catch (e: Throwable) { }
+        try { performGlobalAction(GLOBAL_ACTION_HOME) } catch (e: Throwable) { }
     }
 
     /** Closes what is on screen. A reel / short: Back first, Home if it is still there. A video: Home at once (Back would keep it playing small). */
@@ -215,6 +291,7 @@ class ReelWatcher : AccessibilityService() {
         val p = e.packageName?.toString() ?: return
         if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && p != "com.android.systemui") { lastPkg = p; lastPkgAt = System.currentTimeMillis() }
         if (screenOn) scheduleLock(10)
+        if (screenOn && e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && p != "com.android.systemui" && AppLock.blocked(this, p)) { appBlock(p); return }
         if (p !in APPS) {
             // another app came to the front: the reel is over (its screen is never read)
             if ((inReel || inVideo) && e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && p != "com.android.systemui") leave()

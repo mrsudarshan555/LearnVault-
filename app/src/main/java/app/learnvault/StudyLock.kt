@@ -44,7 +44,7 @@ object StudyLock {
     private fun sp(ctx: Context) = ctx.getSharedPreferences("lv_native", Context.MODE_PRIVATE)
 
     private fun empty(): JSONObject = JSONObject()
-        .put("strict", false)
+        .put("strict", true)
         .put("duration_end", 0L)
         .put("reel_until", 0L)
         .put("pause_until", 0L)
@@ -164,7 +164,7 @@ object StudyLock {
             .put("android9", Build.VERSION.SDK_INT >= 28)
             .put("accessibility", isAccessibilityOn(ctx))
             .put("reel_counting", reelCountingOn(ctx))
-            .put("strict", o.optBoolean("strict", false))
+            .put("strict", true)
             .put("admin", isAdminActive(ctx))
             .put("allow_calls", allowCalls(o))
             .put("call_perms", LockCall.hasPerms(ctx))
@@ -283,13 +283,13 @@ object StudyLock {
     private val wasteLock = Any()
     private var wastePending = 0L
 
-    /** The goal guard saw [ms] of watching that is not for the goal. Written to disk every ~10 seconds, not every tick. */
+    /** The goal guard saw [ms] of watching that is not for the goal. Written to disk about every second, so the lock starts the moment the limit is passed. */
     fun wasteTick(ctx: Context, ms: Long) {
         if (ms <= 0L) return
         val flush: Long
         synchronized(wasteLock) {
             wastePending += ms
-            if (wastePending < 10_000L) return
+            if (wastePending < 1_000L) return
             flush = wastePending; wastePending = 0L
         }
         var triggered = false
@@ -345,16 +345,10 @@ object StudyLock {
         return null
     }
 
+    /** Strict lock is always on now. It cannot be switched off; asking to switch it on only checks Device admin. */
     fun setStrict(ctx: Context, on: Boolean): String? {
-        if (on && !isAdminActive(ctx)) return "Turn on Device admin first. Strict lock needs it: it locks at once after each unlock and stops the app from being uninstalled."
-        synchronized(LOCK) {
-            val o = read(ctx)
-            if (!on) strictBusy(o)?.let { return it }
-            o.put("strict", on)
-            if (on) o.put("pause_until", 0L)   // strict mode must not start during a 60 second pause
-            write(ctx, o)
-        }
-        changed(ctx)
+        if (!on) return "Strict lock is always on. It cannot be turned off."
+        if (!isAdminActive(ctx)) return "Turn on Device admin first. Strict lock needs it: it locks at once after each unlock and stops the app from being uninstalled."
         return null
     }
 
@@ -413,7 +407,7 @@ object StudyLock {
     /** The text Android shows when someone tries to turn the device admin off. */
     fun adminWarning(ctx: Context): String {
         val o = synchronized(LOCK) { read(ctx) }
-        val running = o.optBoolean("strict", false) && reasonOf(o, System.currentTimeMillis(), Calendar.getInstance()) != null
+        val running = true && reasonOf(o, System.currentTimeMillis(), Calendar.getInstance()) != null
         return if (running) "A STRICT phone lock is running right now. If you turn this off, the phone stops locking and LearnVault can be removed."
         else "Without this the phone lock cannot lock at once, and LearnVault can be uninstalled. Really turn it off?"
     }
@@ -450,7 +444,7 @@ object StudyLock {
      * (Outside its running time, strict mode can be changed again.)
      */
     private fun strictBusy(o: JSONObject): String? {
-        if (!o.optBoolean("strict", false)) return null
+        if (!true) return null
         val now = System.currentTimeMillis()
         val cal = Calendar.getInstance()
         if (reasonOf(o, now, cal) == null) return null
@@ -498,7 +492,7 @@ object StudyLock {
         if (AlarmService.active) return false                              // a ringing alarm must be stoppable
         val km = ctx.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
         if (km?.isKeyguardLocked == true) return false
-        val strict = o.optBoolean("strict", false)
+        val strict = true
         var front = try { ReelWatcher.frontPkg() } catch (e: Throwable) { "" }
         if (justUnlocked && front.lowercase(Locale.US) == "com.android.systemui") front = ""    // unlock animation: it is the home screen
         if (front.isNotEmpty() && (if (strict) isSafeStrict(front, allowCalls(o)) else isSafe(front))) return false
@@ -543,7 +537,7 @@ object StudyLock {
             pkg = if (fb.isNotEmpty() && fb.lowercase(Locale.US) != "com.android.systemui") fb else "home-after-unlock"
         }
         if (pkg.isEmpty()) return false
-        if (if (o.optBoolean("strict", false)) isSafeStrict(pkg, allowCalls(o)) else isSafe(pkg)) return false
+        if (if (true) isSafeStrict(pkg, allowCalls(o)) else isSafe(pkg)) return false
         synchronized(lastTries) {
             if (lastTries.size >= 3) return false
             lastTries.addLast(now)
@@ -616,7 +610,7 @@ object StudyLock {
     }
 
     private fun hint(o: JSONObject): String =
-        if (o.optBoolean("strict", false)) " Strict: it cannot be stopped. Need a call? Tap Call." else " Need a call? Tap Call."
+        if (true) " Strict: it cannot be stopped. Need a call? Tap Call." else " Need a call? Tap Call."
 
     fun refreshNotification(ctx: Context) {
         val now = System.currentTimeMillis()
@@ -635,7 +629,7 @@ object StudyLock {
         val title: String
         val text: String
         run {
-            title = if (o.optBoolean("strict", false)) "Phone lock is on (strict)" else "Phone lock is on"
+            title = if (true) "Phone lock is on (strict)" else "Phone lock is on"
             text = when (reason) {
                 "duration" -> "The timer is running. Each time you unlock, the phone locks again." + hint(o)
                 "reels" -> "Reel limit reached: locked for " + r.optInt("minutes", 30) + " minutes." + hint(o)

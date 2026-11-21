@@ -150,19 +150,24 @@ class LiveSession(
         val recap = lines.takeLast(14).joinToString("\n")
         val sys = if (recap.isBlank()) prompt
         else prompt + "\n\nThe connection was just renewed. This is what was said so far, carry on naturally without greeting again:\n" + recap
-        val speech = JSONObject().put(
-            "voice_config",
-            JSONObject().put("prebuilt_voice_config", JSONObject().put("voice_name", voice))
-        )
-        val gen = JSONObject()
-            .put("response_modalities", JSONArray().put("AUDIO"))
-            .put("speech_config", speech)
+        // 1st try: the classic nested layout. If Google stays silent, the 2nd try uses the flat layout from the gemini-3.8-live docs.
+        val flat = silentTries % 2 == 1
         val setup = JSONObject()
             .put("model", MODELS[modelIx])
             .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", sys))))
-            .put("generation_config", gen)
             .put("input_audio_transcription", JSONObject())
             .put("output_audio_transcription", JSONObject())
+        if (flat) {
+            setup.put("response_modalities", JSONArray().put("AUDIO"))
+        } else {
+            val speech = JSONObject().put(
+                "voice_config",
+                JSONObject().put("prebuilt_voice_config", JSONObject().put("voice_name", voice))
+            )
+            setup.put("generation_config", JSONObject()
+                .put("response_modalities", JSONArray().put("AUDIO"))
+                .put("speech_config", speech))
+        }
         if (tools.length() > 0) setup.put("tools", JSONArray().put(JSONObject().put("functionDeclarations", tools)))
         return JSONObject().put("setup", setup).toString()
     }

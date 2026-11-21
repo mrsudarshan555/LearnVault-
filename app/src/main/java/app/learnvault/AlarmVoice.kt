@@ -32,7 +32,7 @@ object AlarmVoice {
     }
 
     // ---------- words, in the chosen language ----------
-    class Words(val alarm: String, val stop: String, val snooze: String, val missed: String, val ringing: String)
+    class Words(val alarm: String, val stop: String, val snooze: String, val missed: String, val ringing: String, val quizHead: String, val quizCount: String, val quizWrong: String)
 
     private fun label(ctx: Context): String {
         val l = try { Store(ctx).lang } catch (e: Throwable) { "Auto" }
@@ -41,9 +41,9 @@ object AlarmVoice {
     }
 
     fun words(ctx: Context): Words = when (label(ctx)) {
-        "Hindi" -> Words("अलार्म", "बंद करें", "5 मिनट बाद", "छूटा हुआ अलार्म", "अलार्म बज रहा है")
-        "Hinglish" -> Words("Alarm", "Band karo", "5 minute baad", "Chhoota hua alarm", "Alarm baj raha hai")
-        else -> Words("Alarm", "Stop", "Snooze 5 min", "Missed alarm", "Alarm is ringing")
+        "Hindi" -> Words("अलार्म", "बंद करें", "5 मिनट बाद", "छूटा हुआ अलार्म", "अलार्म बज रहा है", "अलार्म बंद करने के लिए %d सवाल सही करो", "सही: %d / %d", "गलत। सही जवाब हरे में है")
+        "Hinglish" -> Words("Alarm", "Band karo", "5 minute baad", "Chhoota hua alarm", "Alarm baj raha hai", "Alarm band karne ke liye %d sawaal sahi karo", "Sahi: %d / %d", "Galat. Sahi jawab hare mein hai")
+        else -> Words("Alarm", "Stop", "Snooze 5 min", "Missed alarm", "Alarm is ringing", "Get %d answers right to stop the alarm", "Correct: %d / %d", "Wrong. The right answer is in green")
     }
 
     /** A short sentence for an alarm or a routine session. [subject] may be blank, [topic] is today's topic (may be blank). */

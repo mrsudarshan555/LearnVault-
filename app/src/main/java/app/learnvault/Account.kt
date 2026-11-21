@@ -38,7 +38,13 @@ object Account {
                     override fun onResult(result: GetCredentialResponse) {
                         val c = result.credential
                         if (c is CustomCredential && c.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                            val idToken = try { GoogleIdTokenCredential.createFrom(c.data).idToken } catch (e: Exception) { "" }
+                            var gName = ""; var gPhoto = ""
+                            val idToken = try {
+                                val g = GoogleIdTokenCredential.createFrom(c.data)
+                                gName = g.displayName ?: ""
+                                gPhoto = g.profilePictureUri?.toString() ?: ""
+                                g.idToken
+                            } catch (e: Exception) { "" }
                             if (idToken.isEmpty()) { done(fail("Could not read the Google account")); return }
                             Thread {
                                 val (code, text) = call("", "POST", "/auth/google", JSONObject().put("idToken", idToken).toString())
@@ -47,7 +53,7 @@ object Account {
                                     val st = Store(act)
                                     st.session = j.optString("token")
                                     st.uid = j.optString("uid")
-                                    done(JSONObject().put("ok", true).put("name", j.optString("name")).put("email", j.optString("email")).toString())
+                                    done(JSONObject().put("ok", true).put("name", j.optString("name").ifBlank { gName }).put("email", j.optString("email")).put("photo", gPhoto).toString())
                                 } else done(fail(if (code == 0) "No internet. Try again." else "Sign-in was not accepted by the server ($code)"))
                             }.start()
                         } else done(fail("Unexpected sign-in answer"))
