@@ -519,6 +519,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        LockCover.hide()
+        FocusSfx.warm(applicationContext)
         try { FocusGuard.expireIfDue(applicationContext) } catch (e: Throwable) { }
         try {
             val miss = Alarms.missedTime(applicationContext)
@@ -1218,6 +1220,7 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread { try { if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } catch (e: Throwable) { } }
         }
         /** navigator.vibrate is blocked in the WebView without a tap: buzz from here. */
+        @JavascriptInterface fun focusSfx(name: String) { FocusSfx.play(applicationContext, name) }
         @JavascriptInterface fun focusBuzz() {
             try {
                 val v = getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
@@ -1271,6 +1274,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun getTrkApps(): String = try { store.trkApps } catch (e: Throwable) { "[]" }
         @JavascriptInterface fun setTrkApps(json: String): String = try { val a = JSONArray(json); store.trkApps = a.toString(); "ok" } catch (e: Throwable) { "bad" }
         @JavascriptInterface fun getInstalledApps(): String = try { AppLock.installed(applicationContext).toString() } catch (e: Throwable) { "[]" }
+        @JavascriptInterface fun getAppIcons(): String = try { AppLock.icons(applicationContext).toString() } catch (e: Throwable) { "{}" }
         @JavascriptInterface fun getAppLock(): String = AppLock.status(applicationContext).toString()
         @JavascriptInterface fun setAppLock(json: String): String = AppLock.save(applicationContext, json) ?: "ok"
         private fun askLockNotification() {

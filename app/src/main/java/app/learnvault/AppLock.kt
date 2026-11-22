@@ -2,6 +2,11 @@ package app.learnvault
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.util.Base64
+import java.io.ByteArrayOutputStream
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
@@ -133,4 +138,32 @@ object AppLock {
         for (r in rows) out.put(JSONObject().put("p", r.first).put("n", r.second))
         return out
     }
+
+    private val iconCache = HashMap<String, String>()
+
+    /** {package: "data:image/png;base64,..."} for the apps in [installed], so the page can show real icons. Kept in memory after the first call. */
+    fun icons(ctx: Context): JSONObject {
+        val pm = ctx.packageManager
+        val out = JSONObject()
+        val arr = installed(ctx)
+        for (i in 0 until arr.length()) {
+            val p = arr.getJSONObject(i).getString("p")
+            var c = synchronized(iconCache) { iconCache[p] }
+            if (c == null) { c = encodeIcon(pm, p); if (c != null) synchronized(iconCache) { iconCache[p] = c } }
+            if (c != null) out.put(p, c)
+        }
+        return out
+    }
+
+    private fun encodeIcon(pm: PackageManager, p: String): String? = try {
+        val d = pm.getApplicationIcon(p)
+        val sz = 72
+        val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+        d.setBounds(0, 0, sz, sz)
+        d.draw(Canvas(bmp))
+        val bo = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.PNG, 100, bo)
+        bmp.recycle()
+        "data:image/png;base64," + Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP)
+    } catch (e: Throwable) { null }
 }

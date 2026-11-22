@@ -1,3 +1,16 @@
+# LearnVault v4.49.7: क्या बदला
+- Export की PDF font वाली जगह पर goal का डिब्बा (ज़रूरी)। goal भरे बिना कोई export नहीं होता, रोज़ का अपने-आप बनने वाला PDF भी नहीं।
+- Lock these apps: समय वाले दोनों डिब्बे हटे। ऐप अब असली आइकन के साथ, एक पंक्ति में 4 के ग्रिड में।
+
+# LearnVault v4.49.6: क्या बदला (Focus mode)
+- वापसी की रोक 250ms से 40ms, और accessibility का notificationTimeout 300 से 30ms।
+- Study Mode में YouTube फीड के जो थंबनेल goal के नहीं हैं, उन पर 🔒 वाली टाइल (FeedLock.kt)। जाँच होने तक भी बंद रहता है।
+- Study Mode में ब्राउज़र में YouTube, Instagram, TikTok, Facebook बंद (पता-पट्टी पढ़कर)।
+
+# LearnVault v4.49.5: क्या बदला (Focus mode)
+- regain की बिना-ब्रांडिंग वाली आवाज़ें जुड़ीं (res/raw): session start, break, timer end, lock snap, unlock। नई फ़ाइल FocusSfx.kt।
+- फोकस शुरू करने पर स्क्रीन तुरंत खुलती है; phone के rules उसके ठीक बाद लगते हैं (पहले पहले लगते थे, तब स्क्रीन खुलती थी)।
+- लॉक वाली स्क्रीन (LockCover.kt): home / blocked app / Shorts / goal से बाहर के वीडियो पर तुरंत भूरा पर्दा + 🔒 आता है, फिर वापस भेजा जाता है। वापसी का इंतज़ार 900ms से 250ms हुआ।
 # LearnVault v4.33: क्या बदला
 
 - **होम स्क्रीन हल्की:** ऊपर अब 4 कार्ड हैं: Add a link, Focus: one task, Quiz me, Revise। "Photo → note", "Open a PDF" और "Ask your memory" होम से हट गए और Settings > Tools में हैं। "Progress and reports" अब "Watched as" के 3 डिब्बों और Total notes / Topics के बीच है। "Reel limit per day", "My routine", "Phone lock" वाला डिब्बा सबसे नीचे, "Transform educational" बैनर के ठीक ऊपर है।

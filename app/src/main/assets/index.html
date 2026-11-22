@@ -1314,7 +1314,7 @@ function human(t){const now=Date.now(),m=Math.floor((now-t)/60000),d0=new Date()
 
 /* ----- the format picker in onboarding ----- */
 const PLEN=()=>S.cfg.pdflen==='short'?'short':'detail';
-const BGTG=()=>'<div class="v3lbl" style="margin:0 0 6px">PDF font</div><div class="chips" style="margin:0 0 4px">'+PVF.map(f=>'<button class="chip'+((S.cfg.pdffont||'notes')===f[0]?' on':'')+'" data-a="pvfontset:'+f[0]+'">'+f[1]+'</button>').join('')+'</div><div class="grey" style="font-size:12px;margin:0 0 12px">Notes style = the same title look as in your Notes. Applies to PDF, HTML and the other files.</div><div class="v3lbl" style="margin:0 0 6px">PDF length</div><div class="chips" style="margin:0 0 12px"><button class="chip'+(PLEN()==='short'?' on':'')+'" data-a="pdflen:short">Short</button><button class="chip'+(PLEN()==='detail'?' on':'')+'" data-a="pdflen:detail">Detailed</button></div><div class="grey" style="font-size:12px;margin:-4px 0 12px">Short = summary and key points only. Detailed (default) = everything: sections, words to know, extra notes.</div>'+'<div class="v3tg"><span>Page background</span><button class="v3sw'+(S.cfg.pdfbg?' on':'')+'" data-a="pdfbg" aria-label="Page background"></button></div>'+'<div class="v3tg"><span>Write the “outside the video” note</span><button class="v3sw'+(S.cfg.pdfnote!==false?' on':'')+'" data-a="pdfnote" aria-label="Write the outside the video note"></button></div><div class="grey" style="font-size:12px;margin:-2px 0 10px">On by default. When a note adds something that was not in the video, it is written in a soft box. Turn this off if you will print the PDF as a book page; the box is left out.</div>';
+const BGTG=()=>'<div class="v3lbl" style="margin:0 0 6px">Your goal <span style="color:#e5484d">(required)</span></div><input id="gq" value="'+esc(S.goal||'')+'" placeholder="For example: UPSC, coding, video editing" autocomplete="off" maxlength="80" style="margin-bottom:8px"><div class="grey" style="font-size:12px;margin:0 0 10px">'+(S.goal?'Your notes and PDFs are made for this goal.':'Fill your goal first. Nothing can be exported until it is saved.')+'</div><button class="chip on" data-a="goalsave2" style="margin:0 0 14px">Save goal</button><div class="v3lbl" style="margin:0 0 6px">PDF length</div><div class="chips" style="margin:0 0 12px"><button class="chip'+(PLEN()==='short'?' on':'')+'" data-a="pdflen:short">Short</button><button class="chip'+(PLEN()==='detail'?' on':'')+'" data-a="pdflen:detail">Detailed</button></div><div class="grey" style="font-size:12px;margin:-4px 0 12px">Short = summary and key points only. Detailed (default) = everything: sections, words to know, extra notes.</div>'+'<div class="v3tg"><span>Page background</span><button class="v3sw'+(S.cfg.pdfbg?' on':'')+'" data-a="pdfbg" aria-label="Page background"></button></div>'+'<div class="v3tg"><span>Write the “outside the video” note</span><button class="v3sw'+(S.cfg.pdfnote!==false?' on':'')+'" data-a="pdfnote" aria-label="Write the outside the video note"></button></div><div class="grey" style="font-size:12px;margin:-2px 0 10px">On by default. When a note adds something that was not in the video, it is written in a soft box. Turn this off if you will print the PDF as a book page; the box is left out.</div>';
 const BGW=h=>S.cfg.pdfbg?'<div class="v3bgw">'+h+'</div>':h;
 function demoHtml(f,d){const H=d.H,P=d.P;
  if(f==='pdf')return BGW('<div class="v3paper"><div class="v3bar"></div><div class="serif" style="font-size:16px;font-weight:600;margin-top:4px">'+esc(d.T)+'</div><div class="v3m">LearnVault · '+H.r[0]+' · YouTube</div><hr class="v3r"><div class="v3h">'+H.sum+'</div><p>'+esc(d.S)+'</p><div class="v3h">'+H.pts+'</div><ul>'+P.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul><div class="v3h">'+H.terms+'</div><p><b>'+esc(d.W[0])+'</b> — '+esc(d.W[1])+'</p><div class="v3ft">LearnVault · '+H.page+' 1 '+H.of+' 1</div></div>');
@@ -1404,7 +1404,8 @@ function buildDoc(items,notes,title){LASTDOC={items:(items||[]).map(x=>x.id),not
  if(notes.length){B.push({t:'h2',s:H.notes+' ('+notes.length+')'});
   notes.forEach(n=>{B.push({t:'h3',s:n.title||''});B.push({t:'meta',s:[dt(n.t),n.folder||''].filter(Boolean).join(' · ')+tg(n)});B.push({t:'p',s:n.body||''})})}
  return {title:title,sub:(S.goal?H.goal+': '+S.goal:''),blocks:B,foot:'LearnVault',pageWord:H.page,ofWord:H.of,lang:G}}
-function sendExport(doc,fmt){if(doc){doc.bg=!!S.cfg.pdfbg;doc.note=S.cfg.pdfnote!==false;doc.font=S.cfg.pdffont||'notes';PDFV.doc=doc}if(!doc){toast(AIK?'The note is not written yet. Open it and tap “Write summary again”.':'Add your Gemini key in Settings so the note can be written first');return}try{PDFV.src=LASTDOC||{items:[],notes:[]};const fc=fmt||fcode();Android.exportDoc(fc,JSON.stringify(doc));toast('Making your '+(fmt?fmt.toUpperCase():(S.cfg.fmt||'PDF'))+'…')}catch(e){toast('Export works in the Android app')}}
+function goalNeed(){$('#dlg').innerHTML='<div class="box"><div class="serif" style="font-size:24px">Fill your goal first</div><p class="grey" style="font-size:13.5px;line-height:1.5;margin:8px 0 12px">Your goal is needed before anything can be exported, so the notes are made for it.</p><input id="gq" placeholder="For example: UPSC, coding, video editing" autocomplete="off" maxlength="80" style="margin-bottom:14px"><button class="pill full" data-a="goalsave">Save goal</button><button class="pill full" data-a="dlgno" style="margin-top:10px;background:var(--chip);color:var(--ink);box-shadow:none;border:1px solid var(--line)">Cancel</button></div>';$('#dlg').classList.add('open')}
+function sendExport(doc,fmt){if(!S.goal){toast('Fill your goal first');goalNeed();return}if(doc){doc.bg=!!S.cfg.pdfbg;doc.note=S.cfg.pdfnote!==false;doc.font=S.cfg.pdffont||'notes';PDFV.doc=doc}if(!doc){toast(AIK?'The note is not written yet. Open it and tap “Write summary again”.':'Add your Gemini key in Settings so the note can be written first');return}try{PDFV.src=LASTDOC||{items:[],notes:[]};const fc=fmt||fcode();Android.exportDoc(fc,JSON.stringify(doc));toast('Making your '+(fmt?fmt.toUpperCase():(S.cfg.fmt||'PDF'))+'…')}catch(e){toast('Export works in the Android app')}}
 function doExport(sc){const fd=t=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});let items,notes,title;
  if(sc==='day'){const d0=new Date();d0.setHours(0,0,0,0);const a=d0.getTime()-(6-S.day)*864e5,b=a+864e5;items=ITEMS.filter(x=>x.t>=a&&x.t<b);notes=S.notes.filter(n=>n.t>=a&&n.t<b);title='LearnVault · '+fd(a)}
  else{items=ITEMS.slice();notes=S.notes.slice();title='LearnVault · '+fd(Date.now())}
@@ -1429,7 +1430,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
   case 'pvedx':$('#pved').classList.remove('open');break;
   case 'pvedsave':pvEditSave();break;
   case 'pvfont':S.cfg.pdffont=arg;save();pvEfChips();break;
-  case 'pvfontset':S.cfg.pdffont=arg;save();keepPg();break;
+  case 'goalsave2':{const v=((document.getElementById('gq')||{}).value||'').trim().slice(0,80);if(!v){toast('Fill your goal first');break}S.goal=v;save();try{Android.setGoal&&Android.setGoal(v)}catch(e){}toast('Goal saved');keepPg();break}
   case 'pvfontc':{const k=PVF.map(x=>x[0]),c=S.cfg.pdffont||'notes';S.cfg.pdffont=k[(k.indexOf(c)+1)%k.length];save();pvRedo();break}
   case 'ofmt':S.cfg.fmt=arg;save();keep();break;
   case 'qset':{const q=$('#q');if(q){q.value=arg;doSearch();q.blur()}break}
@@ -2379,7 +2380,7 @@ function goalAsk(){if(S.goal||!S.ob||LS('lv_goalask')==='1'||!ITEMS.some(x=>x.ai
    It runs when LearnVault opens, and catches up on days it missed (up to 7 days back, at most 3 files each time). ----- */
 var AUTODAY='';
 function autoSaveDaily(){try{
- if(S.cfg.autoOff||!window.Android||!Android.exportAuto)return;
+ if(S.cfg.autoOff||!window.Android||!Android.exportAuto||!S.goal)return;
  const done=S.cfg.autoDone=S.cfg.autoDone||{},d0=new Date();d0.setHours(0,0,0,0);const today=d0.getTime();let made=0;
  for(let k=1;k<=7&&made<3;k++){const a=today-k*864e5,b=a+864e5,key=String(a);if(done[key])continue;
   const items=ITEMS.filter(x=>x.t>=a&&x.t<b&&x.summary).sort((p,q)=>p.t-q.t),notes=S.notes.filter(n=>n.t>=a&&n.t<b).sort((p,q)=>p.t-q.t);
@@ -2771,20 +2772,21 @@ TT.applock='Lock these apps';
 PGS.applock=()=>{
  let st={};try{st=JSON.parse(Android.getAppLock())}catch(e){return '<p class="grey">App lock works in the Android app.</p>'}
  let apps=[];try{apps=JSON.parse(Android.getInstalledApps())}catch(e){}
+ let ic={};try{ic=JSON.parse(Android.getAppIcons())}catch(e){}
  const sel=new Set(st.pkgs||[]),dis=st.active?' disabled':'';
  let h='<p class="grey" style="font-size:13.5px;line-height:1.55;margin:0 0 12px">Pick the apps you cannot resist. While the rule is on, opening one sends you straight back to the home screen. Phone, contacts, clock, Settings and LearnVault are never locked. LearnVault must be turned on in Accessibility.</p>';
  if(st.active)h+='<div style="margin-bottom:12px;padding:10px 12px;border-radius:12px;background:rgba(229,72,77,.18);font-size:13px;line-height:1.45;font-weight:600">App lock is running now. It cannot be changed until it ends.</div>';
- h+='<div class="v3lbl" style="margin-top:0">Only between (leave empty for all day)</div><div class="row" style="gap:10px"><input type="time" id="aplf" value="'+esc(st.from||'')+'"'+dis+'><input type="time" id="aplt" value="'+esc(st.to||'')+'"'+dis+'></div>';
+ /* all day: the time box was removed; the timer is set when a strict session starts */
  h+='<div class="v3lbl">Apps ('+apps.length+')</div>';
  if(!apps.length)h+='<div class="grey" style="font-size:13px">No apps found.</div>';
- else h+='<div class="card" style="padding:4px 14px">'+apps.map(a=>'<label class="row" style="gap:12px;align-items:center;padding:10px 0"><input type="checkbox" class="aplk" value="'+esc(a.p)+'"'+(sel.has(a.p)?' checked':'')+dis+' style="width:20px;height:20px;flex:none;margin:0"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14.5px">'+esc(a.n)+'</span></label>').join('')+'</div>';
+ else h+='<style>.apg{display:grid;grid-template-columns:repeat(4,1fr);gap:16px 6px}.apt{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}.apt input{position:absolute;opacity:0;pointer-events:none}.apt img,.apt .aic{width:54px;height:54px;border-radius:14px;background:var(--chip);display:grid;place-content:center;font-weight:600;font-size:20px}.apt span{font-size:11.5px;line-height:1.2;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}.apt .ck{display:none;position:absolute;top:-5px;left:calc(50% + 10px);width:21px;height:21px;border-radius:50%;background:var(--orange);color:#fff;font-style:normal;font-size:13px;line-height:21px;text-align:center}.apt input:checked~.ck{display:block}.apt input:checked~img,.apt input:checked~.aic{outline:3px solid var(--orange);outline-offset:2px}.apt input:disabled~img,.apt input:disabled~.aic,.apt input:disabled~span{opacity:.55}</style><div class="card" style="padding:16px 8px"><div class="apg">'+apps.map(a=>'<label class="apt"><input type="checkbox" class="aplk" value="'+esc(a.p)+'"'+(sel.has(a.p)?' checked':'')+dis+'>'+(ic[a.p]?'<img alt="" src="'+ic[a.p]+'">':'<div class="aic">'+esc((a.n||'?').slice(0,1).toUpperCase())+'</div>')+'<span>'+esc(a.n)+'</span><i class="ck">\u2713</i></label>').join('')+'</div></div>';
  h+='<button class="pill full" data-a="vx:aplsave" style="margin-top:16px"'+dis+'>Save</button>';
  if(st.on&&!st.active)h+='<button class="chip dk" data-a="vx:aploff" style="margin-top:10px">Turn app lock off</button>';
  return h};
 function apAct(k){
  if(k==='applock'){pg('applock');return}
  const off=k==='aploff',pk=off?[]:Array.from(document.querySelectorAll('.aplk:checked')).map(x=>x.value);
- const f=off?'':((document.getElementById('aplf')||{}).value||''),t=off?'':((document.getElementById('aplt')||{}).value||'');
+ const f='',t='';
  let r='na';try{r=Android.setAppLock(JSON.stringify({on:pk.length>0,pkgs:pk,from:f,to:t}))}catch(x){}
  toast(r==='ok'?(pk.length?'App lock saved':'App lock is off'):(r==='na'?'App lock works in the Android app':r));
  pg(r==='ok'?'lock':'applock')}
@@ -2970,8 +2972,9 @@ function start(skip){if(F.mode==='stopwatch')F.strict=false;
  close();const sw=F.mode==='stopwatch';
  RUN=sw?{m:'sw',ph:'f',acc:0,st:Date.now(),bl:F.sbk,end:0,pa:null,strict:F.strict,vib:F.vib}:{m:F.mode,P:phases(),i:0,end:0,pa:null,strict:F.strict,vib:F.vib};
  RUN.lb=(F.label||'').trim();if(!sw)RUN.end=Date.now()+RUN.P[0][1];
- if(anyRule()){try{const r=Object.assign(rules(),{until:endAt(RUN)});const o=Android.focusStart(JSON.stringify(r));if(o==='ok')RUN.g=1;else if(o){toast(o);RUN=null;return}}catch(e){toast('These rules work in the Android app')}}
- sr();wake(true);show()}
+ sfx('start');sr();wake(true);show();
+ if(anyRule()){setTimeout(()=>{if(!RUN)return;try{const r=Object.assign(rules(),{until:endAt(RUN)});const o=Android.focusStart(JSON.stringify(r));if(o==='ok')RUN.g=1;else if(o){toast(o);RUN=null;clearInterval(TK);wake(false);fr.classList.remove('open');sr()}}catch(e){toast('These rules work in the Android app')}},0)}}
+const sfx=n=>{try{Android.focusSfx(n)}catch(e){}};
 const C=2*Math.PI*118;
 function show(){fr.classList.add('open');draw();clearInterval(TK);TK=setInterval(tick,500);tick()}
 function draw(){const R=RUN;if(!R){fr.classList.remove('open');return}
@@ -2980,18 +2983,18 @@ function draw(){const R=RUN;if(!R){fr.classList.remove('open');return}
  (fin?'<div class="row2"><button class="pill" data-r="close">Done</button></div>':'<div class="row2">'+(R.strict?'':'<button class="pill" data-r="pause" id="frp">Pause</button>')+(R.m==='sw'&&R.ph==='f'&&R.bl>0?'<button class="chip dk" data-r="brk" style="height:56px">Take break</button>':'')+'<button class="chip dk" data-r="end" style="height:56px">'+(R.strict?'End with quiz':'End')+'</button>'+'</div>'+(R.strict?'<div class="nt">Strict mode is on. You can end early only by passing a quiz: 20 questions, 15 right.</div>':'')+'<div class="row2" style="margin-top:6px"><button class="chip dk" data-r="call" style="height:44px">Emergency call</button></div>')}
 const mmss=ms=>{const s=Math.max(0,Math.ceil(ms/1000)),h=Math.floor(s/3600);return(h?h+':':'')+p2(Math.floor(s%3600/60))+':'+p2(s%60)};
 function buzz(){if(RUN&&RUN.vib){let nat=false;try{Android.focusBuzz();nat=true}catch(e){}if(!nat){try{navigator.vibrate&&navigator.vibrate([300,150,300])}catch(e){}}}}
-function finish(){buzz();RUN.done=true;stAdd(Math.round(focMs(RUN)/60000));gstop();sr();wake(false);draw();tick()}
+function finish(){buzz();sfx('end');RUN.done=true;stAdd(Math.round(focMs(RUN)/60000));gstop();sr();wake(false);draw();tick()}
 function tick(){const R=RUN;if(!R)return;const now=Date.now(),$e=id=>document.getElementById(id);if(!$e('frt'))return;
  let t,pr,lab,nx='';
  if(R.done){t='Done';pr=1;lab='Session complete';nx='Well done. Take a moment, you earned it.'}
  else if(R.m==='sw'){if(R.ph==='f'){const el=R.acc+(R.pa!=null?0:now-R.st);t=mmss(el).replace(/^(\d\d:\d\d)$/,'$1');pr=(el%60000)/60000;lab='Stopwatch';nx=R.bl>0?pl(R.bl,'break')+' left':'No breaks left'}
-  else{const left=R.pa!=null?R.pa:R.end-now;if(left<=0){R.ph='f';R.acc=R.acc;R.st=now;buzz();gsync();sr();draw();return}t=mmss(left);pr=1-left/(F.bd*60000);lab='Break';nx='Back to focus after this'}}
- else{const left=R.pa!=null?R.pa:R.end-now,p=R.P[R.i];if(left<=0){if(R.i>=R.P.length-1){finish();return}while(R.i<R.P.length-1&&R.end<=now){R.i++;R.end+=R.P[R.i][1]}if(R.end<=now){finish();return}buzz();gsync();sr();draw();return}
+  else{const left=R.pa!=null?R.pa:R.end-now;if(left<=0){R.ph='f';R.acc=R.acc;R.st=now;buzz();sfx('break');gsync();sr();draw();return}t=mmss(left);pr=1-left/(F.bd*60000);lab='Break';nx='Back to focus after this'}}
+ else{const left=R.pa!=null?R.pa:R.end-now,p=R.P[R.i];if(left<=0){if(R.i>=R.P.length-1){finish();return}while(R.i<R.P.length-1&&R.end<=now){R.i++;R.end+=R.P[R.i][1]}if(R.end<=now){finish();return}buzz();sfx('break');gsync();sr();draw();return}
   t=mmss(left);pr=1-left/p[1];lab=p[0]==='f'?'Focus':'Break';const q=R.P[R.i+1];nx=q?'Next: '+(q[0]==='f'?'Focus ':'Break ')+Math.round(q[1]/60000)+' min':'Last one. Almost there.'}
  $e('frt').textContent=t;$e('frl').textContent=lab;$e('frn').textContent=nx;$e('frc').setAttribute('stroke-dashoffset',C*(1-pr));$e('frs').textContent=R.pa!=null?'Paused':''}
 fr.addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(!b||!RUN)return;const a=b.dataset.r,now=Date.now(),R=RUN;
  if(a==='pause'){if(R.pa==null){R.pa=R.m==='sw'&&R.ph==='f'?0:R.end-now;if(R.m==='sw'&&R.ph==='f')R.acc+=now-R.st;document.getElementById('frp').textContent='Resume'}else{if(R.m==='sw'&&R.ph==='f')R.st=now;else R.end=now+R.pa;R.pa=null;document.getElementById('frp').textContent='Pause'}gsync();sr();tick()}
- else if(a==='brk'){R.acc+=now-R.st;R.ph='b';R.bl--;R.end=now+F.bd*60000;R.pa=null;gsync();sr();draw();tick()}
+ else if(a==='brk'){sfx('break');R.acc+=now-R.st;R.ph='b';R.bl--;R.end=now+F.bd*60000;R.pa=null;gsync();sr();draw();tick()}
  else if(a==='call'){try{Android.focusDial()}catch(e){toast('Opens the dialer in the Android app')}}
  else if(a==='end'&&!R.done&&R.strict){quiz()}
  else if(a==='end'&&!R.done&&!b.dataset.c){b.dataset.c=1;b.textContent='Tap again to end';setTimeout(()=>{if(b.isConnected){delete b.dataset.c;b.textContent='End'}},3000)}
@@ -3030,7 +3033,7 @@ function quiz(){if(ql()-Date.now()>0){qwait();return}
 function qdraw(){const z=QZ,q=z.q[z.i];
  fq.innerHTML='<h2>End strict session</h2><div class="qs">Answer '+QN+' questions. You need '+QNEED+' right. More than '+(QN-QNEED)+' wrong and you wait 1 minute before trying again.</div><div class="qb"><i style="width:'+(z.i/QN*100)+'%"></i></div><div class="qs">Question '+(z.i+1)+' of '+QN+' \u00b7 Right '+z.ok+'/'+QNEED+' \u00b7 Wrong '+z.bad+' (max '+(QN-QNEED)+')</div><div class="qq">'+esc(q.q)+'</div>'+q.o.map((o,i)=>'<button class="qa" data-q="'+i+'">'+esc(o)+'</button>').join('')+'<button class="pill full" data-q="x" style="margin-top:18px;background:var(--chip);color:var(--ink);box-shadow:none;border:1px solid var(--line)">Back to focus</button>';fq.classList.add('open')}
 function qwait(){const s=Math.ceil((ql()-Date.now())/1000);fq.innerHTML='<h2>Not passed</h2><div class="qs">You can try again in '+s+' seconds.</div><button class="pill full" data-q="x">Back to focus</button>';fq.classList.add('open')}
-function qpass(){fq.classList.remove('open');QZ=null;if(!RUN)return;stAdd(Math.round(focMs(RUN)/60000));try{Android.focusUnlock()}catch(e){}RUN=null;sr();clearInterval(TK);wake(false);fr.classList.remove('open');toast('Strict session ended')}
+function qpass(){fq.classList.remove('open');QZ=null;if(!RUN)return;sfx('unlock');stAdd(Math.round(focMs(RUN)/60000));try{Android.focusUnlock()}catch(e){}RUN=null;sr();clearInterval(TK);wake(false);fr.classList.remove('open');toast('Strict session ended')}
 fq.addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(!b)return;const v=b.dataset.q;
  if(v==='x'){fq.classList.remove('open');QZ=null;return}
  const z=QZ;if(!z||z.lock)return;z.lock=true;const q=z.q[z.i],pk=+v;

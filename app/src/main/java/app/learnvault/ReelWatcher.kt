@@ -296,10 +296,10 @@ class ReelWatcher : AccessibilityService() {
     /** Sends the learner back to the LearnVault focus screen (home screen, uninstall screen, LearnVault's own Settings page). */
     private fun focusBack(why: String) {
         val now = System.currentTimeMillis()
-        if (now - lastFocusAt < 900L) return
+        if (now - lastFocusAt < 40L) return
         lastFocusAt = now
         RLog.add("focus: sent back ($why)")
-        try { Toast.makeText(this, "Focus mode is on. Finish your session first.", Toast.LENGTH_SHORT).show() } catch (e: Throwable) { }
+        LockCover.show(this, "Focus mode is on", "Finish your session first", 1500L)
         var ok = false
         try {
             val i = packageManager.getLaunchIntentForPackage(packageName)
@@ -316,7 +316,7 @@ class ReelWatcher : AccessibilityService() {
         val again = now - lastYtAt < 5000L
         lastYtAt = now
         RLog.add("focus: YouTube Short closed (Study Mode)")
-        try { Toast.makeText(this, "Study Mode: reels and shorts are closed.", Toast.LENGTH_SHORT).show() } catch (e: Throwable) { }
+        LockCover.show(this, "Locked", "Shorts are closed in Study Mode", 1000L)
         try { performGlobalAction(if (again) GLOBAL_ACTION_HOME else GLOBAL_ACTION_BACK) } catch (e: Throwable) { }
         h.postDelayed({ closeYtMini() }, 900)
         schedule(1700)
@@ -381,7 +381,7 @@ class ReelWatcher : AccessibilityService() {
         lastAppBlockAt = now
         val label = try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(p, 0)).toString() } catch (e: Throwable) { p }
         RLog.add("app lock: closed $label")
-        try { Toast.makeText(this, "$label is locked right now.", Toast.LENGTH_SHORT).show() } catch (e: Throwable) { }
+        LockCover.show(this, "$label is locked", "Not available right now", 1000L)
         try { performGlobalAction(GLOBAL_ACTION_HOME) } catch (e: Throwable) { }
     }
 
@@ -392,7 +392,7 @@ class ReelWatcher : AccessibilityService() {
         if (now - lastBlockAt < 1500L) return
         lastBlockAt = now
         RLog.add("CLOSED (not for your goal): " + key.take(30))
-        try { Toast.makeText(this, "Not for your goal. Closed by LearnVault.", Toast.LENGTH_SHORT).show() } catch (e: Throwable) { }
+        LockCover.show(this, "Locked", "Not for your goal", 1000L)
         try { performGlobalAction(if (home) GLOBAL_ACTION_HOME else GLOBAL_ACTION_BACK) } catch (e: Throwable) { }
         h.postDelayed({ closeYtMini() }, 900)
         if (!home) h.postDelayed({
@@ -417,6 +417,7 @@ class ReelWatcher : AccessibilityService() {
             val why = FocusGuard.check(this, p) ?: (if (FocusGuard.uninst(this) && (p.contains("settings") || p == "com.android.vending") && settingsShowsUs()) "settings" else null) ?: (if (recentsOn(e)) "recents" else null)
             if (why != null) { focusBack(why); return }
         }
+        if (screenOn) studyGuards(e, p)
         if (p !in APPS) {
             // another app came to the front: the reel is over (its screen is never read)
             if ((inReel || inVideo) && e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && p != "com.android.systemui") leave()
@@ -430,6 +431,86 @@ class ReelWatcher : AccessibilityService() {
             lastScrollAt = n
         }
         schedule(400)
+    }
+
+    // ---- Study Mode: locked thumbnails in the YouTube feed, and the same sites closed in browsers ----
+    private val feedV = HashMap<String, GoalGuard.V>()
+    private val feedPending = HashSet<String>()
+    private var lastFeedAt = 0L
+    private var feedQ = false
+    private var lastBrowserAt = 0L
+    private var lastBrowserHit = 0L
+
+    private fun studyGuards(e: AccessibilityEvent, p: String) {
+        if (!FocusGuard.yt(this)) { if (FeedLock.any()) FeedLock.clear(); return }
+        if (p == "com.google.android.youtube") {
+            if (e.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED || e.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED ||
+                e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) feedScan()
+        } else {
+            if (FeedLock.any() && e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && p != "com.android.systemui") FeedLock.clear()
+            if (p in BROWSERS) browserGuard()
+        }
+    }
+
+    private fun feedScan() {
+        val now = System.currentTimeMillis()
+        if (now - lastFeedAt < 100L) {
+            if (!feedQ) { feedQ = true; h.postDelayed({ feedQ = false; feedScan() }, 110) }
+            return
+        }
+        lastFeedAt = now
+        try {
+            val root = rootInActiveWindow ?: return
+            if (root.packageName?.toString() != "com.google.android.youtube") return
+            val items = FeedLock.scan(root, resources.displayMetrics.widthPixels)
+            if (feedV.size > 400) feedV.clear()
+            val locks = ArrayList<android.graphics.Rect>()
+            for (item in items) {
+                var v = feedV[item.key]
+                if (v == null && item.key !in feedPending) {
+                    feedPending.add(item.key)
+                    v = try { GoalGuard.judge(this, "YouTube", item.channel, item.title) { fin -> h.post { feedPending.remove(item.key); feedV[item.key] = fin; feedScan() } } } catch (x: Throwable) { GoalGuard.V.UNKNOWN }
+                    if (v != null) { feedPending.remove(item.key); feedV[item.key] = v }
+                }
+                // locked while Gemini is still being asked, and when the verdict says it is not for the goal
+                if (v == null || GoalGuard.isBad(this, v)) locks.add(item.thumb)
+            }
+            if (locks.isEmpty()) { if (FeedLock.any()) FeedLock.clear() } else FeedLock.show(this, locks)
+        } catch (x: Throwable) { }
+    }
+
+    /** Study Mode closes YouTube, Instagram, TikTok and Facebook in a browser too (the address bar is read, nothing else). */
+    private fun browserGuard() {
+        val now = System.currentTimeMillis()
+        if (now - lastBrowserAt < 150L) return
+        lastBrowserAt = now
+        try {
+            val root = rootInActiveWindow ?: return
+            val host = browserHost(root) ?: return
+            if (BAD_HOSTS.none { host == it || host.endsWith(".$it") }) return
+            val again = now - lastBrowserHit < 5000L
+            lastBrowserHit = now
+            RLog.add("focus: browser site closed (Study Mode): $host")
+            LockCover.show(this, "Locked", "This site is closed in Study Mode", 1000L)
+            performGlobalAction(if (again) GLOBAL_ACTION_HOME else GLOBAL_ACTION_BACK)
+        } catch (x: Throwable) { }
+    }
+
+    private fun browserHost(root: AccessibilityNodeInfo): String? {
+        val budget = intArrayOf(250)
+        fun find(n: AccessibilityNodeInfo?, d: Int): String? {
+            if (n == null || budget[0] <= 0 || d > 25) return null
+            budget[0]--
+            val id = (n.viewIdResourceName ?: "").lowercase()
+            if (id.contains("url_bar") || id.contains("url_view") || id.contains("urlbar") || id.contains("url_field") ||
+                id.contains("location_bar") || id.contains("omnibar") || id.contains("toolbar_url")) {
+                val t = n.text?.toString()?.trim()?.lowercase() ?: ""
+                if (t.isNotEmpty()) return t.removePrefix("https://").removePrefix("http://").removePrefix("www.").substringBefore('/').substringBefore(' ').substringBefore('?')
+            }
+            for (i in 0 until n.childCount) { val r = find(n.getChild(i), d + 1); if (r != null) return r }
+            return null
+        }
+        return find(root, 0)
     }
 
     private fun shortPkg(): String = pkg.substringAfterLast('.')
@@ -652,6 +733,11 @@ class ReelWatcher : AccessibilityService() {
         /** True from onServiceConnected until the service is unbound: the surest sign that Accessibility is on. */
         @Volatile var connected = false
         @Volatile private var instance: ReelWatcher? = null
+        val BROWSERS = setOf("com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.sec.android.app.sbrowser", "org.mozilla.firefox",
+            "org.mozilla.firefox_beta", "org.mozilla.fenix", "com.brave.browser", "com.microsoft.emmx", "com.opera.browser", "com.opera.mini.native",
+            "com.duckduckgo.mobile.android", "com.kiwibrowser.browser", "com.vivaldi.browser", "com.android.browser", "com.mi.globalbrowser",
+            "com.UCMobile.intl", "mark.via.gp", "com.heytap.browser", "com.coloros.browser", "com.google.android.apps.chrome")
+        val BAD_HOSTS = listOf("youtube.com", "youtu.be", "instagram.com", "tiktok.com", "facebook.com", "fb.watch")
         /** The app that is on screen right now, or "" when the accessibility service is off or the window cannot be read. Used by the quick lock. */
         fun frontPkg(): String = try { instance?.rootInActiveWindow?.packageName?.toString() ?: "" } catch (e: Throwable) { "" }
         val APPS = setOf("com.google.android.youtube", "com.instagram.android", "com.instagram.lite", "com.facebook.katana",
