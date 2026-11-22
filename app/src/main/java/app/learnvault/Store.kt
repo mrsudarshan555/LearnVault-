@@ -107,8 +107,8 @@ class Store(ctx: Context) {
         set(v) { sp.edit().putString("gkey", v).apply() }
     /** Sign-in session for your server (empty = not signed in). */
     var session: String
-        get() = sp.getString("sess", "") ?: ""
-        set(v) { sp.edit().putString("sess", v).apply() }
+        get() = Vault.open(sp.getString("sess2", "") ?: "")
+        set(v) { sp.edit().remove("sess").putString("sess2", Vault.seal(v)).apply() }   // "sess" = the old unencrypted copy, removed on the next sign-in or sign-out
     var uid: String
         get() = sp.getString("suid", "") ?: ""
         set(v) { sp.edit().putString("suid", v).apply() }
@@ -118,7 +118,11 @@ class Store(ctx: Context) {
     var lang: String
         get() = sp.getString("lang", "Auto") ?: "Auto"
         set(v) { sp.edit().putString("lang", v).apply(); Ai.NAME = SaathiName.of(v) }
-    init { Ai.NAME = SaathiName.of(sp.getString("lang", "Auto") ?: "Auto") }
+    init {
+        Ai.NAME = SaathiName.of(sp.getString("lang", "Auto") ?: "Auto")
+        val c = app
+        Ai.SESSION_OF = { Vault.open(c.getSharedPreferences("lv_native", Context.MODE_PRIVATE).getString("sess2", "") ?: "") }
+    }
     /** Gentle nudge when this many reels/shorts were watched in a day (0 = off). */
     var reelLimit: Int
         get() = sp.getInt("reel_limit", 40)
@@ -163,6 +167,10 @@ class Store(ctx: Context) {
     var trkVideos: Boolean
         get() = sp.getBoolean("trk_v", true)
         set(v) { sp.edit().putBoolean("trk_v", v).apply() }
+    /** Package names of the apps whose sound is made into notes (JSON list). Empty = all media sound. */
+    var trkApps: String
+        get() = sp.getString("trk_apps", "[]") ?: "[]"
+        set(v) { sp.edit().putString("trk_apps", v).apply() }
     var trkReels: Boolean
         get() = sp.getBoolean("trk_r", true)
         set(v) { sp.edit().putBoolean("trk_r", v).apply() }

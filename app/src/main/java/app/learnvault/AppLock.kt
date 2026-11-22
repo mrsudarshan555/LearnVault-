@@ -72,6 +72,9 @@ object AppLock {
         return active(o) && pkg in pkgs(o)
     }
 
+    /** The apps the learner picked under "Lock these apps" / "Blocked apps" (never the ones that must stay open). Used by Ultra Focus. */
+    fun chosen(ctx: Context): Set<String> = pkgs(read(ctx)) - NEVER - ctx.packageName
+
     fun status(ctx: Context): JSONObject {
         val o = try { JSONObject(sp(ctx).getString(K, "{}") ?: "{}") } catch (e: Throwable) { JSONObject() }
         return JSONObject()
@@ -85,6 +88,7 @@ object AppLock {
     /** json: {"on":true,"pkgs":["com.x"],"from":"09:00","to":"18:00"} (from and to both empty = all day). Returns null when saved, else the text to show. */
     fun save(ctx: Context, json: String): String? {
         val app = ctx.applicationContext
+        if (FocusGuard.running(app)) return "A focus session is running. Blocked apps cannot be changed until it ends."
         val old = try { JSONObject(sp(app).getString(K, "{}") ?: "{}") } catch (e: Throwable) { JSONObject() }
         if (active(old)) return "App lock is running now. It cannot be changed until it ends."
         val n = try { JSONObject(json) } catch (e: Throwable) { return "bad data" }

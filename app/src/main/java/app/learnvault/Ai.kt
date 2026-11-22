@@ -100,8 +100,11 @@ object Ai {
     private fun gUrl(key: String, model: String): String =
         if (viaProxy(key)) "${Store.PROXY}/v1beta/models/$model:generateContent"
         else "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
+    /** The signed-in session (set by Store) and what to do when the server says "sign in again" (set by MainActivity). */
+    @Volatile var SESSION_OF: () -> String = { "" }
+    @Volatile var onSignInNeeded: () -> Unit = { }
     private fun gHeaders(key: String): Map<String, String> =
-        if (viaProxy(key)) mapOf("x-lv-install" to key.removePrefix(Store.PROXY_TAG), "content-type" to "application/json")
+        if (viaProxy(key)) mapOf("authorization" to "Bearer " + SESSION_OF(), "content-type" to "application/json")
         else mapOf("x-goog-api-key" to key, "content-type" to "application/json")
 
     private fun http(method: String, url: String, headers: Map<String, String>, body: String?, readMs: Int = 45000): Pair<Int, String> {
@@ -115,6 +118,7 @@ object Ai {
             val code = c.responseCode
             val stream = if (code < 400) c.inputStream else c.errorStream
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            if (code == 401 && url.startsWith(Store.PROXY)) onSignInNeeded()   // session ended or account deleted: back to the sign-in screen
             return code to text
         } finally { c.disconnect() }
     }

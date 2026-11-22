@@ -57,7 +57,7 @@ class LiveSession(
         val MODELS = listOf("models/gemini-3.8-live")
         private const val RENEW_MS = 9 * 60 * 1000L
         /** If Google has not said "setupComplete" by then, the connection is treated as failed instead of waiting forever. */
-        private const val SETUP_WAIT_MS = 9000L
+        private const val SETUP_WAIT_MS = 7000L
         private val http = OkHttpClient.Builder()
             .readTimeout(0, TimeUnit.MILLISECONDS)
             .connectTimeout(8, TimeUnit.SECONDS)
@@ -102,10 +102,12 @@ class LiveSession(
     private fun open() {
         ready = false
         ev.onState("connecting", "")
-        val url = if (key.startsWith(Store.PROXY_TAG))
-            Store.PROXY.replaceFirst("https://", "wss://") + "/live?install=" + key.removePrefix(Store.PROXY_TAG)
-        else "$WS?key=$key"
-        val req = Request.Builder().url(url).build()
+        val viaProxy = key.startsWith(Store.PROXY_TAG)
+        val url = if (viaProxy) Store.PROXY.replaceFirst("https://", "wss://") + "/live" else "$WS?key=$key"
+        // the install id travels in a header, not in the address, so it does not show up in server logs
+        val rb = Request.Builder().url(url)
+        if (viaProxy) rb.header("authorization", "Bearer " + Ai.SESSION_OF())
+        val req = rb.build()
         ws = http.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (webSocket !== ws) return
@@ -128,6 +130,7 @@ class LiveSession(
             }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 if (webSocket !== ws) return
+                if (response?.code == 401) Ai.onSignInNeeded()
                 failed(t, response?.code ?: 0)
             }
         })
@@ -136,10 +139,10 @@ class LiveSession(
         worker.schedule(Runnable {
             if (stopped.get() || ready || ws !== me) return@Runnable
             silentTries++
-            if (silentTries >= 2) {
+            if (silentTries >= 3) {
                 ws = null   // the cancelled socket's callbacks are then ignored, so they cannot hide the message below
                 try { me?.cancel() } catch (e: Exception) { }
-                fatal("Talk is not answering right now. Please try again in a minute.")
+                fatal("Google did not answer the setup (3 layouts tried). Check Cloudflare Observability for the line starting LIVE google.")
             } else {
                 try { me?.cancel() } catch (e: Exception) { }   // lands in onFailure, which retries once more
             }
@@ -150,25 +153,33 @@ class LiveSession(
         val recap = lines.takeLast(14).joinToString("\n")
         val sys = if (recap.isBlank()) prompt
         else prompt + "\n\nThe connection was just renewed. This is what was said so far, carry on naturally without greeting again:\n" + recap
-        // 1st try: the classic nested layout. If Google stays silent, the 2nd try uses the flat layout from the gemini-3.8-live docs.
-        val flat = silentTries % 2 == 1
+        // Google stays silent (no error, no close) when it does not like the setup. So each silent try uses a different layout:
+        //   0 = the API reference layout (everything under generationConfig, camelCase)
+        //   1 = the flat layout from the gemini-3.8-live guide (responseModalities straight under setup)
+        //   2 = the smallest possible setup (no transcription, no tools): proves the connection itself works
+        val layout = silentTries % 3
+        val modal = JSONArray().put("AUDIO")
         val setup = JSONObject()
             .put("model", MODELS[modelIx])
-            .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", sys))))
-            .put("input_audio_transcription", JSONObject())
-            .put("output_audio_transcription", JSONObject())
-        if (flat) {
-            setup.put("response_modalities", JSONArray().put("AUDIO"))
-        } else {
-            val speech = JSONObject().put(
-                "voice_config",
-                JSONObject().put("prebuilt_voice_config", JSONObject().put("voice_name", voice))
-            )
-            setup.put("generation_config", JSONObject()
-                .put("response_modalities", JSONArray().put("AUDIO"))
-                .put("speech_config", speech))
+            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", sys))))
+        when (layout) {
+            0 -> {
+                val speech = JSONObject().put(
+                    "voiceConfig",
+                    JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", voice))
+                )
+                setup.put("generationConfig", JSONObject().put("responseModalities", modal).put("speechConfig", speech))
+                setup.put("inputAudioTranscription", JSONObject())
+                setup.put("outputAudioTranscription", JSONObject())
+            }
+            1 -> {
+                setup.put("responseModalities", modal)
+                setup.put("inputAudioTranscription", JSONObject())
+                setup.put("outputAudioTranscription", JSONObject())
+            }
+            else -> setup.put("generationConfig", JSONObject().put("responseModalities", modal))
         }
-        if (tools.length() > 0) setup.put("tools", JSONArray().put(JSONObject().put("functionDeclarations", tools)))
+        if (layout < 2 && tools.length() > 0) setup.put("tools", JSONArray().put(JSONObject().put("functionDeclarations", tools)))
         return JSONObject().put("setup", setup).toString()
     }
 
@@ -301,15 +312,7 @@ class LiveSession(
     fun sendText(text: String) {
         val w = ws
         if (!ready || w == null || text.isBlank()) return
-        val msg = if (MODELS[modelIx].contains("3.1")) {
-            JSONObject().put("realtimeInput", JSONObject().put("text", text))
-        } else {
-            JSONObject().put(
-                "client_content", JSONObject()
-                    .put("turns", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", text)))))
-                    .put("turn_complete", true)
-            )
-        }
+        val msg = JSONObject().put("realtimeInput", JSONObject().put("text", text))
         w.send(msg.toString())
     }
 
@@ -324,8 +327,8 @@ class LiveSession(
     fun sendToolResult(id: String, name: String, result: JSONObject) {
         val w = ws ?: return
         val msg = JSONObject().put(
-            "tool_response", JSONObject().put(
-                "function_responses", JSONArray().put(
+            "toolResponse", JSONObject().put(
+                "functionResponses", JSONArray().put(
                     JSONObject().put("id", id).put("name", name).put("response", result)
                 )
             )

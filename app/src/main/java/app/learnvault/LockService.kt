@@ -3,6 +3,7 @@ package app.learnvault
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
@@ -28,14 +29,36 @@ class LockService : Service() {
         private const val NID = 4310
         @Volatile var running = false
 
+        private fun revivePi(app: Context): PendingIntent = PendingIntent.getBroadcast(
+            app, 4313, Intent(app, LockReviveReceiver::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        /** Watchdog: if the service is killed (swipe from Recents, battery manager), this alarm brings it back. Never throws. */
+        fun scheduleRevive(ctx: Context, delayMs: Long) {
+            val app = ctx.applicationContext
+            try {
+                val am = app.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+                val at = System.currentTimeMillis() + delayMs
+                if (Build.VERSION.SDK_INT >= 23) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, revivePi(app))
+                else am.set(AlarmManager.RTC_WAKEUP, at, revivePi(app))
+            } catch (e: Throwable) { }
+        }
+
+        fun cancelRevive(ctx: Context) {
+            val app = ctx.applicationContext
+            try { (app.getSystemService(Context.ALARM_SERVICE) as? AlarmManager)?.cancel(revivePi(app)) } catch (e: Throwable) { }
+        }
+
         /** Starts the service when a lock rule exists, stops it when none does. Safe to call from anywhere; never throws. */
         fun sync(ctx: Context) {
             val app = ctx.applicationContext
             try {
                 if (StudyLock.hasAnyRule(app)) {
                     ContextCompat.startForegroundService(app, Intent(app, LockService::class.java))
-                } else if (running) {
-                    app.stopService(Intent(app, LockService::class.java))
+                } else {
+                    cancelRevive(app)
+                    if (running) app.stopService(Intent(app, LockService::class.java))
                 }
             } catch (e: Throwable) {
                 RLog.add("lock service could not start: " + (e.message ?: e.javaClass.simpleName))
@@ -65,18 +88,18 @@ class LockService : Service() {
             val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
             if (pm?.isInteractive != true) return
             try { StudyLock.fastLock(this@LockService, false) } catch (e: Throwable) { }
-            h.postDelayed(this, if (StudyLock.activeNow(this@LockService)) 700L else 8000L)
+            h.postDelayed(this, if (StudyLock.activeNow(this@LockService)) 250L else 8000L)
         }
     }
 
     /** Right after an unlock: try again and again in the first moments, so the home screen is never usable. */
     private fun burst(unlocked: Boolean) {
-        for (d in longArrayOf(0, 12, 25, 40, 60, 85, 115, 150, 200, 270, 360, 500, 700, 1000, 1500, 2300, 3500)) {
+        for (d in longArrayOf(0, 8, 16, 25, 35, 50, 65, 80, 100, 125, 150, 180, 220, 270, 330, 400, 500, 650, 800, 1000, 1300, 1700, 2300, 3500, 5000)) {
             h.postDelayed({ try { StudyLock.fastLock(this, unlocked) } catch (e: Throwable) { } }, d)
         }
     }
 
-    private fun startTick() { h.removeCallbacks(tick); h.postDelayed(tick, 700) }
+    private fun startTick() { h.removeCallbacks(tick); h.postDelayed(tick, 250) }
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -100,11 +123,19 @@ class LockService : Service() {
 
     override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
         startFg()     // every startForegroundService() call must be answered by startForeground()
-        if (!StudyLock.hasAnyRule(this)) { stopSelf(); return START_NOT_STICKY }
+        if (!StudyLock.hasAnyRule(this)) { cancelRevive(this); stopSelf(); return START_NOT_STICKY }
+        scheduleRevive(this, 60_000L)     // watchdog: if this service dies, the alarm starts it again within a minute
         return START_STICKY
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // the app was swiped away from Recents: come back at once while a rule is on
+        if (StudyLock.hasAnyRule(this)) { scheduleRevive(this, 1500L); try { sync(this) } catch (e: Throwable) { } }
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
+        if (StudyLock.hasAnyRule(this)) scheduleRevive(this, 2000L)
         running = false
         h.removeCallbacksAndMessages(null)
         if (rxOn) { try { unregisterReceiver(rx) } catch (e: Throwable) { }; rxOn = false }
@@ -133,5 +164,14 @@ class LockService : Service() {
             if (Build.VERSION.SDK_INT >= 34) startForeground(NID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
             else startForeground(NID, n)
         } catch (e: Throwable) { RLog.add("lock service: startForeground failed") }
+    }
+}
+
+
+/** Fired by the watchdog alarm: starts [LockService] again if a lock rule is still on. */
+class LockReviveReceiver : BroadcastReceiver() {
+    override fun onReceive(c: Context?, i: Intent?) {
+        c ?: return
+        try { LockService.sync(c) } catch (e: Throwable) { }
     }
 }

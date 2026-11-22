@@ -42,7 +42,10 @@ object GoalGuard {
     /** 0 off, 1 count only what is not for the goal, 2 also close it. A learner who had the old channel rule on gets 2. */
     fun mode(ctx: Context): Int {
         val p = sp(ctx)
-        return if (p.contains(K_MODE)) p.getInt(K_MODE, 0).coerceIn(0, 2) else if (ChannelGate.enabled(ctx)) 2 else 0
+        if (p.contains(K_MODE)) return p.getInt(K_MODE, 0).coerceIn(0, 2)
+        if (ChannelGate.enabled(ctx)) return 2
+        // never touched: ON as soon as a goal is set (the learner can still turn it off). Not asking again and again.
+        return try { if (Store(ctx.applicationContext).goal.isNotBlank()) 2 else 0 } catch (e: Throwable) { 0 }
     }
 
     fun unsureBad(ctx: Context): Boolean = sp(ctx).getBoolean(K_UNSURE, true)

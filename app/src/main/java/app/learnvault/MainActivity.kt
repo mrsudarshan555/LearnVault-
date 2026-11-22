@@ -340,7 +340,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    override fun onDestroy() { stopLive(); LvWidget.onState = null; Tracker.onChange = null; Tracker.onItem = null; try { recognizer?.destroy() } catch (e: Exception) { }; super.onDestroy() }
+    override fun onDestroy() { stopLive(); LvWidget.onState = null; Tracker.onChange = null; Tracker.onItem = null; Ai.onSignInNeeded = { }; try { recognizer?.destroy() } catch (e: Exception) { }; super.onDestroy() }
 
     @SuppressLint("SetJavaScriptEnabled")
     @Suppress("DEPRECATION")
@@ -389,7 +389,11 @@ class MainActivity : AppCompatActivity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val u = request.url
                 if (u.host == "appassets.androidplatform.net") return false
-                try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (e: Exception) { }
+                // only ordinary web and mail links leave the app; intent:, javascript:, file:, market: and the rest are dropped
+                val sch = (u.scheme ?: "").lowercase()
+                if (sch == "https" || sch == "http" || sch == "mailto") {
+                    try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (e: Exception) { }
+                }
                 return true
             }
 
@@ -399,7 +403,7 @@ class MainActivity : AppCompatActivity() {
                 pageReady = true
                 handleIntent(pending ?: intent)
                 pending = null
-                web.postDelayed({ askAllPermissions() }, 1200)
+                web.postDelayed({ askAllPermissions() }, 1200)   // every normal permission, the phone's own prompts, as soon as the app opens (Accessibility is asked on the Get started screen, never auto-clicked)
             }
         }
         web.webChromeClient = object : WebChromeClient() {
@@ -438,6 +442,7 @@ class MainActivity : AppCompatActivity() {
         Tracker.onWidget = { LvWidget.refresh(applicationContext) }
         Tracker.onChange = { js("window.lvTrackState&&lvTrackState(" + Tracker.on + "," + JSONObject.quote(Tracker.msg) + ")"); if (pageReady) js("window.lvRefresh&&lvRefresh()") }
         Tracker.onItem = { id -> io.execute { enrich(id) } }
+        Ai.onSignInNeeded = { store.session = ""; store.uid = ""; js("window.lvSessionEnded&&lvSessionEnded()") }
         web.addJavascriptInterface(Bridge(), "Android")
         web.loadUrl("https://appassets.androidplatform.net/assets/index.html")
 
@@ -450,6 +455,26 @@ class MainActivity : AppCompatActivity() {
 
     private var permAskedThisRun = false
 
+    /** The phone's own one-tap box "Allow LearnVault to run without battery limits" (needed so alarms and locks are not killed). Asked once. */
+    private fun askBatteryOnce() {
+        try {
+            val sp = getSharedPreferences("lv_native", MODE_PRIVATE)
+            if (sp.getBoolean("batt_asked", false)) return
+            val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+            if (pm.isIgnoringBatteryOptimizations(packageName)) return
+            sp.edit().putBoolean("batt_asked", true).apply()
+            startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName")))
+        } catch (e: Throwable) { }
+    }
+
+    /** The phone's Accessibility page with the LearnVault row lit up (the other rows dim). Phones that do not know the hint just open the page. */
+    private fun accessIntent(): Intent {
+        val cn = packageName + "/" + packageName + ".ReelWatcher"
+        val b = android.os.Bundle().apply { putString(":settings:fragment_args_key", cn) }
+        return Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            .putExtra(":settings:fragment_args_key", cn).putExtra(":settings:show_fragment_args", b)
+    }
+
     /** Asks for every normal permission at the start (notifications, microphone, phone calls, contacts, old-phone storage).
      *  Accessibility and the other special screens are not asked here. Asks at most on two app starts, so it never nags. */
     private fun askAllPermissions() {
@@ -457,7 +482,7 @@ class MainActivity : AppCompatActivity() {
         permAskedThisRun = true
         val sp = getSharedPreferences("lv_native", MODE_PRIVATE)
         val n = sp.getInt("perm_up_front", 0)
-        if (n >= 2) return
+        if (n >= 3) return
         val need = ArrayList<String>()
         fun add(p: String) { if (ContextCompat.checkSelfPermission(this, p) != PackageManager.PERMISSION_GRANTED) need.add(p) }
         if (Build.VERSION.SDK_INT >= 33) add("android.permission.POST_NOTIFICATIONS")
@@ -472,7 +497,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 91 && pageReady) js("window.lvRefresh&&lvRefresh()")
+        if (requestCode == 91 && pageReady) { js("window.lvRefresh&&lvRefresh()"); askBatteryOnce() }
     }
 
     private fun pdfPageCount(path: String): Int {
@@ -494,6 +519,16 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        try { FocusGuard.expireIfDue(applicationContext) } catch (e: Throwable) { }
+        try {
+            val miss = Alarms.missedTime(applicationContext)
+            if (miss != null && pageReady) {
+                val t = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(miss))
+                js("window.toast&&toast(" + JSONObject.quote("The " + t + " alarm did not ring: the phone had stopped LearnVault. In phone Settings > Apps > LearnVault: turn Autostart ON and Battery = No restrictions.") + ")")
+                Alarms.scheduleNext(applicationContext)
+            }
+        } catch (e: Throwable) { }
+        if (pageReady) js("window.lvFocusSync&&lvFocusSync()")
         if (waitingOverlay) { waitingOverlay = false; if (pageReady) js("window.lvOverlayBack&&lvOverlayBack(" + canOverlay() + ")") }
         LvWidget.onState = { pushWidgetState() }
         LvWidget.selfTest(this)
@@ -564,6 +599,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun addParsed(p: LinkParser.Parsed, olang: String): JSONObject {
+        run {
+            val u = p.url.lowercase()
+            // shared chats (Claude, ChatGPT, Gemini) are drawn by scripts: the page has no readable text for us, so a note would only be made of the website footer
+            if (u.contains("claude.ai/share") || u.contains("chatgpt.com/share") || u.contains("chat.openai.com/share") || u.contains("gemini.google.com/share") || u.contains("g.co/gemini/share"))
+                return JSONObject().put("r", "chat")
+        }
         store.findToday(p.url)?.let { return JSONObject().put("r", "dup").put("id", it.optString("id")) }
         val now = System.currentTimeMillis()
         val o = JSONObject()
@@ -1100,7 +1141,7 @@ class MainActivity : AppCompatActivity() {
                 val pkg = android.net.Uri.parse("package:" + packageName)
                 val tries = ArrayList<Intent>()
                 if (which == "exact" && Build.VERSION.SDK_INT >= 31) tries.add(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg))
-                if (which == "access") tries.add(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                if (which == "access") tries.add(accessIntent())
                 if (which == "overlay") { waitingOverlay = true; tries.add(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkg)) }
                 if (which == "mic") { if (android.os.Build.VERSION.SDK_INT >= 23) { micPermOnly.launch(Manifest.permission.RECORD_AUDIO); return@runOnUiThread } }
                 if (which == "notif" && android.os.Build.VERSION.SDK_INT >= 33) { notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS); return@runOnUiThread }
@@ -1155,6 +1196,45 @@ class MainActivity : AppCompatActivity() {
             }
             return "ok"
         }
+        // ---- Ultra Focus ----
+        /** Which permissions the chosen rules still need: ["accessibility","dnd"]. */
+        @JavascriptInterface fun focusNeeds(json: String): String = FocusGuard.needs(applicationContext, json).toString()
+        @JavascriptInterface fun focusStart(json: String): String = FocusGuard.start(applicationContext, json) ?: "ok"
+        /** A break pauses the rules; until (ms) moves the end of the session, 0 keeps it. */
+        @JavascriptInterface fun focusPause(paused: Boolean, until: Double): String { FocusGuard.setPaused(applicationContext, paused, until.toLong()); return "ok" }
+        /** Strict focus must never trap the learner: this opens the dialer (the Phone app is never blocked). */
+        @JavascriptInterface fun focusDial(): String {
+            runOnUiThread { try { startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Throwable) { } }
+            return "ok"
+        }
+        /** The session is over: a strict one that is not really over yet answers "locked" and stays. */
+        @JavascriptInterface fun focusStop(): String = FocusGuard.requestStop(applicationContext)
+        /** The quiz was passed: end everything now. */
+        @JavascriptInterface fun focusUnlock(): String { FocusGuard.stop(applicationContext); return "ok" }
+        @JavascriptInterface fun focusStatus(): String = FocusGuard.status(applicationContext).toString()
+        @JavascriptInterface fun focusSchedSet(json: String): String = FocusSched.set(applicationContext, json) ?: "ok"
+        /** WebView's own wake lock does not work here: keep the screen on with the window flag. */
+        @JavascriptInterface fun keepAwake(on: Boolean) {
+            runOnUiThread { try { if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } catch (e: Throwable) { } }
+        }
+        /** navigator.vibrate is blocked in the WebView without a tap: buzz from here. */
+        @JavascriptInterface fun focusBuzz() {
+            try {
+                val v = getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
+                if (android.os.Build.VERSION.SDK_INT >= 26) v.vibrate(android.os.VibrationEffect.createWaveform(longArrayOf(0, 300, 150, 300), -1))
+                else @Suppress("DEPRECATION") v.vibrate(longArrayOf(0, 300, 150, 300), -1)
+            } catch (e: Throwable) { }
+        }
+        @JavascriptInterface fun focusOpenSetting(which: String): String {
+            runOnUiThread {
+                try {
+                    if (which == "dnd") startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                    else if (which == "adm") openAdminSetup()
+                    else startActivity(accessIntent())
+                } catch (e: Throwable) { }
+            }
+            return "ok"
+        }
         /** Opens the system list of device admin apps (where it is turned off before uninstalling). */
         @JavascriptInterface fun openAdminList(): String {
             runOnUiThread {
@@ -1187,6 +1267,9 @@ class MainActivity : AppCompatActivity() {
         }
         @JavascriptInterface fun setLockStrict(on: Boolean): String = StudyLock.setStrict(applicationContext, on) ?: "ok"
         /** "Lock these apps": the apps that can be picked, the saved rule, and saving it. */
+        /** The apps whose sound is turned into notes. Empty list = every app that plays media (the old behaviour). */
+        @JavascriptInterface fun getTrkApps(): String = try { store.trkApps } catch (e: Throwable) { "[]" }
+        @JavascriptInterface fun setTrkApps(json: String): String = try { val a = JSONArray(json); store.trkApps = a.toString(); "ok" } catch (e: Throwable) { "bad" }
         @JavascriptInterface fun getInstalledApps(): String = try { AppLock.installed(applicationContext).toString() } catch (e: Throwable) { "[]" }
         @JavascriptInterface fun getAppLock(): String = AppLock.status(applicationContext).toString()
         @JavascriptInterface fun setAppLock(json: String): String = AppLock.save(applicationContext, json) ?: "ok"
@@ -1242,8 +1325,10 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface fun trackState(): String = Tracker.stateJson()
         /** Reel counter (Accessibility Service): is it switched on in the phone settings, and open that screen. */
+        /** Called by "Get started": all the normal permissions at once, the phone's own prompts one after the other. Accessibility is never touched here. */
+        @JavascriptInterface fun askPerms() { runOnUiThread { permAskedThisRun = false; try { askAllPermissions() } catch (e: Throwable) { } } }
         @JavascriptInterface fun reelWatchOn(): Boolean = StudyLock.isAccessibilityOn(applicationContext)
-        @JavascriptInterface fun openAccessibility() { runOnUiThread { try { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (e: Exception) { } } }
+        @JavascriptInterface fun openAccessibility() { runOnUiThread { try { startActivity(accessIntent()) } catch (e: Exception) { } } }
         @JavascriptInterface fun hasModel(): Boolean = Models.ready(applicationContext, store.speechLang)
         @JavascriptInterface fun speechLang(): String = store.speechLang
         @JavascriptInterface fun setSpeechLang(l: String) { store.speechLang = if (l == "en") "en" else "hi" }

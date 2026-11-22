@@ -172,7 +172,7 @@ class ReelWatcher : AccessibilityService() {
     /** 0 = guard off (every reel and short counts), 1 = count only what is not for the goal, 2 = also close it. Re-read every 2 s. */
     private fun guardMode(): Int {
         val n = System.currentTimeMillis()
-        if (recheck || n - gModeAt > 2000) { gModeAt = n; gMode = try { GoalGuard.mode(this) } catch (e: Throwable) { 0 } }
+        if (recheck || n - gModeAt > 2000) { gModeAt = n; gMode = try { guardModeNow() } catch (e: Throwable) { 0 } }
         return gMode
     }
 
@@ -259,6 +259,119 @@ class ReelWatcher : AccessibilityService() {
         heldKey = ""
     }
 
+    // ---- Ultra Focus ----
+    private var lastFocusAt = 0L
+    private var lastYtAt = 0L
+
+    /** While Study Mode is on, YouTube videos are always checked against the goal and closed when they are not for it (needs the Gemini key and a goal). */
+    private fun guardModeNow(): Int {
+        val m = GoalGuard.mode(this)
+        if (m >= 2 || !FocusGuard.yt(this)) return m
+        val st = Store(this)
+        return if (st.key.isNotBlank() && st.goal.isNotBlank()) 2 else m
+    }
+
+    private var lastShadeAt = 0L
+
+    /** "Block Quick Settings": the pull-down panel is shut again at once (never while the phone is locked, so the PIN screen is not disturbed). */
+    private fun shadeBlock() {
+        try { if ((getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked) return } catch (x: Throwable) { }
+        val now = System.currentTimeMillis()
+        if (now - lastShadeAt < 700L) return
+        lastShadeAt = now
+        try { performGlobalAction(GLOBAL_ACTION_BACK) } catch (x: Throwable) { }
+        if (android.os.Build.VERSION.SDK_INT >= 31) { try { performGlobalAction(15) } catch (x: Throwable) { } }      // 15 = dismiss notification shade
+    }
+
+    /** The app-switcher (Recents) came up while "Block home screen" is on. */
+    private fun recentsOn(e: AccessibilityEvent): Boolean =
+        FocusGuard.homeOn(this) && (e.className?.toString() ?: "").contains("Recents", true)
+
+    private fun settingsShowsUs(): Boolean = try {
+        val r = rootInActiveWindow
+        val l = r?.findAccessibilityNodeInfosByText("LearnVault")
+        l != null && l.isNotEmpty()
+    } catch (e: Throwable) { false }
+
+    /** Sends the learner back to the LearnVault focus screen (home screen, uninstall screen, LearnVault's own Settings page). */
+    private fun focusBack(why: String) {
+        val now = System.currentTimeMillis()
+        if (now - lastFocusAt < 900L) return
+        lastFocusAt = now
+        RLog.add("focus: sent back ($why)")
+        try { Toast.makeText(this, "Focus mode is on. Finish your session first.", Toast.LENGTH_SHORT).show() } catch (e: Throwable) { }
+        var ok = false
+        try {
+            val i = packageManager.getLaunchIntentForPackage(packageName)
+            if (i != null) { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT); startActivity(i); ok = true }
+        } catch (e: Throwable) { }
+        if (!ok) { try { performGlobalAction(GLOBAL_ACTION_HOME) } catch (e: Throwable) { } }
+    }
+
+    /** A YouTube Short on screen during Study Mode: Back first, Home if it comes straight back. */
+    private fun ytShortBlock() {
+        val now = System.currentTimeMillis()
+        if (now - lastBlockAt < 1500L) { schedule(1600); return }
+        lastBlockAt = now
+        val again = now - lastYtAt < 5000L
+        lastYtAt = now
+        RLog.add("focus: YouTube Short closed (Study Mode)")
+        try { Toast.makeText(this, "Study Mode: reels and shorts are closed.", Toast.LENGTH_SHORT).show() } catch (e: Throwable) { }
+        try { performGlobalAction(if (again) GLOBAL_ACTION_HOME else GLOBAL_ACTION_BACK) } catch (e: Throwable) { }
+        h.postDelayed({ closeYtMini() }, 900)
+        schedule(1700)
+    }
+
+
+    // ---- Split-screen / floating / picture-in-picture protection (a locked app opened beside another one is still a locked app) ----
+    private var lastWinAt = 0L
+
+    /** Looks at every app window on screen. A locked app in any of them, or a second app beside LearnVault's strict focus screen, sends the learner home. */
+    private fun windowsProtect() {
+        if (!screenOn) return
+        val now = System.currentTimeMillis()
+        if (now - lastWinAt < 400L) return
+        lastWinAt = now
+        val lockOn = AppLock.chosen(this).isNotEmpty() || FocusGuard.active(this)
+        if (!lockOn) return
+        val ws = try { windows } catch (e: Throwable) { null } ?: return
+        val apps = ArrayList<String>()
+        for (w in ws) {
+            try {
+                if (w.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) continue
+                val pk = w.root?.packageName?.toString() ?: continue
+                if (pk == "com.android.systemui" || pk == packageName) continue
+                if (pk !in apps) apps.add(pk)
+            } catch (e: Throwable) { }
+        }
+        if (apps.isEmpty()) return
+        for (pk in apps) {
+            if (AppLock.blocked(this, pk) || FocusGuard.check(this, pk) != null) {
+                RLog.add("window protection: $pk in split / floating window")
+                appBlock(pk)
+                return
+            }
+        }
+    }
+
+
+    /** After a video or Short was closed, YouTube can shrink it into a floating mini player that keeps playing. Taps its close button (same ids Regain uses). */
+    private fun closeYtMini() {
+        try {
+            val r = rootInActiveWindow ?: return
+            if (r.packageName?.toString() != "com.google.android.youtube") return
+            for (id in arrayOf("com.google.android.youtube:id/floaty_close_button", "com.google.android.youtube:id/modern_miniplayer_close")) {
+                val l = r.findAccessibilityNodeInfosByViewId(id)
+                if (l != null && l.isNotEmpty()) {
+                    var n: AccessibilityNodeInfo? = l[0]
+                    var hops = 0
+                    while (n != null && !n.isClickable && hops < 4) { n = n.parent; hops++ }
+                    if (n != null && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { RLog.add("focus: YouTube mini player closed"); return }
+                }
+            }
+        } catch (e: Throwable) { }
+    }
+
     // ---- "Lock these apps" ----
     private var lastAppBlockAt = 0L
 
@@ -281,6 +394,7 @@ class ReelWatcher : AccessibilityService() {
         RLog.add("CLOSED (not for your goal): " + key.take(30))
         try { Toast.makeText(this, "Not for your goal. Closed by LearnVault.", Toast.LENGTH_SHORT).show() } catch (e: Throwable) { }
         try { performGlobalAction(if (home) GLOBAL_ACTION_HOME else GLOBAL_ACTION_BACK) } catch (e: Throwable) { }
+        h.postDelayed({ closeYtMini() }, 900)
         if (!home) h.postDelayed({
             if (screenOn && (inReel || inVideo) && curItem == key) { try { performGlobalAction(GLOBAL_ACTION_HOME) } catch (e: Throwable) { } }
         }, 1200)
@@ -288,16 +402,27 @@ class ReelWatcher : AccessibilityService() {
 
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
         e ?: return
+        if (e.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) { try { windowsProtect() } catch (x: Throwable) { }; return }
         val p = e.packageName?.toString() ?: return
         if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && p != "com.android.systemui") { lastPkg = p; lastPkgAt = System.currentTimeMillis() }
+        if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) { try { windowsProtect() } catch (x: Throwable) { } }
         if (screenOn) scheduleLock(10)
         if (screenOn && e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && p != "com.android.systemui" && AppLock.blocked(this, p)) { appBlock(p); return }
+        if (screenOn && p == "com.android.systemui" && e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && FocusGuard.qsOn(this)) {
+            val cn = e.className?.toString() ?: ""
+            if (cn.contains("Shade", true) || cn.contains("QuickSettings", true) || cn.contains("QSPanel", true)) { shadeBlock(); return }
+        }
+        if (screenOn && FocusGuard.active(this) && (p != "com.android.systemui" || recentsOn(e)) &&
+            (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || (e.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && (p.contains("settings") || p == "com.android.vending")))) {
+            val why = FocusGuard.check(this, p) ?: (if (FocusGuard.uninst(this) && (p.contains("settings") || p == "com.android.vending") && settingsShowsUs()) "settings" else null) ?: (if (recentsOn(e)) "recents" else null)
+            if (why != null) { focusBack(why); return }
+        }
         if (p !in APPS) {
             // another app came to the front: the reel is over (its screen is never read)
             if ((inReel || inVideo) && e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && p != "com.android.systemui") leave()
             return
         }
-        if (!on()) return
+        if (!on() && !(p in APPS && FocusGuard.yt(this))) return
         pkg = p
         if (e.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
             val n = System.currentTimeMillis()
@@ -317,12 +442,14 @@ class ReelWatcher : AccessibilityService() {
 
     private fun check() {
         // Stop was pressed: finish quietly, read nothing more, schedule nothing more
-        if (!on()) { if (inReel || inVideo) leave(); return }
+        val ytf = FocusGuard.yt(this)
+        if (!on() && !ytf) { if (inReel || inVideo) leave(); return }
         val root = rootInActiveWindow ?: return
         if (root.packageName?.toString() != pkg) return
         val s = Scan(pkg, resources.displayMetrics.heightPixels, resources.displayMetrics.widthPixels)
         s.walk(root, 0)
         s.resolve()
+        if (ytf && s.player) { ytShortBlock(); return }     // Ultra Focus, YouTube Study Mode: Shorts are closed, never counted
         if (!s.player) {
             if (s.video && pkg == "com.google.android.youtube" && guardMode() > 0) { handleVideo(s); return }
             RLog.add(shortPkg() + ": no reel on screen"); if (inReel || inVideo) leave(); return

@@ -44,7 +44,7 @@ object StudyLock {
     private fun sp(ctx: Context) = ctx.getSharedPreferences("lv_native", Context.MODE_PRIVATE)
 
     private fun empty(): JSONObject = JSONObject()
-        .put("strict", true)
+        .put("strict", false)
         .put("duration_end", 0L)
         .put("reel_until", 0L)
         .put("pause_until", 0L)
@@ -496,7 +496,7 @@ object StudyLock {
         var front = try { ReelWatcher.frontPkg() } catch (e: Throwable) { "" }
         if (justUnlocked && front.lowercase(Locale.US) == "com.android.systemui") front = ""    // unlock animation: it is the home screen
         if (front.isNotEmpty() && (if (strict) isSafeStrict(front, allowCalls(o)) else isSafe(front))) return false
-        if (now - lastFast < 250L) return false                            // one command, then give the keyguard a moment
+        if (now - lastFast < 70L) return false                            // one command, then give the keyguard a moment
         lastFast = now
         val ok = adminLock(ctx)
         if (ok) RLog.add("phone lock (admin): $reason" + (if (strict) " (strict)" else "") + " | " + front.ifEmpty { "home" })
@@ -516,7 +516,7 @@ object StudyLock {
         val now = System.currentTimeMillis()
         synchronized(lastTries) {
             while (lastTries.isNotEmpty() && now - lastTries.first() > 1000) lastTries.removeFirst()
-            if (lastTries.size >= 3) return false
+            if (lastTries.size >= 8) return false
         }
         val cal = Calendar.getInstance()
         val o = synchronized(LOCK) { read(service) }
@@ -539,7 +539,7 @@ object StudyLock {
         if (pkg.isEmpty()) return false
         if (if (true) isSafeStrict(pkg, allowCalls(o)) else isSafe(pkg)) return false
         synchronized(lastTries) {
-            if (lastTries.size >= 3) return false
+            if (lastTries.size >= 8) return false
             lastTries.addLast(now)
         }
         val ok = try {

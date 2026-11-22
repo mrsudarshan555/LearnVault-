@@ -138,7 +138,10 @@ object Alarms {
         }
         if (keep.length() != a.length()) put(ctx, keep)
         am.cancel(pi(ctx, 0))
-        if (bestId < 0) return
+        if (bestId < 0) { sp(ctx).edit().putLong("due_t", 0L).apply(); return }
+        // remember what the phone was told, so a later look can tell "it rang" from "it never rang"
+        val oldDue = sp(ctx).getLong("due_t", 0L)
+        if (oldDue != bestT) sp(ctx).edit().putLong("due_t", bestT).putLong("due_prev", if (oldDue in 1 until now) oldDue else sp(ctx).getLong("due_prev", 0L)).apply()
         setClock(ctx, bestT, pi(ctx, bestId))
     }
 
@@ -164,8 +167,20 @@ object Alarms {
         }
     }
 
+    /** If an alarm time passed and the phone never rang it (the app was stopped by the phone), returns that time once; else null. */
+    fun missedTime(ctx: Context): Long? {
+        val p = sp(ctx); val now = System.currentTimeMillis()
+        val due = p.getLong("due_t", 0L); val rang = p.getLong("rang_t", 0L)
+        if (due <= 0L || now < due + 90_000L) return null
+        if (rang >= due - 2000L) return null
+        if (p.getLong("missed_shown", 0L) == due) return null
+        p.edit().putLong("missed_shown", due).apply()
+        return due
+    }
+
     /** Called by the phone when an alarm of this file rings. */
     fun ring(ctx: Context, id: Int) {
+        sp(ctx).edit().putLong("rang_t", System.currentTimeMillis()).apply()
         val a = all(ctx); var found: JSONObject? = null
         for (i in 0 until a.length()) { val x = a.getJSONObject(i); if (x.optInt("id") == id) found = x }
         val x = found

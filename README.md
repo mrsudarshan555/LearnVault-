@@ -1,3 +1,8 @@
+# LearnVault v4.33: क्या बदला
+
+- **होम स्क्रीन हल्की:** ऊपर अब 4 कार्ड हैं: Add a link, Focus: one task, Quiz me, Revise। "Photo → note", "Open a PDF" और "Ask your memory" होम से हट गए और Settings > Tools में हैं। "Progress and reports" अब "Watched as" के 3 डिब्बों और Total notes / Topics के बीच है। "Reel limit per day", "My routine", "Phone lock" वाला डिब्बा सबसे नीचे, "Transform educational" बैनर के ठीक ऊपर है।
+- **Live "Connecting":** Cloudflare के लॉग में दिखा कि Google ने setup का कोई जवाब ही नहीं दिया। अब ऐप 3 अलग setup बनावटें बारी-बारी से भेजता है (API reference वाली, gemini-3.8-live गाइड वाली, और सबसे छोटी) और हर एक को 7 सेकंड देता है। टेक्स्ट भेजना अब `realtimeInput.text` से होता है, और tool का जवाब `toolResponse` से।
+
 # LearnVault v4.30: क्या बदला
 
 - **Alarm quiz:** अलार्म तभी बंद होता है जब अपने नोट्स के सवालों में से 15 सही हों (Settings > Alarms > Alarm quiz: Off / 5 / 10 / 15 / 20)। सवाल नहीं हैं तो साधारण Stop बटन आता है, इसलिए अलार्म कभी अटकता नहीं। क्विज़ चालू हो तो Stop और Snooze हट जाते हैं और Back नहीं चलता।

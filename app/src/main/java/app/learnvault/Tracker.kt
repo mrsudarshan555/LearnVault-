@@ -179,7 +179,17 @@ class CaptureService : Service() {
     }
 
     private fun startCapture() {
-        val cfg = AudioPlaybackCaptureConfiguration.Builder(proj!!).addMatchingUsage(AudioAttributes.USAGE_MEDIA).build()
+        val cb = AudioPlaybackCaptureConfiguration.Builder(proj!!).addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+        // the learner can choose which apps are heard; none chosen = every app that plays media
+        try {
+            val arr = org.json.JSONArray(Store(applicationContext).trkApps)
+            var n = 0
+            for (i in 0 until arr.length()) {
+                try { cb.addMatchingUid(packageManager.getApplicationInfo(arr.getString(i), 0).uid); n++ } catch (e: Throwable) { }
+            }
+            if (n == 0 && arr.length() > 0) Tracker.set(true, "Listening")
+        } catch (e: Throwable) { }
+        val cfg = cb.build()
         val fmt = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(16000).setChannelMask(AudioFormat.CHANNEL_IN_MONO).build()
         val min = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val r = AudioRecord.Builder().setAudioFormat(fmt).setBufferSizeInBytes(maxOf(min, 32000)).setAudioPlaybackCaptureConfig(cfg).build()

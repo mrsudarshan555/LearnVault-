@@ -19,6 +19,7 @@
         <intent><action android:name="android.speech.RecognitionService" /></intent>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>   <!-- the phone's own voice, the alarm's backup -->
     </queries>
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />   <!-- Ultra Focus: "Block notifications" (Do Not Disturb) -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- real alarms: exact time even in Doze, a screen over the lock screen, sound + vibration while it rings -->
@@ -30,6 +31,7 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <application
         android:allowBackup="false"
+        android:usesCleartextTraffic="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
@@ -120,6 +122,9 @@
             android:launchMode="singleInstance"
             android:screenOrientation="portrait" />
         <receiver android:name=".LockStopReceiver" android:exported="false" />
+        <receiver android:name=".LockReviveReceiver" android:exported="false" />
+        <receiver android:name=".FocusEndReceiver" android:exported="false" />
+        <receiver android:name=".FocusSchedReceiver" android:exported="false" />
         <!-- shows over the lock screen while a phone lock is on: "tell the AI who to call" (no unlock needed) -->
         <activity
             android:name=".LockAskActivity"
