@@ -40,7 +40,10 @@ class LockService : Service() {
             try {
                 val am = app.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
                 val at = System.currentTimeMillis() + delayMs
-                if (Build.VERSION.SDK_INT >= 23) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, revivePi(app))
+                // an EXACT alarm may start a foreground service from the background (Android 12+); a normal one may not
+                val exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+                if (exact && Build.VERSION.SDK_INT >= 23) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, revivePi(app))
+                else if (Build.VERSION.SDK_INT >= 23) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, revivePi(app))
                 else am.set(AlarmManager.RTC_WAKEUP, at, revivePi(app))
             } catch (e: Throwable) { }
         }
