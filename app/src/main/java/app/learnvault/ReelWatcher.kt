@@ -393,11 +393,18 @@ class ReelWatcher : AccessibilityService() {
         lastBlockAt = now
         RLog.add("CLOSED (not for your goal): " + key.take(30))
         LockCover.show(this, "Locked", "Not for your goal", 1000L)
-        try { performGlobalAction(if (home) GLOBAL_ACTION_HOME else GLOBAL_ACTION_BACK) } catch (e: Throwable) { }
+        // Study Mode: stay inside YouTube. Pause, go Back to the feed (where the thumbnail is locked) and close the mini player.
+        // Home is used only if the video is still there afterwards.
+        val stay = home && inVideo && FocusGuard.yt(this)
+        if (stay) mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)
+        try { performGlobalAction(if (home && !stay) GLOBAL_ACTION_HOME else GLOBAL_ACTION_BACK) } catch (e: Throwable) { }
         h.postDelayed({ closeYtMini() }, 900)
-        if (!home) h.postDelayed({
-            if (screenOn && (inReel || inVideo) && curItem == key) { try { performGlobalAction(GLOBAL_ACTION_HOME) } catch (e: Throwable) { } }
+        if (!home || stay) h.postDelayed({
+            if (screenOn && (inReel || inVideo) && curItem == key) { try { performGlobalAction(if (stay) GLOBAL_ACTION_BACK else GLOBAL_ACTION_HOME) } catch (e: Throwable) { } }
         }, 1200)
+        if (stay) h.postDelayed({
+            if (screenOn && (inReel || inVideo) && curItem == key) { try { performGlobalAction(GLOBAL_ACTION_HOME) } catch (e: Throwable) { } }
+        }, 2600)
     }
 
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
@@ -437,6 +444,7 @@ class ReelWatcher : AccessibilityService() {
     private val feedV = HashMap<String, GoalGuard.V>()
     private val feedPending = HashSet<String>()
     private var lastFeedAt = 0L
+    private var lastFeedSig = ""
     private var feedQ = false
     private var lastBrowserAt = 0L
     private var lastBrowserHit = 0L
@@ -465,6 +473,7 @@ class ReelWatcher : AccessibilityService() {
             val items = FeedLock.scan(root, resources.displayMetrics.widthPixels)
             if (feedV.size > 400) feedV.clear()
             val locks = ArrayList<android.graphics.Rect>()
+            val goods = ArrayList<android.graphics.Rect>()
             for (item in items) {
                 var v = feedV[item.key]
                 if (v == null && item.key !in feedPending) {
@@ -474,8 +483,12 @@ class ReelWatcher : AccessibilityService() {
                 }
                 // locked while Gemini is still being asked, and when the verdict says it is not for the goal
                 if (v == null || GoalGuard.isBad(this, v)) locks.add(item.thumb)
+                else if (v == GoalGuard.V.GOOD) goods.add(item.thumb)      // green tick on what is for the goal
             }
-            if (locks.isEmpty()) { if (FeedLock.any()) FeedLock.clear() } else FeedLock.show(this, locks)
+            val sig = items.size.toString() + "/" + locks.size + "/" + goods.size
+            if (sig != lastFeedSig) { lastFeedSig = sig; RLog.add("feed: " + items.size + " cards, " + locks.size + " locked, " + goods.size + " ok") }
+            if (locks.isEmpty() && goods.isEmpty()) { if (FeedLock.any()) FeedLock.clear() }
+            else { FeedLock.show(this, locks); FeedLock.showChecks(this, goods) }
         } catch (x: Throwable) { }
     }
 
@@ -521,6 +534,24 @@ class ReelWatcher : AccessibilityService() {
         h.postDelayed({ queued = false; try { check() } catch (e: Throwable) { } }, ms)
     }
 
+    /** On the YouTube home feed a video can play inside its own card. That "player" sits exactly on a feed card, a real video page has none there. */
+    private fun isFeedPreview(root: AccessibilityNodeInfo, s: Scan): Boolean {
+        val vr = s.videoRect ?: return false
+        return try {
+            val cards = FeedLock.scan(root, resources.displayMetrics.widthPixels)
+            val va = Math.max(1, vr.width()) * Math.max(1, vr.height())
+            cards.any { c ->
+                val i = Rect()
+                if (!i.setIntersect(c.thumb, vr)) false
+                else {
+                    val ia = i.width() * i.height()
+                    val ca = Math.max(1, c.thumb.width()) * Math.max(1, c.thumb.height())
+                    ia * 2 >= va || ia * 2 >= ca
+                }
+            }
+        } catch (e: Throwable) { false }
+    }
+
     private fun check() {
         // Stop was pressed: finish quietly, read nothing more, schedule nothing more
         val ytf = FocusGuard.yt(this)
@@ -530,7 +561,11 @@ class ReelWatcher : AccessibilityService() {
         val s = Scan(pkg, resources.displayMetrics.heightPixels, resources.displayMetrics.widthPixels)
         s.walk(root, 0)
         s.resolve()
-        if (ytf && s.player) { ytShortBlock(); return }     // Ultra Focus, YouTube Study Mode: Shorts are closed, never counted
+        if (s.video && !s.player && pkg == "com.google.android.youtube" && isFeedPreview(root, s)) {
+            RLog.add("youtube: playing preview in the feed (" + s.videoId.substringAfter(":id/") + "), not a video page")
+            s.video = false
+        }
+        if (ytf && s.player) { RLog.add("youtube: Short player found (" + s.playerId.substringAfter(":id/") + ")"); ytShortBlock(); return }     // Ultra Focus, YouTube Study Mode: Shorts are closed, never counted
         if (!s.player) {
             if (s.video && pkg == "com.google.android.youtube" && guardMode() > 0) { handleVideo(s); return }
             RLog.add(shortPkg() + ": no reel on screen"); if (inReel || inVideo) leave(); return
@@ -629,6 +664,9 @@ class ReelWatcher : AccessibilityService() {
         var progress = -1f
         /** YouTube only: a normal video page (the big watch player is on screen), its title and the like-button text of a short. */
         var video = false
+        var videoRect: Rect? = null
+        var videoId = ""
+        var playerId = ""
         var vTitle = ""
         var likeSig = ""
         private var playerBottom = 0
@@ -647,12 +685,12 @@ class ReelWatcher : AccessibilityService() {
             if (!player && isPlayer(id, desc)) {
                 // the real reel player fills most of the screen; small cards (History, related videos) do not count
                 val r = Rect(); n.getBoundsInScreen(r)
-                if (n.isVisibleToUser && r.height() >= screenH * 0.6) player = true
+                if (n.isVisibleToUser && r.height() >= screenH * 0.6) { player = true; playerId = id }
             }
             if (pkg == "com.google.android.youtube") {
                 if (!video && (id.contains("watch_player") || id.endsWith(":id/player_view") || id.contains("watch_while_player")) && n.isVisibleToUser) {
                     val r = Rect(); n.getBoundsInScreen(r)
-                    if (r.width() >= screenW * 0.9 && r.height() >= screenH * 0.18) { video = true; playerBottom = r.bottom }
+                    if (r.width() >= screenW * 0.9 && r.height() >= screenH * 0.18) { video = true; playerBottom = r.bottom; videoRect = Rect(r); videoId = id }
                 }
                 if (likeSig.isEmpty() && desc.isNotEmpty() && n.isVisibleToUser) {
                     val dl = desc.lowercase()

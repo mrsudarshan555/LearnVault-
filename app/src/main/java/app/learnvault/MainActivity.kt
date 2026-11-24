@@ -686,6 +686,19 @@ class MainActivity : AppCompatActivity() {
             if (u != null) loadPdf(u)
             return
         }
+        // Share sheet > "LearnVault AI": do not count at once, first ask the learner what to make (notes, PDF, only count)
+        if (i != null && i.action == Intent.ACTION_SEND && i.type?.startsWith("text/") == true && i.component?.className?.endsWith(".ShareAi") == true) {
+            val txt = i.getStringExtra(Intent.EXTRA_TEXT) ?: ""
+            val p = LinkParser.parse(txt, i.getStringExtra(Intent.EXTRA_SUBJECT))
+            if (p != null) {
+                i.action = null
+                val o = JSONObject().put("ok", 1).put("text", txt).put("url", p.url).put("platform", p.platform)
+                    .put("kind", p.kind).put("title", p.title).put("thumb", p.thumb)
+                    .put("dup", if (store.findToday(p.url) != null) 1 else 0).put("n", LinkParser.parseAll(txt).size)
+                js("window.lvShareAi&&lvShareAi(" + JSONObject.quote(o.toString()) + ")")
+                return
+            }
+        }
         val picked = i != null && i.action == Intent.ACTION_PROCESS_TEXT      // text selected anywhere > "LearnVault"
         if (i == null || (!picked && (i.action != Intent.ACTION_SEND || i.type?.startsWith("text/") != true))) return
         val r = if (picked) addText(i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString() ?: "", null)
@@ -788,8 +801,22 @@ class MainActivity : AppCompatActivity() {
         var extra = ""
         val watch = if (!audio && platform == "YouTube") Ai.ytWatchUrl(url) else null
         var r: Ai.Result
-        NoteProgress.step(id, 60); pct(id, 60, "Gemini is watching it")
+        NoteProgress.step(id, 60); pct(id, 60, "Reading the video")
+        // Real captions first: plain text goes down the server's model list (DeepSeek and the other big models). Gemini only WATCHES the video when there are no captions.
+        var capDone: Ai.Result? = null
+        var capText: String? = null
         if (watch != null) {
+            val cap = try { Ai.youtubeText(url) } catch (e: Exception) { null }
+            if (cap != null && cap.first == "transcript") {
+                val t = Ai.analyze(key, store.goal, lang, title, channel, platform, kind, cap.second, "transcript", recent(id), store.mode)
+                if (t.data != null || t.error == "key" || t.error == "rate" || t.error == "network") { capDone = t; capText = cap.second }
+            }
+        }
+        val cd = capDone
+        if (cd != null) {
+            r = cd
+            if (r.data != null) { src = "transcript"; extra = capText ?: "" }
+        } else if (watch != null) {
             watchLock.acquireUninterruptibly()
             r = try { Ai.analyze(key, store.goal, lang, title, channel, platform, kind, "", "title", recent(id), store.mode, watch) } finally { watchLock.release() }
             if (r.data != null) src = "video"

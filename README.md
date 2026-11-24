@@ -1,3 +1,9 @@
+# LearnVault v4.49.8: क्या बदला (Focus mode, YouTube Study Mode)
+- YouTube खोलते ही बाहर निकलने की वजह ठीक: होम फ़ीड में अपने-आप चलता preview अब "वीडियो पेज" नहीं माना जाता (ReelWatcher.isFeedPreview)।
+- Study Mode में goal के बाहर का वीडियो खुल जाए तो अब Pause + Back होता है, यानी YouTube के अंदर ही रहते हो। Home सिर्फ तब, जब वीडियो फिर भी बना रहे।
+- goal वाले वीडियो के थंबनेल के बीच में हरा ✓ (FeedLock.showChecks), बाकी पर 🔒 टाइल।
+- RLog में नई लाइनें: "feed: N cards, M locked, K ok", और किस view id से वीडियो/Short पहचाना गया। अगर अब भी बाहर निकले तो यह लॉग बताएगा क्यों।
+
 # LearnVault v4.49.7: क्या बदला
 - Export की PDF font वाली जगह पर goal का डिब्बा (ज़रूरी)। goal भरे बिना कोई export नहीं होता, रोज़ का अपने-आप बनने वाला PDF भी नहीं।
 - Lock these apps: समय वाले दोनों डिब्बे हटे। ऐप अब असली आइकन के साथ, एक पंक्ति में 4 के ग्रिड में।

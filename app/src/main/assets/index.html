@@ -1532,6 +1532,7 @@ function lvPdfOpen(path,name,mime,msg){EXPORTING={};PDFV.text=null;pvOpened();pv
  const next=()=>{if(!PDFV.on||PDFV.path!==path||i>=n)return;const im=new Image();im.alt='';const u=Android.pdfPage(path,i,w);if(u){im.src=u;b.appendChild(im)}i++;setTimeout(next,30)};next();
  try{lvRefresh(msg)}catch(e){}}
 function pdfClose(){PDFV.on=false;const v=$('#pdfv');if(v)v.classList.remove('open');setTimeout(()=>{const b=$('#pvb');if(b&&!PDFV.on)b.innerHTML=''},350)}
+window.lvShareAi=function(j){try{if(PDFV.on)pdfClose();if(window.LV&&LV.on)liveClose()}catch(e){}sheet(false);let r;try{r=JSON.parse(j)}catch(e){return}PK=r;PK.mode='ai';peekDraw();try{Android.peekMore(r.url)}catch(e){}};
 window.lvWidget=function(w){
  if(PDFV.on)pdfClose();if(window.LV&&LV.on)liveClose();
  if(w==='ask'){sheet(true);setTimeout(()=>liveOpen({sheet:true,greet:true}),400)}
@@ -1573,7 +1574,8 @@ function peekDraw(){const el=$('#peek');if(!PK){el.classList.remove('open');el.i
   (PK.dup&&!(PK.n>1)?'<div class="grey" style="font-size:12.5px;margin:12px 4px 0">This link is already counted today.</div>':'')+
   '<div class="grey" style="font-size:11.5px;margin:12px 4px 6px">Notes language</div><div style="display:flex;gap:8px;overflow-x:auto;flex-wrap:nowrap;padding-bottom:2px">'+LG.map(l=>'<button class="chip'+((PK.lang||S.cfg.lang)===l[0]?' on':'')+'" style="flex:none" data-a="pklang:'+l[0]+'">'+l[1]+'</button>').join('')+'</div>'+
   '<div style="margin-top:14px">'+
-  (pdf?'<button class="pill full" data-a="pkpdf">Make PDF · '+esc(S.cfg.fmt||'PDF')+'</button><button class="pill full" data-a="pkadd" style="margin-top:10px;background:var(--chip);color:var(--ink);box-shadow:none;border:1px solid var(--line)">'+(PK.dup?'Close':'Only count it')+'</button>'
+  (PK.mode==='ai'?'<div class="serif" style="font-size:20px;margin:2px 4px 12px">What should I make?</div><button class="pill full" data-a="pkadd">'+(PK.dup?'Close':'Notes')+'</button><button class="pill full" data-a="pkpdf" style="margin-top:10px;background:var(--chip);color:var(--ink);box-shadow:none;border:1px solid var(--line)">PDF · '+esc(S.cfg.fmt||'PDF')+'</button>'
+  :pdf?'<button class="pill full" data-a="pkpdf">Make PDF · '+esc(S.cfg.fmt||'PDF')+'</button><button class="pill full" data-a="pkadd" style="margin-top:10px;background:var(--chip);color:var(--ink);box-shadow:none;border:1px solid var(--line)">'+(PK.dup?'Close':'Only count it')+'</button>'
       :'<button class="pill full" data-a="pkadd">'+(PK.dup?'Close':'Get notes')+'</button><button class="pill full" data-a="pkpdf" style="margin-top:10px;background:var(--chip);color:var(--ink);box-shadow:none;border:1px solid var(--line)">Make PDF instead</button>')+
   '<button class="skip" data-a="pkclose" style="display:block;margin:12px auto 0">Cancel</button></div></div>';
  el.classList.add('open')}

@@ -26,7 +26,7 @@ object FeedLock {
     private var wm: WindowManager? = null
     private val DUR = Regex("^\\d+\\s*(second|minute|hour|day)s?(,.*)?$", RegexOption.IGNORE_CASE)
 
-    fun any(): Boolean = views.isNotEmpty()
+    fun any(): Boolean = views.isNotEmpty() || checks.isNotEmpty()
 
     /** Finds the video cards on screen ("Title - 5 minutes - Channel - 1M views - 2 days ago - play video"). */
     fun scan(root: AccessibilityNodeInfo, screenW: Int): List<Item> {
@@ -79,25 +79,55 @@ object FeedLock {
         }
     }
 
+    private class Check(c: Context) : View(c) {
+        private val disc = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2E9E4F") }
+        private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE }
+        private val tick = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+        override fun onDraw(cv: Canvas) {
+            val w = width.toFloat()
+            val c = w / 2f
+            val r = w / 2f - w * 0.06f
+            edge.strokeWidth = w * 0.06f
+            cv.drawCircle(c, c, r, disc)
+            cv.drawCircle(c, c, r, edge)
+            tick.strokeWidth = w * 0.11f
+            val path = android.graphics.Path()
+            path.moveTo(w * 0.27f, w * 0.52f)
+            path.lineTo(w * 0.43f, w * 0.68f)
+            path.lineTo(w * 0.74f, w * 0.34f)
+            cv.drawPath(path, tick)
+        }
+    }
+
+    private val checks = ArrayList<View>()
+
+    private fun sync(ctx: Context, pool: ArrayList<View>, rects: List<Rect>, touchable: Boolean, opaque: Boolean, make: () -> View) {
+        val m = wm ?: (ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager).also { wm = it }
+        while (pool.size > rects.size) { try { m.removeView(pool.removeAt(pool.size - 1)) } catch (e: Throwable) { } }
+        for ((i, r) in rects.withIndex()) {
+            var flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+            if (!touchable) flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            val lp = WindowManager.LayoutParams(r.width(), r.height(), WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, flags,
+                if (opaque) PixelFormat.OPAQUE else PixelFormat.TRANSLUCENT)
+            lp.gravity = Gravity.TOP or Gravity.START
+            lp.x = r.left; lp.y = r.top
+            if (i < pool.size) m.updateViewLayout(pool[i], lp)
+            else { val v = make(); m.addView(v, lp); pool.add(v) }
+        }
+    }
+
     /** Puts one tile on each rect (reusing windows, so scrolling just moves them). */
     fun show(ctx: Context, rects: List<Rect>) {
-        h.post {
-            try {
-                val m = wm ?: (ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager).also { wm = it }
-                while (views.size > rects.size) { try { m.removeView(views.removeAt(views.size - 1)) } catch (e: Throwable) { } }
-                for ((i, r) in rects.withIndex()) {
-                    val lp = WindowManager.LayoutParams(
-                        r.width(), r.height(), WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                        PixelFormat.OPAQUE
-                    )
-                    lp.gravity = Gravity.TOP or Gravity.START
-                    lp.x = r.left; lp.y = r.top
-                    if (i < views.size) m.updateViewLayout(views[i], lp)
-                    else { val v = Tile(ctx); m.addView(v, lp); views.add(v) }
-                }
-            } catch (e: Throwable) { }
+        h.post { try { sync(ctx, views, rects, true, true) { Tile(ctx) } } catch (e: Throwable) { } }
+    }
+
+    /** A green tick in the middle of each thumbnail that IS for the goal (it never takes a tap). */
+    fun showChecks(ctx: Context, thumbs: List<Rect>) {
+        val boxes = thumbs.map { t ->
+            val d = Math.max(48, Math.min(t.width(), t.height()) * 22 / 100)
+            Rect(t.centerX() - d / 2, t.centerY() - d / 2, t.centerX() + d / 2, t.centerY() + d / 2)
         }
+        h.post { try { sync(ctx, checks, boxes, false, false) { Check(ctx) } } catch (e: Throwable) { } }
     }
 
     fun clear() {
@@ -105,6 +135,8 @@ object FeedLock {
             val m = wm
             for (v in views) { try { m?.removeView(v) } catch (e: Throwable) { } }
             views.clear()
+            for (v in checks) { try { m?.removeView(v) } catch (e: Throwable) { } }
+            checks.clear()
         }
     }
 }

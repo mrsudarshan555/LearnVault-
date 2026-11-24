@@ -72,6 +72,19 @@
             </intent-filter>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+        <!-- Share sheet: a second "LearnVault AI" entry (own icon). Tap it on a shared link and the app asks what to make: notes, PDF or just count -->
+        <activity-alias
+            android:name=".ShareAi"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:label="LearnVault AI"
+            android:icon="@drawable/widget_logo">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
         <!-- widget "Start tracking": asks for permissions over the home screen, never shows the app -->
         <activity
             android:name=".QuickStartActivity"
