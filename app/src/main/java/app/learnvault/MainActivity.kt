@@ -1135,6 +1135,9 @@ class MainActivity : AppCompatActivity() {
         }
         @JavascriptInterface fun restoreBackup() { runOnUiThread { try { restorePicker.launch("*/*") } catch (e: Exception) { js("toast('No file picker found')") } } }
         /** The version the app shows: always the same text as versionName in build.gradle.kts. */
+        /** Chats had with the floating Saathi (widget Ask). The page copies them into its saved chats, then acknowledges the finished ones. */
+        @JavascriptInterface fun bubbleChats(): String = try { BubbleChats.json(applicationContext) } catch (e: Exception) { "[]" }
+        @JavascriptInterface fun bubbleChatsAck(ids: String) { try { BubbleChats.drop(applicationContext, ids) } catch (e: Exception) { } }
         @JavascriptInterface fun appVersion(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
         @JavascriptInterface fun reelLog(): String = RLog.text()
         /** Study routine. savePlan returns "ok" or a short error text. */

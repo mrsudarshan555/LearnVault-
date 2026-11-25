@@ -99,6 +99,10 @@ input,textarea,[contenteditable]{-webkit-user-select:text;user-select:text}
 .lkd{position:relative;min-width:62px;padding:9px 0;text-align:center;border:1.5px solid var(--line);border-radius:999px;font-size:13.5px;cursor:pointer;color:var(--ink);background:transparent}
 .lkd.on{background:var(--orange);border-color:var(--orange);color:#fff;font-weight:600}
 .lkd input{position:absolute;opacity:0;width:0;height:0;pointer-events:none}
+/* alignment fixes: icons and text sit on one centre line */
+svg{vertical-align:middle}
+.chip{display:inline-flex;align-items:center;justify-content:center;gap:6px;line-height:1.25}
+.chip svg,.pill svg,.circle svg{flex:none;display:block}
 </style><style>#fs{position:fixed;inset:0;z-index:90;display:none}#fs.open{display:block}
 #fs .sc{position:absolute;inset:0;background:rgba(0,0,0,.45);animation:fsf .2s}
 #fs .bx{position:absolute;left:50%;transform:translateX(-50%);bottom:0;width:min(460px,100%);box-sizing:border-box;border-radius:26px 26px 0 0;background:var(--base);color:var(--ink);padding:8px 14px calc(16px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 40px rgba(0,0,0,.3);animation:fsu .26s ease-out;max-height:92%;overflow:auto}
@@ -166,7 +170,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .serif{font-family:var(--serif);font-weight:400}
 /* ===== Community, measured from the reference (522 px wide phone). 1 unit q = 1 reference px ===== */
 .screen.cmv{box-sizing:border-box;width:100%;overflow-x:hidden;--q:calc(min(100vw,393px)/522);padding:calc(var(--q)*25) calc(var(--q)*20) 150px calc(var(--q)*18)}
-body:has(.cmv) #bg{opacity:0}body:has(.cmv){background:#fafafa}:root[data-theme="dark"] body:has(.cmv){background:#000}
+
+body:has(.cmv) #bg{opacity:0}body:has(.cmv){background:#fff}:root[data-theme="dark"] body:has(.cmv){background:#000}
 .cmv .cmhd{display:flex;justify-content:space-between;align-items:center;height:calc(var(--q)*64)}
 .cmv h1{font-family:var(--serif);font-weight:400;font-size:calc(var(--q)*35);line-height:1;margin:0}
 .cmv .cmfb{width:calc(var(--q)*64);height:calc(var(--q)*64);border-radius:50%;background:var(--card);display:grid;place-items:center;color:var(--ink);padding:calc(var(--q)*14);box-sizing:border-box;box-shadow:0 2px 12px rgba(0,0,0,.04)}
@@ -533,7 +538,7 @@ details{background:var(--card);border:1px solid var(--line);border-radius:18px;p
     <button class="sfull" data-a="sfull" aria-label="Full screen"><svg class="i" id="sfi" viewBox="0 0 24 24" width="18" height="18"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     <div class="orb"><div class="ico"><img src="lv_mark.png" alt="" class="omark"></div><div class="olbl" id="olbl"></div></div>
     <div class="serif hd" style="font-size:30px;line-height:1.15;color:var(--ink)"><div style="color:#9a9a9a">Instant Notes</div><div>From What You Watch</div></div>
-    <div id="sex">Try saying:<br>• “4 din pehle maine kya dekha tha?”<br>• “is note ko chhota karo”<br>• “iska PDF bana do”<br>• or send a photo and ask about it<div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><button class="chip dk" data-a="recap">Recap my day</button><button class="chip dk" data-a="revtalk">Revise by talking</button></div></div>
+    <div id="sex"><div class="row" style="gap:8px;margin-top:4px;flex-wrap:wrap"><button class="chip dk" data-a="recap">Recap my day</button><button class="chip dk" data-a="revtalk">Revise by talking</button></div></div>
     <div id="schat"><div id="slog"></div><div class="sbar"><input id="stxt" placeholder="Type here, or just talk…" autocomplete="off"><button class="sbtn" data-a="ssend">Send</button></div></div>
     <div class="tool">
       <button class="wn" id="askb" data-a="asklive" style="color:var(--ink)"><b><img class="fli" src="lv_mark.png" alt="" draggable="false"></b><span id="askt">Ask Saathi</span></button>
@@ -558,7 +563,8 @@ details{background:var(--card);border:1px solid var(--line);border-radius:18px;p
 <div id="toast"></div>
 
 <script>
-var APPV=(function(){try{var v=Android.appVersion();if(v)return v}catch(e){}return '4.1'})();
+/* RELEASE RULE: change versionName in app/build.gradle.kts and the fallback number below on EVERY release. Settings > About is the only place the version is shown. */
+var APPV=(function(){try{var v=Android.appVersion();if(v)return v}catch(e){}return '4.58'})();
 /* Sample counts [good, medium, useless] for the last 7 days (oldest first, today last). */
 var EDIT=false,UNDO=null,EDBUSY=false,EDREQ=null;
 let TMSG='Listening',ITEMS=[],DAYS=[],DAYCLIPS=[],T=[0,0,0],TOT=0,SAVED=0,TOPICS=0,SUMM=0,WEEK=[0,0,0],G=0,GM=0,AIK=false;
@@ -613,13 +619,11 @@ function onboarding(){
    '<div class="float card" style="right:0;top:190px;width:230px;padding:16px;animation-duration:3.4s"><div class="row sb"><span class="grey sm">Note · UPSC</span>'+ic('bm',18)+'</div><div class="serif" style="font-size:19px;margin:6px 0 10px">Polity – Fundamental Rights</div><span class="row" style="gap:8px"><span class="avg">'+avatar(0,26)+avatar(1,26)+avatar(2,26)+'</span><span style="font-size:13px">+243</span></span></div>'+
    '<div class="float circle" style="right:6px;top:110px;width:46px;height:46px;box-shadow:0 8px 20px rgba(0,0,0,.1)">'+ic('book',22)+'</div></div>'+
    '<div class="hero1 serif">LearnVault</div><div class="hero2 serif">Whatever we saw and learned, count it and save the notes on your phone.</div>';
- else if(p===1) stage='<div style="flex:1;display:flex;flex-direction:column;justify-content:center"><div class="serif" style="font-size:32px">Your learning goal</div><p class="grey" style="font-size:14px;margin:6px 0 24px">We use it to decide which videos are Good, Medium or Useless for you.</p>'+
-   '<input id="goal" placeholder="What are you trying to learn?" value="'+esc(S.goal)+'" autocomplete="off"><div class="chips">'+CHIPS.map(c=>'<button class="chip'+(S.goal===c?' on':'')+'" data-a="chip:'+c+'">'+c+'</button>').join('')+'<button class="chip" data-gc="1">✎ Custom</button></div></div>';
- else if(p===2) stage=fmtStage();
+ else if(p===1) stage='<div style="flex:1;display:flex;flex-direction:column"><div class="serif" style="font-size:30px;padding-top:6px">Your learning goal</div><p class="grey" style="font-size:13.5px;margin:6px 0 12px">We use it to decide which videos are Good, Medium or Useless for you. Write it to continue.</p><input id="goal" placeholder="What are you trying to learn?" value="'+esc(S.goal)+'" autocomplete="off" style="margin-bottom:18px">'+fmtStage()+'</div>';
  else stage=polStage();
- return '<div class="ob"><div class="obblob"></div><div class="row sb"><div class="logo"><img class="lgi" src="lv_logo.png" alt="" draggable="false">LearnVault</div>'+(p<3?'<button class="skip" data-a="skip">Skip</button>':'')+'</div>'+
-  '<div class="stage">'+stage+'</div><div class="dots">'+[0,1,2,3].map(i=>'<i class="'+(i===p?'on':'')+'"></i>').join('')+'</div>'+
-  '<button class="pill full" data-a="next">'+(p===3?polSH().go:['Get started','Continue','Continue'][p])+'</button></div>';
+ return '<div class="ob"><div class="obblob"></div><div class="row sb"><div class="logo"><img class="lgi" src="lv_logo.png" alt="" draggable="false">LearnVault</div>'+''+'</div>'+
+  '<div class="stage">'+stage+'</div><div class="dots">'+[0,1,2].map(i=>'<i class="'+(i===p?'on':'')+'"></i>').join('')+'</div>'+
+  '<button class="pill full" data-a="next">'+(p===2?polSH().go:['Get started','Continue'][p])+'</button></div>';
 }
 
 const GCX=215,GCY=500,GR=482;
@@ -643,12 +647,12 @@ function gaugeSvg(){
 
 function home(){
  const un=(S.prof&&S.prof.name||'').trim()||'Learner',n=SAVED+S.notes.length;
- return '<div class="screen" id="homescr">'+hdr('<div><div class="wb">Welcome back!</div><div class="serif" style="font-size:20px;line-height:1.1;margin-top:4px;color:var(--grey)">'+esc(un)+'</div></div>')+
+ return '<div class="screen" id="homescr">'+hdr('<div><div class="wb">Welcome</div><div class="wb" style="max-width:64vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(un)+'!</div></div>')+
  '<div class="gauge"><svg viewBox="0 0 430 248" preserveAspectRatio="xMidYMin slice" aria-hidden="true">'+gaugeSvg()+'</svg><div class="gnum"><span id="gnum">'+TOT+'</span></div><div class="gcap">'+(S.track?esc(TMSG)+' · counted today (approx.)':'Videos, reels &amp; shorts you watched today (approx.)')+'</div>'+
  '<div class="gbtn"><button class="pill sm" data-a="track">'+ic(S.track?'stop':'play')+(S.track?'Stop tracking':(TRKSEEN()?'Start tracking':'Get started'))+ic('chev')+'</button></div></div>'+
  widgetCard()+homeActions()+
  homeProg()+
- homeGroup()+'<div class="grid2" style="margin-top:12px"><div class="card hc nn" data-a="pg:allnotes" style="cursor:pointer"><div style="padding:clamp(11px,calc(var(--u)*3.4/100),15px) clamp(13px,calc(var(--u)*4/100),18px) 0"><div class="k">Total notes</div><div class="serif big">'+n+' Notes</div></div>'+
+ '<div class="grid2" style="margin-top:12px"><div class="card hc nn" data-a="pg:allnotes" style="cursor:pointer"><div style="padding:clamp(11px,calc(var(--u)*3.4/100),15px) clamp(13px,calc(var(--u)*4/100),18px) 0"><div class="k">Total notes</div><div class="serif big">'+n+' Notes</div></div>'+
  '<div class="mini"><div class="row" style="gap:6px;font-size:12.5px;font-weight:500">'+ic('doc',16)+SUMM+' video notes</div><div style="font-size:10.5px;color:#777;margin-top:4px;line-height:1.3">'+S.notes.length+' written</div></div></div>'+
  '<div class="card hc tp" data-a="pg:topics" style="padding:clamp(11px,calc(var(--u)*3.4/100),15px) clamp(12px,calc(var(--u)*3.8/100),16px);display:flex;flex-direction:column;cursor:pointer"><div class="row sb" style="align-items:flex-start"><div class="blue">'+ic('folder')+'</div><button class="dots" data-a="tmenu" aria-label="More">'+ic('dots',18)+'</button></div><div style="flex:1"></div><div class="serif big">'+TOPICS+' Topics</div>'+
  '<div class="row sb grey st" style="margin-top:8px"><span class="row" style="gap:3px">'+ic('doc',14)+n+'</span><span class="row" style="gap:3px">'+ic('play',14)+TOT+'</span><span class="row" style="gap:3px">'+ic('spark',14)+SUMM+'</span></div></div></div>'+
@@ -658,7 +662,7 @@ function home(){
 function library(){
  const days=[];for(let i=6;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);days.push(i?d.getDate()+' '+d.toLocaleString('en-US',{month:'short'}):'Today')}
  const fmt=t=>new Date(t).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
- return '<div class="screen">'+hdr('<div class="serif" style="font-size:32px;margin-top:2px">Notes</div>')+searchBar()+'<div class="row" style="margin:0 0 2px"><button class="chip dk" data-a="write">+ Write a note</button></div><div id="daywrap">'+
+ return '<div class="screen">'+hdr('<div class="serif" style="font-size:32px;margin-top:2px">Notes</div>')+searchBar('<div class="row" style="gap:8px;margin:6px 0 2px;flex-wrap:wrap"><button class="chip dk" data-a="qset:★">★ Favourites</button><button class="chip dk" data-a="write">+ Write a note</button></div>')+'<div id="daywrap">'+
  '<div class="row" style="gap:8px;overflow-x:auto;padding:6px 2px 10px;margin:6px -2px 0">'+days.map((l,i)=>'<button class="chip dk'+(i===S.day?' on':'')+'" data-a="day:'+i+'">'+l+'</button>').join('')+'</div>'+
  '<div style="margin-top:8px">'+mix(S.day===6?'Today':days[S.day],DAYS[S.day])+'</div><div class="serif" style="font-size:18px;margin:16px 2px 8px">Watched as</div><div class="grid3" style="margin-top:0">'+TYPES.map((t,k)=>'<div class="card tile" data-a="pg:vids" style="cursor:pointer"><div class="row" style="gap:8px;font-size:12px"><span class="tt">'+ic(t[1],16)+'</span><span class="grey">'+t[0]+'</span></div><div class="serif" style="font-size:32px;line-height:1.1;margin-top:8px">'+(DAYCLIPS[S.day]||[]).filter(c=>c[1]===k).length+'</div></div>').join('')+'</div>'+exportBar()+'<div class="serif" style="font-size:20px;margin:24px 0 10px">What you watched</div><div class="card" style="padding:6px 14px">'+((DAYCLIPS[S.day]||[]).length?'':'<div class="grey" style="font-size:13px;padding:14px 0">Nothing yet. Share a video link to LearnVault, or tap ✦ then the link icon.</div>')+(DAYCLIPS[S.day]||[]).map((c,i)=>'<div class="row" style="gap:12px;padding:10px 0'+(i?';border-top:1px solid var(--line)':'')+'">'+vth2(c[7],c[1],c[8],c[4])+'<div style="flex:1;min-width:0;cursor:pointer" data-a="item:'+c[4]+'"><div class="serif" style="font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(c[3])+'</div><div class="grey" style="font-size:11px">'+TYPES[c[1]][0].slice(0,-1)+' · '+c[0]+(c[5]?' · '+esc(c[5]):'')+'</div>'+((c[9]||c[6])?'<div class="grey v3clamp" style="font-size:12px;margin-top:3px;line-height:1.35">'+esc(c[9]||c[6])+'</div>':'')+'</div><button class="row grey" data-a="cls:'+c[4]+'" aria-label="Change rating" style="gap:5px;font-size:11px"><i class="dot" style="background:'+COL[c[2]]+';margin:0"></i>'+LABELS[c[2]]+'</button><button class="grey" data-a="del:'+c[4]+'" aria-label="Remove" style="margin-left:6px">'+ic('trash',16)+'</button></div>').join('')+'</div><div class="serif" style="font-size:20px;margin:24px 0 10px">Saved notes</div>'+
  (S.notes.length?S.notes.map(n=>'<div class="card" data-a="note:'+n.id+'" style="padding:16px;margin-bottom:10px;cursor:pointer"><div class="grey" style="font-size:11px">'+fmt(n.t)+(n.fav?' · ★':'')+(n.folder?' · '+esc(n.folder):'')+(n.tags&&n.tags.length?' · '+esc(tagStr(n.tags)):'')+'</div><div class="serif" style="font-size:18px">'+esc(n.title)+'</div><div class="grey" style="font-size:13px;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line">'+esc(n.body)+'</div></div>').join(''):'<div class="grey" style="font-size:13px">No notes yet. Tap the orange ✦ button, then “Write note”.</div>')+'</div></div>';
@@ -678,7 +682,10 @@ const GICO='<svg viewBox="0 0 24 24"><path d="M21.600 12.200c0-.7-.1-1.300-.2-1.
 const AICO='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.400 12.600c0-2.300 1.900-3.400 2-3.500-1.100-1.600-2.800-1.800-3.400-1.800-1.400-.1-2.800.9-3.500.9s-1.800-.8-3-.8C6.900 7.500 5.400 8.400 4.600 9.800c-1.700 2.900-.4 7.200 1.200 9.600.8 1.100 1.700 2.400 2.900 2.300 1.200 0 1.600-.7 3-.7s1.800.7 3 .7 2-1.100 2.800-2.300c.9-1.300 1.200-2.500 1.300-2.600-.1 0-2.400-.9-2.400-3.200zM14.100 5.600c.6-.8 1.100-1.800.9-2.900-.9 0-2 .6-2.700 1.400-.6.700-1.100 1.800-1 2.800 1 .1 2-.5 2.800-1.300z"/></svg>';
 const CY={rlimit:['Off','20','30','40','50','100'],voice:['Aoede','Puck','Kore','Charon','Fenrir','Leda'],avoice:['AI voice','Phone voice','Ring only'],aquiz:['Off','5','10','15','20'],lang:['Auto','English','Hindi','Hinglish'],theme:['system','light','dark'],pdfT:['8 PM','9 PM','10 PM','11 PM']},THL={system:'System',light:'Light',dark:'Dark'};
 const COMM=['UPSC Aspirants','Coders','Video Editors','English Learners','Stock Market','NEET / JEE','College Students'];
-const FEAT=['Unlimited summaries and tags','Daily PDF in Hindi, English and Hinglish','Weekly learning reports','Priority processing','Export notes as PDF or text','Early access to new features'];
+/* the server limits AI chats and talk time by plan: tell it which plan this account chose (test mode only; the server must have TEST_MODE=1) */
+function PLNAME(k){return k==='year'?'Yearly':k==='pro'?'Pro':'Monthly'}
+function planSync(){try{if(!S.auth||!window.Android||!Android.hasSession||!Android.hasSession())return;LVSRV.call('POST','/account/plan',{plan:S.prem?(S.plan==='year'?'yearly':S.plan==='pro'?'pro':'monthly'):'free'}).catch(()=>{})}catch(e){}}
+const FEAT=['3× to 5× more AI chats and talk time every day','Unlimited summaries and tags','Daily PDF in Hindi, English and Hinglish','Weekly learning reports','Priority processing','Export notes as PDF or text','Early access to new features'];
 const FAQ=[['Is my audio saved or uploaded?','No. Sound is turned into text on your phone and thrown away straight after. Only the text and your goal are sent to the AI to write the summary.'],
 ['Why does it say about 14 videos?','Videos are counted from pauses in the sound, so the number is approximate. You can merge clips or mark one as “Not a video”.'],
 ['It says an app may be blocking audio capture','Some apps do not allow their sound to be captured. LearnVault will tell you instead of pretending it works. Try another app or player.'],
@@ -869,7 +876,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a="agree"]
 
 
 let SI=null,PG=null,DLG=null;
-const keep=()=>{const y=scrollY;render();scrollTo(0,y)};
+const keep=()=>{const y=scrollY;render();if(PG==='extra')pg('extra');scrollTo(0,y)};
 const rw=(i,t,s,a,r)=>rwDD(a,rwRow(i,t,s,a,r));const rwRow=(i,t,s,a,r)=>{const T=a?'button':'div';return '<'+T+' class="rw"'+(a?' data-a="'+a+'"':'')+'><span class="tt">'+ic(i,16)+'</span><span style="flex:1;min-width:0"><b>'+t+'</b>'+(s?'<i>'+s+'</i>':'')+'</span>'+(r!==undefined?r:a?ic('chev',18):'')+'</T>'.replace('T',T)};
 const tgv=on=>'<span class="tg'+(on?' on':'')+'"><u></u></span>',val=v=>'<span class="grey sm">'+v+'</span>';
 const grp=(t,r)=>'<div class="gl">'+t+'</div><div class="card grp">'+r+'</div>';
@@ -887,23 +894,21 @@ function settings(){const p=S.prof,c=S.cfg;
  return '<div class="screen">'+hdr('<div class="serif" style="font-size:32px;margin-top:2px">Settings</div>')+
  '<button class="card pf" data-a="pg:profile">'+pav(58)+'<span style="flex:1;min-width:0"><b class="serif" style="font-size:22px;font-weight:400;display:block">'+esc(p.name||'Your name')+(S.prem?' ✦':'')+'</b><i class="grey sm" style="font-style:normal;display:block;overflow:hidden;text-overflow:ellipsis">'+esc(p.email||'Guest account')+'</i>'+p.comm.slice(0,2).map(x=>'<span class="cm">'+x+'</span>').join('')+(p.comm.length>2?'<span class="cm">+'+(p.comm.length-2)+'</span>':'')+'</span>'+ic('chev',18)+'</button>'+
  '<button class="card prem" data-a="pg:premium"><span class="blue" style="background:linear-gradient(#FFC08A,#FF7A1A)">'+ic('crown')+'</span><span style="flex:1"><b>'+(S.prem?'Premium is active':'Go Premium')+'</b><i>'+(S.prem?'Thank you for supporting LearnVault':'Unlimited notes, Hindi PDFs and more')+'</i></span>'+ic('chev',18)+'</button>'+
- '<div class="gl">Learning goal</div><div class="card" style="padding:14px"><input id="goal" placeholder="What are you trying to learn?" value="'+esc(S.goal)+'" autocomplete="off"><div class="chips" style="margin-top:12px">'+CHIPS.map(x=>'<button class="chip'+(S.goal===x?' on':'')+'" data-a="chip:'+x+'">'+x+'</button>').join('')+'<button class="chip" data-gc="1">✎ Custom</button></div><button class="pill full sm" style="margin-top:14px" data-a="savegoal">Save goal</button></div>'+
- grp('Tracking and notes',rw('bell','Notifications','Show tracking status in the notification bar','tg:notif',tgv(c.notif))+rw('doc','Daily summary PDF','Saved to Downloads/LearnVault','tg:pdf',tgv(c.pdf))+rw('clock','PDF time','When the daily PDF is made','cyc:pdfT',val(c.pdfT))+rw('globe','Summary language','Auto follows the video','cyc:lang',val(c.lang))+rw('wifi','Summaries on Wi-Fi only','Saves mobile data','tg:wifi',tgv(c.wifi))+rw('doc','Notes format','Used when you export notes','cyc:fmt',val(esc(c.fmt||'PDF')))+rw('mic','Saathi voice','The voice you hear from Saathi','cyc:voice',val(c.voice||'Aoede'))+rw('mic','Tracking speech language','Which language the phone audio is turned into text in','cyc:slang',val(SLN()))+rw('shield','Floating panel','Small panel on the screen edge while tracking','ovset',val(OVS()))+rw('shield','Phone calls are never captured','Only media playback is listened to','',''))+
- grp('Tools',rw('ask','Ask your memory','Ask a question, get an answer from your own notes','askmem')+rw('doc','Open a PDF','Read any PDF here and ask Saathi about it','pdfopen')+rw('img','Photo \u2192 note','Page, slide or board to a note','imgnote'))+
- grp('Learning style',rw('book','Profile mode','Changes how notes, ratings and quizzes are written','cyc:mode',val(c.mode||'Auto'))+rw('bell','Revision reminder','A daily nudge when quiz questions are ready','cyc:rtime',val(c.rtime||'Off')))+
- grp('Alarms',rw('mic','Alarm voice','Who speaks when an alarm rings','cyc:avoice',val(c.avoice||'AI voice'))+rw('spark','Alarm quiz','Right answers from your own notes needed to stop an alarm','cyc:aquiz',val(c.aquiz||'15'))+rw('clock','My routine and alarms','See them, stop them','vx:plan')+rw('shield','Permissions','Alarms, accessibility, overlay, microphone','vx:alarmperm'))+
- grp('Appearance',rw('moon','Theme','','cyc:theme',val(THL[c.theme])))+
- grp('Backup and checks',rw('doc','Backup my data','Save notes, quizzes and tags in one file','vx:backup')+rw('doc','Restore from a backup','Bring everything back on a new phone','vx:restore')+rw('doc','Reel counter check','See what the reel counter read, if a reel is wrong','vx:rlog'))+grp('Privacy and data',rw('lock','Our privacy promise','Audio is never saved or uploaded','pg:privacy')+rw('shield','Privacy Policy','','pg:privacy')+rw('doc','Terms and Conditions','','pg:terms')+rw('trash','Delete all my data','Notes, goal, profile and PDFs','ask:wipe'))+
- grp('Support',rw('help','Help and FAQ','','pg:help')+rw('mail','Send feedback','','pg:help')+rw('doc','Save each day’s notes as PDF','Automatic, in Downloads/LearnVault · '+(S.cfg.autoOff?'Off':'On'),'autosave')+rw('star','Rate LearnVault','','rate')+rw('share','Share with friends','','share')+rw('info','About LearnVault','Version '+APPV,'pg:about'))+
- grp('Developer',rw('flask','Test Lab','Which apps allow audio capture · coming in M2','soon')+rw('play','Show onboarding again','','redo'))+
- '<button class="pill full" style="margin-top:22px;background:var(--chip);color:#E5484D;box-shadow:none;border:1px solid var(--line)" data-a="ask:signout">'+ic('logout')+'Sign out</button>'+(S.prof.via==='Google'?'<button class="pill full" style="margin-top:10px;background:var(--chip);color:#E5484D;box-shadow:none;border:1px solid var(--line)" data-a="ask:delacct">Delete my account</button>':'')+'<p class="grey sm" style="text-align:center;margin:14px 0 0">LearnVault v0.1</p></div>'}
+ grp('Tracking and notes',rw('bell','Notifications','Show tracking status in the notification bar','tg:notif',tgv(c.notif))+rw('doc','Daily summary PDF','Saved to Downloads/LearnVault','tg:pdf',tgv(c.pdf))+rw('doc','Save each day’s notes as PDF','Automatic, in Downloads/LearnVault','autosave',tgv(!c.autoOff))+rw('clock','PDF time','When the daily PDF is made','cyc:pdfT',val(c.pdfT))+rw('globe','Summary language','Auto follows the video','cyc:lang',val(c.lang))+rw('wifi','Summaries on Wi-Fi only','Saves mobile data','tg:wifi',tgv(c.wifi))+rw('doc','Notes format','Used when you export notes','cyc:fmt',val(esc(c.fmt||'PDF')))+rw('mic','Saathi voice','The voice you hear from Saathi','cyc:voice',val(c.voice||'Aoede'))+rw('mic','Tracking speech language','Which language the phone audio is turned into text in','cyc:slang',val(SLN()))+rw('shield','Floating panel','Small panel on the screen edge while tracking','ovset',val(OVS())))+
+ grp('Reminders',rw('bell','Revision reminder','A daily nudge when quiz questions are ready','cyc:rtime',val(c.rtime||'Off')))+
+ grp('Alarms',rw('mic','Alarm voice','Who speaks when an alarm rings','cyc:avoice',val(c.avoice||'AI voice'))+rw('spark','Alarm quiz','Right answers from your own notes needed to stop an alarm','cyc:aquiz',val(c.aquiz||'15'))+rw('shield','Permissions','Alarms, accessibility, overlay, microphone','vx:alarmperm'))+
+ grp('Appearance',rw('moon','Theme','','cyc:theme',val(THL[c.theme]))+rw('spark','Show tips on Home','Short helper lines under the Home cards','tg:hints',tgv(c.hints===true)))+
+ grp('Backup',rw('doc','Backup my data','Save notes, quizzes and tags in one file','vx:backup')+rw('doc','Restore from a backup','Bring everything back on a new phone','vx:restore'))+grp('Privacy and data',rw('shield','Privacy Policy','','pg:privacy')+rw('doc','Terms and Conditions','','pg:terms')+rw('trash','Delete all my data','Notes, goal, profile and PDFs','ask:wipe'))+
+ grp('Support',rw('help','Help and FAQ','','pg:help')+rw('mail','Send feedback','','pg:help')+rw('star','Rate LearnVault','','rate')+rw('share','Share with friends','','share')+rw('info','About LearnVault','Version '+APPV,'pg:about'))+
+ '<button class="pill full" style="margin-top:22px;background:var(--chip);color:#E5484D;box-shadow:none;border:1px solid var(--line)" data-a="ask:signout">'+ic('logout')+'Sign out</button>'+(S.prof.via==='Google'?'<button class="pill full" style="margin-top:10px;background:var(--chip);color:#E5484D;box-shadow:none;border:1px solid var(--line)" data-a="ask:delacct">Delete my account</button>':'')+'</div>'}
 
-const TT={profile:'Profile',premium:'Premium',terms:'Terms',privacy:'Privacy Policy',help:'Help',about:'About'};
+const TT={extra:'Extra features',profile:'Profile',premium:'Premium',terms:'Terms',privacy:'Privacy Policy',help:'Help',about:'About'};
 const PGS={
+ extra:()=>grp('Phone and focus',rw('doc','Reel limit per day','A gentle notification when you pass this many reels or shorts in a day','cyc:rlimit',val(S.cfg.rlimit||'40'))+rw('lock','Phone lock','Lock the phone again and again until you sit down to what you chose to do','vx:lockpage')+rw('clock','My routine and alarms','See them, stop them. Set your day by talking to your helper','vx:plan'))+grp('Learn',rw('ask','Ask your memory','Ask a question, get an answer from your own notes','askmem')+rw('doc','Open a PDF','Read any PDF here and ask Saathi about it','pdfopen')+rw('img','Photo \u2192 note','Page, slide or board to a note','imgnote'))+grp('Checks',rw('doc','Reel counter check','See what the reel counter read, if a reel is wrong','vx:rlog')),
  profile:()=>{const p=S.prof,L=(t,h)=>'<div class="gl" style="margin-top:18px">'+t+'</div>'+h;
   return '<div style="display:grid;place-items:center;margin-bottom:8px"><div style="position:relative">'+pav(104)+'<button class="circle" data-a="pic" aria-label="Change photo" style="position:absolute;right:-4px;bottom:-4px;width:36px;height:36px;color:var(--orange)">'+ic('camera',18)+'</button></div>'+(p.photo?'<button class="grey sm" style="margin-top:10px" data-a="rmpic">Remove photo</button>':'<div class="grey sm" style="margin-top:10px">Add a photo</div>')+'<input type="file" id="pic" accept="image/*" hidden>'+(p.photo?'':'<div class="row" style="gap:10px;margin-top:14px">'+[0,1,2,3,4].map(i=>'<button data-a="avi:'+i+'" aria-label="Avatar '+(i+1)+'" style="border-radius:50%;padding:2px;border:2px solid '+((p.avi|0)===i?'var(--orange)':'transparent')+'">'+avatar(i,40)+'</button>').join('')+'</div>')+'</div>'+
   L('Name','<input id="pn" maxlength="40" value="'+esc(p.name)+'" placeholder="Your name" autocomplete="off">')+L('Username','<input id="pu" maxlength="20" value="'+esc(p.user)+'" placeholder="@username" autocomplete="off">')+
-  L('About you','<textarea id="pb" rows="3" maxlength="140" placeholder="Short bio" style="resize:none">'+esc(p.bio)+'</textarea>')+L('City','<input id="pc" maxlength="40" value="'+esc(p.city)+'" placeholder="Your city" autocomplete="off">')+
+  L('About you','<textarea id="pb" rows="3" maxlength="140" placeholder="Short bio" style="resize:none">'+esc(p.bio)+'</textarea>')+L('City','<input id="pc" maxlength="40" value="'+esc(p.city)+'" placeholder="Your city" autocomplete="off">')+L('Learning goal','<input id="goal" placeholder="What are you trying to learn?" value="'+esc(S.goal)+'" autocomplete="off"><button class="pill full sm" style="margin-top:12px" data-a="savegoal">Save goal</button>')+L('Profile mode','<div class="grey sm" style="margin-bottom:10px">Changes how notes, ratings and quizzes are written</div><div class="chips" style="margin-top:0">'+MODES.map(m=>'<button class="chip'+((S.cfg.mode||'Auto')===m?' on':'')+'" data-a="pmode:'+m+'">'+m+'</button>').join('')+'</div>')+
   L('Your communities','<div class="chips" style="margin-top:0">'+COMM.concat(p.comm.filter(x=>COMM.indexOf(x)<0)).map(x=>'<button class="chip'+(p.comm.includes(x)?' on':'')+'" data-a="comm:'+x+'">'+x+'</button>').join('')+'</div><input id="commq" maxlength="30" style="margin-top:12px" placeholder="Search or add your own community" autocomplete="off">')+
   '<div class="card grp" style="margin-top:20px">'+rw('layers','Show me in Community','Others can see your name and photo','tgp',tgv(p.show))+'</div>'+
   L('Notes from other apps','<div class="card grp">'+rw('layers','Choose the apps to take notes from','Any app on your phone, not only YouTube','pg:srcapps','')+'</div>')+
@@ -913,8 +918,8 @@ const PGS={
  premium:()=>{const pc=(k,t,pr,s)=>'<button class="card plan'+(S.plan===k?' on':'')+'" data-a="plan:'+k+'"><div><b style="font-weight:500">'+t+'</b><div class="grey sm">'+s+'</div></div><div class="serif" style="font-size:26px">'+pr+'</div></button>';
   return '<div style="text-align:center"><div class="orb" style="margin-bottom:0"><div class="ico">'+ic('crown')+'</div></div><div class="serif" style="font-size:30px;line-height:1.15"><div style="color:var(--soft)">LearnVault</div>Premium</div><p class="grey" style="font-size:13px;margin:8px 12px 18px">Remember more of what you watch.</p></div>'+
   '<div class="card" style="padding:6px 16px">'+FEAT.map((f,i)=>'<div class="row" style="gap:12px;padding:11px 0;font-size:14px'+(i?';border-top:1px solid var(--line)':'')+'"><span class="tt">'+ic('check',16)+'</span>'+f+'</div>').join('')+'</div>'+
-  (S.prem?'<div class="card" style="padding:16px;margin-top:18px;text-align:center"><div class="serif" style="font-size:22px">You are Premium ✦</div><div class="grey sm" style="margin-top:4px">'+(S.plan==='year'?'Yearly':'Monthly')+' plan</div></div><button class="pill full" style="margin-top:14px;background:var(--chip);color:var(--ink);box-shadow:none;border:1px solid var(--line)" data-a="unbuy">Cancel Premium (test)</button>':
-  '<div style="margin-top:18px;display:grid;gap:10px">'+pc('year','Yearly','₹799','Best value · save 33%')+pc('month','Monthly','₹99','Cancel anytime')+'</div><button class="pill full" style="margin-top:16px" data-a="buy">Start 7-day free trial'+ic('chev')+'</button>')+
+  (S.prem?'<div class="card" style="padding:16px;margin-top:18px;text-align:center"><div class="serif" style="font-size:22px">You are Premium ✦</div><div class="grey sm" style="margin-top:4px">'+PLNAME(S.plan)+' plan</div></div><button class="pill full" style="margin-top:14px;background:var(--chip);color:var(--ink);box-shadow:none;border:1px solid var(--line)" data-a="unbuy">Cancel Premium (test)</button>':
+  '<div style="margin-top:18px;display:grid;gap:10px">'+pc('year','Yearly','₹799','Best value · save 33% · 5× AI')+pc('month','Monthly','₹99','3× AI · cancel anytime')+pc('pro','Pro','₹299','1 month · 5× Premium AI · more detailed answers')+'</div><button class="pill full" style="margin-top:16px" data-a="buy">Start 7-day free trial'+ic('chev')+'</button>')+
   '<p class="grey sm" style="text-align:center;line-height:1.6;margin:14px 8px 0">Billed through Google Play, renews until cancelled. Test mode: no payment is taken. Prices are placeholders.<br><u data-a="pg:terms">Terms</u> · <u data-a="pg:privacy">Privacy</u> · <u data-a="restore">Restore purchase</u></p>'},
  terms:()=>polPage('terms'),privacy:()=>polPage('privacy'),
  help:()=>FAQ.map(f=>'<details><summary>'+f[0]+'</summary><p>'+f[1]+'</p></details>').join('')+'<div class="gl">Send us feedback</div><textarea id="fbt" rows="4" placeholder="Tell us what to improve" style="resize:none"></textarea><button class="pill full" style="margin-top:12px" data-a="fb">Send feedback</button><a class="grey sm" style="display:block;text-align:center;margin-top:16px" href="mailto:support@learnvault.app">support@learnvault.app</a>',
@@ -939,8 +944,8 @@ return true}
  case 'rmpic':S.prof.photo='';save();pg('profile');return true;
  case 'saveprof':S.prof.name=S.prof.name.trim()||'Learner';save();pg(null);keep();toast('Profile saved');return true;
  case 'plan':S.plan=arg;save();pg('premium');return true;
- case 'buy':S.prem=true;save();pg('premium');toast('Premium on (test mode)');return true;
- case 'unbuy':S.prem=false;save();pg('premium');toast('Premium cancelled (test mode)');return true;
+ case 'buy':S.prem=true;save();planSync();pg('premium');toast((S.plan==='pro'?'Pro':'Premium')+' on (test mode)');return true;
+ case 'unbuy':S.prem=false;save();planSync();pg('premium');toast('Premium cancelled (test mode)');return true;
  case 'restore':toast('No purchases to restore (test mode)');return true;
  case 'rate':toast('The Play Store rating page opens here in the real app');return true;
  case 'share':try{if(navigator.share){navigator.share({title:'LearnVault',text:'Count what you watch and save the notes on your phone.'}).catch(()=>{});return true}}catch(e){}toast('Sharing is not available in this preview');return true;
@@ -1222,7 +1227,7 @@ function render(){
  el.innerHTML=S.tab==='home'?home():S.tab==='library'?library():S.tab==='community'?community():S.tab==='revise'?revise():settings();
  $('#nav').classList.remove('hide');
  $('#navnotes').innerHTML=nb('library','Notes','notes');
- $('#navpill').innerHTML=nb('home','Home','home')+nb('revise','Revise','cards')+nb('community','Community','layers');
+ $('#navpill').innerHTML=nb('home','Home','home')+nb('community','Community','layers');
  $('#trk').classList.toggle('act',S.track);
  if(S.tab==='home')animateGauge();
  if(S.tab==='community')feed();
@@ -1246,8 +1251,8 @@ document.addEventListener('click',e=>{
  const gi=$('#goal');if(gi)S.goal=gi.value;
  syncPg();if(act(a,arg))return;
  switch(a){
-  case 'next':if(S.page<3){S.page++;render();scrollTo(0,0)}else{if(!S.agree){S.agreeErr=true;keep();const ag=$('#agbox');if(ag)ag.scrollIntoView({block:'center'});toast(polSH().err);break}S.acc=Date.now();S.ob=true;S.tab='home';save();render();scrollTo(0,0);if(!S.cfg.permAsked){S.cfg.permAsked=1;save();setTimeout(()=>{try{if(!reelOn())rwDisc();else pg('srcapps')}catch(e){}},1800)}}break;
-  case 'skip':S.page=3;render();break;
+  case 'next':if(S.page<2){if(S.page===1&&!String(S.goal||'').trim()){toast('Write your learning goal to continue');const g=$('#goal');if(g)g.focus();break}S.page++;render();scrollTo(0,0)}else{if(!S.agree){S.agreeErr=true;keep();const ag=$('#agbox');if(ag)ag.scrollIntoView({block:'center'});toast(polSH().err);break}S.acc=Date.now();S.ob=true;S.tab='home';save();render();scrollTo(0,0);if(!S.cfg.permAsked){S.cfg.permAsked=1;save();setTimeout(()=>{try{if(!reelOn())rwDisc();else pg('srcapps')}catch(e){}},1800)}}break;
+  case 'skip':S.page=2;render();break;
   case 'chip':S.goal=arg;render();break;
   case 'tab':setTab(arg);break;
   case 'day':S.day=+arg;render();break;
@@ -1267,7 +1272,8 @@ document.addEventListener('click',e=>{
   case 'rmfile':FILE=null;$('#pfile').value='';showFile();break;
   case 'post':doPost();break;
   case 'delpost':delPost(arg);break;
-  case 'redo':S.ob=false;S.page=0;S.agree=false;S.agreeErr=false;save();render();break;
+  case 'pmode':S.cfg.mode=arg;save();pg('profile');break;
+   case 'redo':S.ob=false;S.page=0;S.agree=false;S.agreeErr=false;save();render();break;
  }
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target&&e.target.id==='stxt'){e.preventDefault();const b=document.querySelector('[data-a="ssend"]');if(b)b.click();return}if(e.key==='Escape'){sheet(false);write(false);pg(null)}});
@@ -1314,7 +1320,7 @@ function human(t){const now=Date.now(),m=Math.floor((now-t)/60000),d0=new Date()
 
 /* ----- the format picker in onboarding ----- */
 const PLEN=()=>S.cfg.pdflen==='short'?'short':'detail';
-const BGTG=()=>'<div class="v3lbl" style="margin:0 0 6px">Your goal <span style="color:#e5484d">(required)</span></div><input id="gq" value="'+esc(S.goal||'')+'" placeholder="For example: UPSC, coding, video editing" autocomplete="off" maxlength="80" style="margin-bottom:8px"><div class="grey" style="font-size:12px;margin:0 0 10px">'+(S.goal?'Your notes and PDFs are made for this goal.':'Fill your goal first. Nothing can be exported until it is saved.')+'</div><button class="chip on" data-a="goalsave2" style="margin:0 0 14px">Save goal</button><div class="v3lbl" style="margin:0 0 6px">PDF length</div><div class="chips" style="margin:0 0 12px"><button class="chip'+(PLEN()==='short'?' on':'')+'" data-a="pdflen:short">Short</button><button class="chip'+(PLEN()==='detail'?' on':'')+'" data-a="pdflen:detail">Detailed</button></div><div class="grey" style="font-size:12px;margin:-4px 0 12px">Short = summary and key points only. Detailed (default) = everything: sections, words to know, extra notes.</div>'+'<div class="v3tg"><span>Page background</span><button class="v3sw'+(S.cfg.pdfbg?' on':'')+'" data-a="pdfbg" aria-label="Page background"></button></div>'+'<div class="v3tg"><span>Write the “outside the video” note</span><button class="v3sw'+(S.cfg.pdfnote!==false?' on':'')+'" data-a="pdfnote" aria-label="Write the outside the video note"></button></div><div class="grey" style="font-size:12px;margin:-2px 0 10px">On by default. When a note adds something that was not in the video, it is written in a soft box. Turn this off if you will print the PDF as a book page; the box is left out.</div>';
+const BGTG=()=>(S.ob&&!S.goal?'<div class="v3lbl" style="margin:0 0 6px">Your goal <span style="color:#e5484d">(required)</span></div><input id="gq" value="'+esc(S.goal||'')+'" placeholder="What are you trying to learn?" autocomplete="off" maxlength="80" style="margin-bottom:8px"><div class="grey" style="font-size:12px;margin:0 0 10px">'+(S.goal?'Your notes and PDFs are made for this goal.':'Fill your goal first. Nothing can be exported until it is saved.')+'</div><button class="chip on" data-a="goalsave2" style="margin:0 0 14px">Save goal</button>':'')+'<div class="v3lbl" style="margin:0 0 6px">PDF length</div><div class="chips" style="margin:0 0 12px"><button class="chip'+(PLEN()==='short'?' on':'')+'" data-a="pdflen:short">Short</button><button class="chip'+(PLEN()==='detail'?' on':'')+'" data-a="pdflen:detail">Detailed</button></div><div class="grey" style="font-size:12px;margin:-4px 0 12px">Short = summary and key points only. Detailed (default) = everything: sections, words to know, extra notes.</div>'+'<div class="v3tg"><span>Page background</span><button class="v3sw'+(S.cfg.pdfbg?' on':'')+'" data-a="pdfbg" aria-label="Page background"></button></div>'+'<div class="v3tg"><span>Write the “outside the video” note</span><button class="v3sw'+(S.cfg.pdfnote!==false?' on':'')+'" data-a="pdfnote" aria-label="Write the outside the video note"></button></div><div class="grey" style="font-size:12px;margin:-2px 0 10px">On by default. When a note adds something that was not in the video, it is written in a soft box. Turn this off if you will print the PDF as a book page; the box is left out.</div>';
 const BGW=h=>S.cfg.pdfbg?'<div class="v3bgw">'+h+'</div>':h;
 function demoHtml(f,d){const H=d.H,P=d.P;
  if(f==='pdf')return BGW('<div class="v3paper"><div class="v3bar"></div><div class="serif" style="font-size:16px;font-weight:600;margin-top:4px">'+esc(d.T)+'</div><div class="v3m">LearnVault · '+H.r[0]+' · YouTube</div><hr class="v3r"><div class="v3h">'+H.sum+'</div><p>'+esc(d.S)+'</p><div class="v3h">'+H.pts+'</div><ul>'+P.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul><div class="v3h">'+H.terms+'</div><p><b>'+esc(d.W[0])+'</b> — '+esc(d.W[1])+'</p><div class="v3ft">LearnVault · '+H.page+' 1 '+H.of+' 1</div></div>');
@@ -1336,9 +1342,9 @@ function docs(){const a=[];
  S.notes.forEach(n=>a.push({k:'note',id:n.id,t:n.t,title:n.title||'',folder:n.folder||'',tags:n.tags||[],fav:!!n.fav,sub:'Note',hay:[n.title,n.body,(n.tags||[]).join(' '),n.folder].join(' ').toLowerCase()}));
  return a.sort((p,q)=>q.t-p.t)}
 function topLabels(){const c={};docs().forEach(d=>{if(d.folder)c[d.folder]=(c[d.folder]||0)+1;d.tags.forEach(t=>{c['#'+t]=(c['#'+t]||0)+1})});return Object.keys(c).sort((a,b)=>c[b]-c[a]).slice(0,10)}
-function searchBar(){const lb=topLabels();
- return '<div class="v3s" style="margin:6px 0 4px"><input id="q" type="search" placeholder="Search notes, topics, tags…" oninput="doSearch()" autocomplete="off"></div>'+
- '<div class="row" style="gap:8px;overflow-x:auto;padding:6px 2px 8px;margin:0 -2px"><button class="chip dk" data-a="qset:★">★ Favourites</button>'+lb.map(l=>'<button class="chip dk" data-a="qset:'+esc(l)+'">'+esc(l)+'</button>').join('')+'</div><div id="qres"></div>'}
+function searchBar(extra){const lb=topLabels();
+ return '<div class="v3s" style="margin:6px 0 4px"><input id="q" type="search" placeholder="Search notes, topics, tags…" oninput="doSearch()" autocomplete="off"></div>'+(extra||'')+
+ (lb.length?'<div class="row" style="gap:8px;overflow-x:auto;padding:6px 2px 8px;margin:0 -2px">'+lb.map(l=>'<button class="chip dk" data-a="qset:'+esc(l)+'">'+esc(l)+'</button>').join('')+'</div>':'')+'<div id="qres"></div>'}
 function doSearch(){const q=($('#q')||{value:''}).value.trim().toLowerCase(),res=$('#qres'),day=$('#daywrap');if(!res)return;
  if(!q){res.innerHTML='';if(day)day.style.display='';return}
  if(day)day.style.display='none';
@@ -1404,7 +1410,7 @@ function buildDoc(items,notes,title){LASTDOC={items:(items||[]).map(x=>x.id),not
  if(notes.length){B.push({t:'h2',s:H.notes+' ('+notes.length+')'});
   notes.forEach(n=>{B.push({t:'h3',s:n.title||''});B.push({t:'meta',s:[dt(n.t),n.folder||''].filter(Boolean).join(' · ')+tg(n)});B.push({t:'p',s:n.body||''})})}
  return {title:title,sub:(S.goal?H.goal+': '+S.goal:''),blocks:B,foot:'LearnVault',pageWord:H.page,ofWord:H.of,lang:G}}
-function goalNeed(){$('#dlg').innerHTML='<div class="box"><div class="serif" style="font-size:24px">Fill your goal first</div><p class="grey" style="font-size:13.5px;line-height:1.5;margin:8px 0 12px">Your goal is needed before anything can be exported, so the notes are made for it.</p><input id="gq" placeholder="For example: UPSC, coding, video editing" autocomplete="off" maxlength="80" style="margin-bottom:14px"><button class="pill full" data-a="goalsave">Save goal</button><button class="pill full" data-a="dlgno" style="margin-top:10px;background:var(--chip);color:var(--ink);box-shadow:none;border:1px solid var(--line)">Cancel</button></div>';$('#dlg').classList.add('open')}
+function goalNeed(){$('#dlg').innerHTML='<div class="box"><div class="serif" style="font-size:24px">Fill your goal first</div><p class="grey" style="font-size:13.5px;line-height:1.5;margin:8px 0 12px">Your goal is needed before anything can be exported, so the notes are made for it.</p><input id="gq" placeholder="What are you trying to learn?" autocomplete="off" maxlength="80" style="margin-bottom:14px"><button class="pill full" data-a="goalsave">Save goal</button><button class="pill full" data-a="dlgno" style="margin-top:10px;background:var(--chip);color:var(--ink);box-shadow:none;border:1px solid var(--line)">Cancel</button></div>';$('#dlg').classList.add('open')}
 function sendExport(doc,fmt){if(!S.goal){toast('Fill your goal first');goalNeed();return}if(doc){doc.bg=!!S.cfg.pdfbg;doc.note=S.cfg.pdfnote!==false;doc.font=S.cfg.pdffont||'notes';PDFV.doc=doc}if(!doc){toast(AIK?'The note is not written yet. Open it and tap “Write summary again”.':'Add your Gemini key in Settings so the note can be written first');return}try{PDFV.src=LASTDOC||{items:[],notes:[]};const fc=fmt||fcode();Android.exportDoc(fc,JSON.stringify(doc));toast('Making your '+(fmt?fmt.toUpperCase():(S.cfg.fmt||'PDF'))+'…')}catch(e){toast('Export works in the Android app')}}
 function doExport(sc){const fd=t=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});let items,notes,title;
  if(sc==='day'){const d0=new Date();d0.setHours(0,0,0,0);const a=d0.getTime()-(6-S.day)*864e5,b=a+864e5;items=ITEMS.filter(x=>x.t>=a&&x.t<b);notes=S.notes.filter(n=>n.t>=a&&n.t<b);title='LearnVault · '+fd(a)}
@@ -1784,16 +1790,24 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
 
 /* ----- Home: quick actions ----- */
 function keyBanner(){return ''}
+/* Home tips (the small grey lines under cards): shown only on the very first visit, then hidden for good.
+   Settings > Appearance > "Show tips on Home" (off by default) brings them back. */
+var HINT_FIRST;
+function hintsOn(){
+ if(HINT_FIRST===undefined){HINT_FIRST=false;try{if(LS('lv_hint_seen')!=='1'){HINT_FIRST=!TRKSEEN();LS('lv_hint_seen','1')}}catch(e){}}
+ return HINT_FIRST||S.cfg.hints===true}
+function hs(t){return hintsOn()?t:''}
+/* hidden tips keep their space, so the cards keep the same size and shape */
+function HSTY(){return hintsOn()?'':' style="visibility:hidden" aria-hidden="true"'}
 function homeActions(){const due=dueCount();
- const c=(a,i,t,s)=>'<button class="card v4a" data-a="'+a+'"><span class="tt">'+ic(i,16)+'</span><b class="serif">'+t+'</b><i>'+s+'</i></button>';
+ const c=(a,i,t,s)=>'<button class="card v4a" data-a="'+a+'"><span class="tt">'+ic(i,16)+'</span><b class="serif">'+t+'</b>'+(s?'<i'+HSTY()+'>'+s+'</i>':'')+'</button>';
  return keyBanner()+'<div class="grid2" style="margin-top:14px">'+
   c('peek:add','clip','Add a link','Paste a link, get your note and PDF')+
   c('vx:focus','spark','Focus mode','Timer, stopwatch, Pomodoro')+
-  c('rstart','spark','Quiz me','Questions from your notes'+(due?' \u00b7 '+due+' ready':''))+
-  c('tab:revise','cards','Revise'+(due?' \u00b7 '+due+' due':''),'Flashcards, spaced revision')+'</div>'}
+  c('tab:revise','cards','Revise'+(due?' \u00b7 '+due+' due':''),'Quiz me, flashcards, spaced revision')+c('pg:extra','layers','Extra features','Reel limit, routine, phone lock, tools')+'</div>'}
 /* Home, lower down: Progress and reports sits under "Watched as"; the three lock rows sit just above the smart-notes banner */
-function homeProg(){return '<button class="card v4w" data-a="prog" style="margin-top:12px"><span class="tt">'+ic('chart',16)+'</span><span style="flex:1;min-width:0"><b class="serif">Progress and reports</b><i>Charts, weekly and monthly PDF, by subject</i></span>'+ic('chev',18)+'</button>'}
-function homeGroup(){return '<div class="card grp" style="margin-top:12px;margin-bottom:12px">'+rw('doc','Reel limit per day','A gentle notification when you pass this many reels or shorts in a day','cyc:rlimit',val(S.cfg.rlimit||'40'))+rw('doc','My routine','Your days, times and today\'s topic. Set it by talking to your helper','vx:plan')+rw('lock','Phone lock','Lock the phone again and again until you sit down to what you chose to do','vx:lockpage')+'</div>'}
+function homeProg(){return '<button class="card v4w" data-a="prog" style="margin-top:12px"><span class="tt">'+ic('chart',16)+'</span><span style="flex:1;min-width:0"><b class="serif">Progress and reports</b>'+'<i'+HSTY()+'>Charts, weekly and monthly PDF, by subject</i>'+'</span>'+ic('chev',18)+'</button>'}
+function homeGroup(){return '<div class="card grp" style="margin-top:12px;margin-bottom:12px">'+rw('doc','Reel limit per day',hs('A gentle notification when you pass this many reels or shorts in a day'),'cyc:rlimit',val(S.cfg.rlimit||'40'))+rw('doc','My routine',hs('Your days, times and today\'s topic. Set it by talking to your helper'),'vx:plan')+rw('lock','Phone lock',hs('Lock the phone again and again until you sit down to what you chose to do'),'vx:lockpage')+'</div>'}
 
 /* ----- Revise tab ----- */
 function qSource(id){const x=ITEMS.find(i=>i.id===id);
@@ -2310,7 +2324,15 @@ function sfull(on){const e=$('#sheet');if(!e)return;e.classList.toggle('full',on
 
 /* ===== saved chats (left drawer in full screen) ===== */
 var CHS=[],CHV=null,chT=0;
-function chLoad(){try{CHS=JSON.parse(localStorage.getItem('lvchats')||'[]');if(!Array.isArray(CHS))CHS=[]}catch(e){CHS=[]}}
+function chLoad(){try{CHS=JSON.parse(localStorage.getItem('lvchats')||'[]');if(!Array.isArray(CHS))CHS=[]}catch(e){CHS=[]}chPull()}
+/* chats had with the floating Saathi (widget Ask) are kept by the phone side; copy them into the same saved list */
+function chPull(){let a=[];try{a=JSON.parse(Android.bubbleChats()||'[]')}catch(e){return}if(!Array.isArray(a)||!a.length)return;
+ let ch=false;const done=[];a.forEach(b=>{if(!b||!b.id||!Array.isArray(b.msgs))return;const i=CHS.findIndex(x=>x.id===b.id),c={id:b.id,t:b.t||Date.now(),u:b.u||Date.now(),title:b.title||'Chat',msgs:b.msgs.map(m=>({r:m.r==='u'?'u':'m',t:String(m.t||'')}))};
+  if(i<0){CHS.unshift(c);ch=true}else if(CHS[i].u!==c.u||(CHS[i].msgs||[]).length!==c.msgs.length){CHS[i]=c;ch=true}if(!b.live)done.push(b.id)});
+ if(ch)chSave();if(done.length){try{Android.bubbleChatsAck(JSON.stringify(done))}catch(e){}}}
+setInterval(()=>{if(document.hidden)return;let live=false;try{live=JSON.parse(Android.bubbleChats()||'[]').some(b=>b.live)}catch(e){}if(!live&&!CHV)return;
+ chPull();const d=$('#chd');if(d&&d.classList.contains('open'))chDraw();
+ if(CHV&&/^b/.test(CHV)){const sl=$('#slog'),nr=sl&&sl.scrollHeight-sl.scrollTop-sl.clientHeight<60;chView(CHV);if(sl&&nr)sl.scrollTop=sl.scrollHeight}},3000);
 function chSave(){try{CHS=CHS.sort((a,b)=>b.u-a.u).slice(0,40);localStorage.setItem('lvchats',JSON.stringify(CHS))}catch(e){}}
 chLoad();
 function chStore(){clearTimeout(chT);chT=setTimeout(()=>{
@@ -2376,7 +2398,7 @@ try{const c0=JSON.parse(LS('lv_trk_c')||'null');if(c0&&!LS('lv_trk_sync')){Andro
 
 /* P7: no goal set yet -> ask once (until then ratings use general learning value) */
 function goalAsk(){if(S.goal||!S.ob||LS('lv_goalask')==='1'||!ITEMS.some(x=>x.ai===1)||$('#dlg').classList.contains('open'))return;LS('lv_goalask','1');
- $('#dlg').innerHTML='<div class="box"><div class="serif" style="font-size:24px">What do you want to learn?</div><p class="grey" style="font-size:13.5px;line-height:1.5;margin:8px 0 12px">Good, Medium and Useless are judged by your goal. Until you set one, videos are rated by general learning value.</p><input id="gq" placeholder="For example: UPSC, coding, video editing" autocomplete="off" style="margin-bottom:14px"><button class="pill full" data-a="goalsave">Save goal</button><button class="pill full" data-a="dlgno" style="margin-top:10px;background:var(--chip);color:var(--ink);box-shadow:none;border:1px solid var(--line)">Later</button></div>';$('#dlg').classList.add('open')}
+ $('#dlg').innerHTML='<div class="box"><div class="serif" style="font-size:24px">What do you want to learn?</div><p class="grey" style="font-size:13.5px;line-height:1.5;margin:8px 0 12px">Good, Medium and Useless are judged by your goal. Until you set one, videos are rated by general learning value.</p><input id="gq" placeholder="What are you trying to learn?" autocomplete="off" style="margin-bottom:14px"><button class="pill full" data-a="goalsave">Save goal</button><button class="pill full" data-a="dlgno" style="margin-top:10px;background:var(--chip);color:var(--ink);box-shadow:none;border:1px solid var(--line)">Later</button></div>';$('#dlg').classList.add('open')}
 (function(){const _lr=lvRefresh;lvRefresh=function(m){_lr(m);try{goalAsk()}catch(e){}}})();
 /* ----- daily automatic PDF: each finished day's notes are saved by themselves in Downloads/LearnVault (other PDF apps can open it).
    It runs when LearnVault opens, and catches up on days it missed (up to 7 days back, at most 3 files each time). ----- */
@@ -3057,4 +3079,4 @@ function ipick(el){const fin=v=>{el.value=v;['input','change'].forEach(t=>el.dis
  else{const a=Math.max(0,+el.min||0),b=+el.max,cur=Math.min(b,Math.max(a,parseInt(el.value)||a)),r=rng(a,b,1);pick('Select a value ('+a+'-'+b+')',[{n:r,u:'',i:cur-a,v:r}],v=>fin(String(v[0])))}}
 document.addEventListener('click',e=>{const el=e.target.closest&&e.target.closest('input[data-w]');if(!el)return;e.preventDefault();e.stopPropagation();el.blur();ipick(el)},true);
 })();
-</script></body></html>
+</script><script src="community2.js"></script></body></html>

@@ -54,6 +54,42 @@ class AskBubbleService : Service() {
     }
 
     private val main = Handler(Looper.getMainLooper())
+
+    // ---- saved chat: what is said to the floating Saathi is kept, and the app shows the same chat ----
+    private var chatId = ""
+    private val chatMsgs = ArrayList<Pair<String, String>>()
+    private val userBuf = StringBuilder()
+    private val modelBuf = StringBuilder()
+    private fun chatSnapshot(): List<Pair<String, String>> {
+        val l = ArrayList(chatMsgs)
+        if (userBuf.isNotBlank()) l.add("u" to userBuf.toString().trim())
+        if (modelBuf.isNotBlank()) l.add("m" to modelBuf.toString().trim())
+        return l
+    }
+    private fun chatPersist(live: Boolean = true) {
+        if (chatId.isEmpty()) return
+        try { BubbleChats.save(applicationContext, chatId, chatSnapshot(), live) } catch (_: Throwable) { }
+    }
+    private fun chatUser(t: String) {
+        if (modelBuf.isNotBlank()) { chatMsgs.add("m" to modelBuf.toString().trim()); modelBuf.setLength(0) }
+        userBuf.append(t); chatPersist()
+    }
+    private fun chatModel(t: String) {
+        if (userBuf.isNotBlank()) { chatMsgs.add("u" to userBuf.toString().trim()); userBuf.setLength(0) }
+        modelBuf.append(t); chatPersist()
+    }
+    private fun chatEnd() {
+        if (userBuf.isNotBlank()) chatMsgs.add("u" to userBuf.toString().trim())
+        if (modelBuf.isNotBlank()) chatMsgs.add("m" to modelBuf.toString().trim())
+        userBuf.setLength(0); modelBuf.setLength(0); chatPersist()
+    }
+    private fun chatClose() {
+        if (chatId.isEmpty()) return
+        chatEnd()
+        try { BubbleChats.finish(applicationContext, chatId) } catch (_: Throwable) { }
+        chatId = ""
+    }
+
     private var wm: WindowManager? = null
     private var density = 1f
     private var screenW = 0
@@ -98,6 +134,7 @@ class AskBubbleService : Service() {
         }
         if (store.key.isBlank() || (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this))) { shutdown(); return START_NOT_STICKY }
         running = true
+        chatId = BubbleChats.newId(); chatMsgs.clear(); userBuf.setLength(0); modelBuf.setLength(0)
         density = resources.displayMetrics.density
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val m = DisplayMetrics()
@@ -161,9 +198,9 @@ class AskBubbleService : Service() {
                 }
             }
         }
-        override fun onUser(text: String) { main.post { if (phase != "speaking") setPhase("thinking") } }
-        override fun onModel(text: String) { main.post { setPhase("speaking") } }
-        override fun onTurnEnd() { main.post { setPhase("listening") } }
+        override fun onUser(text: String) { main.post { chatUser(text); if (phase != "speaking") setPhase("thinking") } }
+        override fun onModel(text: String) { main.post { chatModel(text); setPhase("speaking") } }
+        override fun onTurnEnd() { main.post { chatEnd(); setPhase("listening") } }
         override fun onTool(id: String, name: String, args: JSONObject) { main.post { setPhase("thinking"); forwardTool(id, name, args) } }
         override fun onLevel(level: Float, speaking: Boolean) { main.post { pulse(level, speaking) } }
     }
@@ -402,6 +439,7 @@ class AskBubbleService : Service() {
     private fun shutdown() {
         if (closing) return
         closing = true
+        chatClose()
         hideOpts()
         val b = bubble
         bubble = null
@@ -416,7 +454,7 @@ class AskBubbleService : Service() {
     }
 
     override fun onDestroy() {
-        if (!closing) { closing = true; hideOpts(); try { bubble?.let { if (it.isAttachedToWindow) wm?.removeViewImmediate(it) } } catch (_: Exception) { }; try { live?.stop() } catch (_: Exception) { } }
+        if (!closing) { closing = true; chatClose(); hideOpts(); try { bubble?.let { if (it.isAttachedToWindow) wm?.removeViewImmediate(it) } } catch (_: Exception) { }; try { live?.stop() } catch (_: Exception) { } }
         running = false
         super.onDestroy()
     }

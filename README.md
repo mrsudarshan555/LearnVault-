@@ -1,3 +1,34 @@
+# LearnVault v4.58
+- Home: "Welcome" और उसके नीचे यूज़र का नाम (उसी साइज़ में)। "Quiz me" और "Revise" एक हो गए (Revise), नेविगेशन से Revise हटा। उसकी जगह नया "Extra features" टाइल: Reel limit per day, Phone lock, My routine and alarms, Ask your memory, Open a PDF, Photo to note, Reel counter check।
+- Settings में सिर्फ़ सेटिंग: Tools, Developer, Test Lab, "Show onboarding again", दोहराई गई Privacy लाइन और हर जगह का v0.1 हटा। Profile mode और Learning goal अब Profile पेज में। दैनिक PDF वाला स्विच Tracking and notes में।
+- Onboarding: Learning goal सबसे ऊपर (फ़ॉर्मेट वाले पेज पर), खाली रहे तो आगे नहीं बढ़ता, Skip हटा। UPSC वगैरह वाले उदाहरण हटे।
+- Community: चित्रित (illustrated) अवतार।
+- RELEASE RULE: हर रिलीज़ पर app/build.gradle.kts का versionName और index.html में APPV का fallback दोनों बदलो। वर्ज़न सिर्फ़ Settings > About में दिखता है।
+
+# LearnVault v4.57
+- Community: बैकग्राउंड सफ़ेद, 🔔 Notifications बाहर (मैसेज भी इसी में आते हैं), Community खुलते ही सीधे Everyone फ़ीड और ऊपर कम्युनिटी चुनने वाला बटन।
+- आइकन और टेक्स्ट की सीध: chips और SVG आइकन अब एक ही बीच की लाइन पर।
+- worker.js और SQL वही हैं।
+
+# LearnVault v4.56: Community का नया लुक
+- ऐप वाला ही बैकग्राउंड, ग्रेडिएंट कार्ड (फोटो जैसे), तारीख वाली पट्टी, काली पिल बटन।
+- Community खुलते ही पहले कम्युनिटी चुनने की स्क्रीन (Everyone या कोई एक कम्युनिटी)।
+- Feed, Communities, Projects, Champions, Tools, Messages, Notifications अब साइड ड्रॉअर से खुलते हैं (AI चैट लिस्ट की तरह)। नई पोस्ट ऊपर के बटन से शीट में बनती है।
+- worker.js और SQL वही हैं, उनमें कोई बदलाव नहीं।
+
+# LearnVault v4.55: क्या बदला (Community पूरी: Phases 1 से 6)
+- Phase 6: सीधे मैसेज (✉️ इनबॉक्स, चैट, नया मैसेज बैज), प्रोफ़ाइल पर Message बटन, प्रोजेक्ट पेज पर 🤝 Collaborate (owner को अनुरोध मैसेज के रूप में जाता है, 7 दिन में एक बार)।
+- सर्वर सेटअप सिर्फ़ 2 चीज़ें: learnvault-community.sql (D1 Console में एक बार) और worker.js (Cloudflare में Deploy)।
+
+# LearnVault v4.53: क्या बदला (Community, Phase 2 of 6)
+- Communities: बनाना (खाता 3 दिन पुराना हो, हर यूज़र की 3 तक), Join/Leave, हर कम्युनिटी का अपना पेज (नाम, बारे में, नियम, मेंबर गिनती), उसमें अपनी पोस्ट सिर्फ़ मेंबर डाल सकते हैं, owner कम्युनिटी हटा सकता है। फ़ीड में "My communities" फ़िल्टर और पोस्ट पर कम्युनिटी का नाम।
+- सर्वर: worker.js नया + schema-community-v4.sql एक बार चलाएँ (v3 वाली पहले से चली होनी चाहिए)।
+
+# LearnVault v4.52: क्या बदला (Community, Phase 1 of 6)
+- Community अब Patch जैसी बन रही है। इस phase में: पोस्ट के 4 प्रकार (Discussion, Question, Poll, Showcase), लाइक, कमेंट, Save, पोल में वोट, Showcase में progress बार और demo लिंक, फ़िल्टर (All, Polls, Saved, Mine)।
+- नया: assets/community2.js, और सर्वर के लिए worker.js + schema-community-v3.sql (D1 Console में एक बार चलाएँ)।
+- आगे: Communities, Profile/Follow, Projects/Tools, Championship, Messaging।
+
 # LearnVault v4.49.8: क्या बदला (Focus mode, YouTube Study Mode)
 - YouTube खोलते ही बाहर निकलने की वजह ठीक: होम फ़ीड में अपने-आप चलता preview अब "वीडियो पेज" नहीं माना जाता (ReelWatcher.isFeedPreview)।
 - Study Mode में goal के बाहर का वीडियो खुल जाए तो अब Pause + Back होता है, यानी YouTube के अंदर ही रहते हो। Home सिर्फ तब, जब वीडियो फिर भी बना रहे।
