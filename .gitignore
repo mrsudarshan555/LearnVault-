@@ -1,6 +1,0 @@
-local.properties
-*.iml
-.gradle/
-build/
-.idea/
-app/src/main/assets/*.zip

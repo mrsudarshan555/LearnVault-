@@ -1138,6 +1138,10 @@ class MainActivity : AppCompatActivity() {
         /** Chats had with the floating Saathi (widget Ask). The page copies them into its saved chats, then acknowledges the finished ones. */
         @JavascriptInterface fun bubbleChats(): String = try { BubbleChats.json(applicationContext) } catch (e: Exception) { "[]" }
         @JavascriptInterface fun bubbleChatsAck(ids: String) { try { BubbleChats.drop(applicationContext, ids) } catch (e: Exception) { } }
+        // Google Play Billing is not wired in yet: nothing is granted for free. Plug the billing flow in here; when Play confirms a purchase call lvPurchased(plan, true) in the page.
+        @JavascriptInterface fun buyPlan(plan: String) { runOnUiThread { android.widget.Toast.makeText(applicationContext, "Purchases open soon on Google Play", android.widget.Toast.LENGTH_SHORT).show() } }
+        @JavascriptInterface fun restorePurchases() { runOnUiThread { android.widget.Toast.makeText(applicationContext, "No purchases to restore", android.widget.Toast.LENGTH_SHORT).show() } }
+        @JavascriptInterface fun manageSubs() { runOnUiThread { try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/account/subscriptions")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { } } }
         @JavascriptInterface fun appVersion(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
         @JavascriptInterface fun reelLog(): String = RLog.text()
         /** Study routine. savePlan returns "ok" or a short error text. */
