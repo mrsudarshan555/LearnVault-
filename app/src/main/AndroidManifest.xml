@@ -78,7 +78,7 @@
             android:targetActivity=".MainActivity"
             android:exported="true"
             android:label="LearnVault AI"
-            android:icon="@drawable/widget_logo">
+            android:icon="@drawable/ai_assistant_icon">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -117,6 +117,11 @@
         <receiver android:name=".LvWidget" android:exported="true">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/lv_widget_info" />
+        </receiver>
+        <!-- buddy widget: a character that changes with the learner's day -->
+        <receiver android:name=".BuddyWidget" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/buddy_widget_info" />
         </receiver>
         <receiver android:name=".ReminderReceiver" android:exported="false" />
         <receiver android:name=".NoteRemindReceiver" android:exported="false" />

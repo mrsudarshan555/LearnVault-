@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Buddy widget: a small character whose face, colour and words change with how the learner's day is going. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/b_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/bg_buddy_happy" android:padding="12dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <ImageView android:id="@+id/b_img" android:layout_width="86dp" android:layout_height="86dp"
+            android:src="@drawable/buddy_happy" android:scaleType="fitCenter" android:contentDescription="@null" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:orientation="vertical" android:layout_marginStart="8dp">
+            <TextView android:id="@+id/b_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textSize="16sp" android:textStyle="bold" android:textColor="#2B1B10" android:maxLines="2" android:ellipsize="end" />
+            <TextView android:id="@+id/b_sub" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="3dp" android:textSize="12sp" android:textColor="#5C4A3C" android:maxLines="2" android:ellipsize="end" />
+            <TextView android:id="@+id/b_btn" android:layout_width="wrap_content" android:layout_height="30dp"
+                android:layout_marginTop="8dp" android:gravity="center" android:paddingStart="16dp" android:paddingEnd="16dp"
+                android:background="@drawable/w_btn" android:textSize="13sp" android:textStyle="bold" android:textColor="@color/w_btn_fg" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

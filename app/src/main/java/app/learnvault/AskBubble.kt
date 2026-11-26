@@ -206,7 +206,7 @@ class AskBubbleService : Service() {
     }
 
     private fun startLive(store: Store) {
-        val s = LiveSession(applicationContext, store.key, Ai.bubblePrompt(store.goal, digest(store)), store.voice, Ai.liveTools(), ev)
+        val s = LiveSession(applicationContext, store.key, Ai.bubblePrompt(store.goal, digest(store), store.lang), store.voice, Ai.liveTools(), ev)
         live = s
         liveRef = s
         greeted = false
@@ -317,7 +317,7 @@ class AskBubbleService : Service() {
         val d = FrameLayout(this)
         d.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE); setStroke(dp(2), Color.parseColor("#FF7A1A")) }
         val img = ImageView(this)
-        img.setImageResource(R.drawable.widget_logo)
+        img.setImageResource(R.drawable.ai_assistant_icon)
         img.scaleType = ImageView.ScaleType.FIT_CENTER
         img.setPadding(dp(9), dp(9), dp(9), dp(9))
         d.addView(img, FrameLayout.LayoutParams(-1, -1))

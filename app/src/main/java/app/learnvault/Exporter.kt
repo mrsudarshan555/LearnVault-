@@ -47,10 +47,10 @@ object Exporter {
         val dir = File(ctx.cacheDir, if (auto) "exports-auto" else "exports")   // the automatic daily save must not delete the file you are viewing
         dir.mkdirs()
         dir.listFiles()?.forEach { it.delete() }
-        val file = File(dir, safeName(doc.optString("title", "LearnVault")) + "." + ext)
+        val file = File(dir, (if (doc.optString("raw").isNotBlank() && doc.optInt("skill") == 1) "SKILL" else safeName(doc.optString("title", "LearnVault"))) + "." + ext)
         when (ext) {
-            "pdf" -> writePdf(ctx, doc, file)
-            "md" -> file.writeText(markdown(doc), Charsets.UTF_8)
+            "pdf" -> if (!chromePdf(ctx, doc, file)) writePdf(ctx, doc, file)
+            "md" -> file.writeText(if (doc.optString("raw").isNotBlank()) doc.optString("raw") else markdown(doc), Charsets.UTF_8)
             "html" -> file.writeText(html(doc), Charsets.UTF_8)
             else -> file.writeText(plain(doc), Charsets.UTF_8)
         }
@@ -254,6 +254,61 @@ object Exporter {
         return sb.append("</div>").toString()
     }
 
+
+    // ---------- PDF made by the phone's Chrome engine (same look as Chrome's "Save as PDF" of a Wikipedia page) ----------
+    private const val PRINT_CSS = "html{-webkit-print-color-adjust:exact;print-color-adjust:exact}" +
+        "body{margin:0;color:#202122;font:12pt/19.5pt Roboto,'Noto Sans Devanagari','Noto Sans Bengali','Noto Sans Tamil','Noto Sans Telugu','Noto Sans Gujarati','Noto Sans Kannada','Noto Sans Malayalam','Noto Sans Gurmukhi','Noto Sans Arabic','Noto Sans CJK SC','Noto Sans',sans-serif;orphans:2;widows:2}" +
+        "h1,h2{font-family:'Noto Serif','Noto Serif Devanagari','Noto Serif Bengali','Noto Serif Tamil','Noto Serif Telugu','Noto Serif Gujarati','Noto Serif Kannada','Noto Serif Malayalam',Georgia,serif;font-weight:400;color:#202122}" +
+        "h1{font-size:20.4pt;line-height:28pt;margin:0 0 3pt}" +
+        "h2{font-size:18pt;line-height:25pt;margin:22pt 0 9pt;padding-bottom:1pt;border-bottom:1px solid #a2a9b1;break-after:avoid;page-break-after:avoid}" +
+        "h3{font-size:14.4pt;line-height:20pt;font-weight:700;margin:18pt 0 4pt;break-after:avoid;page-break-after:avoid}" +
+        "p{margin:0 0 12.5pt}ul{margin:0 0 13pt;padding-left:16pt}li{margin:0 0 4pt}" +
+        ".meta{color:#54595d;font-size:10pt;line-height:15pt;margin:0 0 4pt}.rule{border-top:1px solid #a2a9b1;margin:6pt 0 12pt}" +
+        ".box{background:#fdf1e7;border-radius:6pt;padding:8pt 10pt;margin:6pt 0 10pt;break-inside:avoid;page-break-inside:avoid}.box p{margin:0}" +
+        ".term b{font-weight:700}"
+
+    /** The page the phone's Chrome prints. Same sizes as the Wikipedia example: 12 pt text on a 19.5 pt line, serif 20.4 pt title, 18 pt serif headings with a thin line. */
+    private fun printHtml(doc: JSONObject): String {
+        val sb = StringBuilder()
+        val lang = doc.optString("lang", "en")
+        sb.append("<!doctype html><html lang=\"").append(e(lang)).append("\"").append(if (lang in setOf("ar", "ur", "fa", "he")) " dir=\"rtl\"" else "")
+            .append("><head><meta charset=\"utf-8\"><title>").append(e(doc.optString("title"))).append("</title><style>").append(PRINT_CSS).append("</style></head><body>")
+        sb.append("<h1>").append(e(doc.optString("title"))).append("</h1>")
+        val sub = doc.optString("sub")
+        if (sub.isNotBlank()) sb.append("<div class=\"meta\">").append(e(sub)).append("</div>")
+        sb.append("<div class=\"rule\"></div>")
+        val b = blocks(doc)
+        var inList = false
+        for (i in 0 until b.length()) {
+            val x = b.getJSONObject(i)
+            val t = x.optString("t")
+            val s = x.optString("s")
+            if (inList && t != "li") { sb.append("</ul>"); inList = false }
+            when (t) {
+                "box" -> if (doc.optBoolean("note", true) && s.isNotBlank()) sb.append("<div class=\"box\">").append(s.split("\n").filter { it.isNotBlank() }.joinToString("") { "<p>" + e(it) + "</p>" }).append("</div>")
+                "h2" -> sb.append("<h2>").append(e(s)).append("</h2>")
+                "h3" -> sb.append("<h3>").append(e(s)).append("</h3>")
+                "li" -> {
+                    if (x.optInt("term") == 1 && x.optString("w").isNotBlank()) {
+                        if (inList) { sb.append("</ul>"); inList = false }
+                        val w = minOf(x.optString("w").length, s.length)
+                        sb.append("<p class=\"term\"><b>").append(e(s.substring(0, w))).append("</b>").append(e(s.substring(w))).append("</p>")
+                    } else { if (!inList) { sb.append("<ul>"); inList = true }; sb.append("<li>").append(e(s)).append("</li>") }
+                }
+                "meta" -> sb.append("<div class=\"meta\">").append(e(s)).append("</div>")
+                "bars" -> sb.append(barsHtml(x))
+                else -> for (part in splitText(s)) sb.append("<p>").append(e(part)).append("</p>")
+            }
+        }
+        if (inList) sb.append("</ul>")
+        return sb.append("</body></html>").toString()
+    }
+
+    /** Tries the Chrome-engine PDF. Returns false (and the old writer is used) if the phone's WebView cannot print. */
+    private fun chromePdf(ctx: Context, doc: JSONObject, file: File): Boolean = try {
+        !doc.optBoolean("bg", false) && android.print.LvPdfPrint.render(ctx, printHtml(doc), file)
+    } catch (t: Throwable) { false }
+
     // ---------- PDF ----------
     private class Item(val layout: StaticLayout?, val x: Float, val y: Float, val kind: Int, val vals: FloatArray? = null, val text: String? = null) // kind 0 = text, 1 = rule, 2 = bullet dot, 3 = chart row, 4 = chart legend
 
@@ -280,8 +335,8 @@ object Exporter {
      */
     // Measured from the example PDF (Wikipedia page printed from Chrome): body 12 pt, line pitch 19.5 pt, title 20.4 pt serif,
     // section heading 18 pt serif with a thin grey line, sub-heading 14.4 pt bold, ink #202122, left margin 40.5 pt.
-    private const val TITLE_PT = 30f   // the Notes screen shows the title at 20 px on a 330 px wide column; that is 30 pt on this 514 pt wide column
-    private const val H2_PT = 20f
+    private const val TITLE_PT = 20.4f   // measured from the Wikipedia PDF: serif title 20.4 pt (a bigger title wasted the top of the page)
+    private const val H2_PT = 18f
     private const val H3_PT = 14.4f
     private const val TEXT_PT = 12f
     private const val SMALL_PT = 10f
@@ -329,12 +384,12 @@ object Exporter {
         val titleFace: Typeface = when (fontKey) {
             "serif" -> Typeface.SERIF
             "mono" -> Typeface.MONOSPACE
-            else -> if (Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.DEFAULT, 600, false) else Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            else -> Typeface.SERIF   // the example's title and headings are serif; body text is the phone's normal sans
         }
         val bodyFace: Typeface? = when (fontKey) { "serif" -> Typeface.SERIF; "mono" -> Typeface.MONOSPACE; else -> null }
         val titleP = paint(TITLE_PT, false, ink).apply { typeface = titleFace }
         val metaP = paint(SMALL_PT, false, soft).apply { if (bodyFace != null) typeface = bodyFace }
-        val h2P = paint(H2_PT, false, accentDark).apply { typeface = titleFace }
+        val h2P = paint(H2_PT, false, ink).apply { typeface = titleFace }
         val h3P = paint(H3_PT, true, ink).apply { if (bodyFace != null) typeface = Typeface.create(bodyFace, Typeface.BOLD) }
         val bodyP = paint(TEXT_PT, false, ink).apply { if (bodyFace != null) typeface = bodyFace }
         val noteP = paint(TEXT_PT, false, ink).apply { if (bodyFace != null) typeface = bodyFace }
@@ -386,7 +441,7 @@ object Exporter {
         }
 
         // title, one detail line, a thin rule: the same order and gaps as the example
-        put(doc.optString("title"), titleP, m, cw, 4f, 2f, false, 39f)
+        put(doc.optString("title"), titleP, m, cw, 4f, 2f, false, 28f)
         put(doc.optString("sub"), metaP, m, cw, 2f, 0f, false, 15f)
         rule(9, 6f, 10f)
 
@@ -403,7 +458,7 @@ object Exporter {
                     val sp = SpannableStringBuilder(s)
                     val wl = minOf(x.optString("w").length, s.length)
                     sp.setSpan(StyleSpan(Typeface.BOLD), 0, wl, 0)
-                    sp.setSpan(android.text.style.ForegroundColorSpan(accentDark), 0, wl, 0)
+                    
                                         put(sp, bodyP, m, cw, 0f, 6f, false)
                 } else {
                     for (part in splitText(s)) put(part, bodyP, m + 16f, cw - 16f, 0f, 4f, true)
@@ -445,7 +500,7 @@ object Exporter {
                 c.restore()
             } else {
                 c.drawColor(0xFFFFFFFF.toInt())
-                c.drawRect(0f, 0f, pw.toFloat(), 4f * K, bar)
+
             }
             if (n > 0) {
                 val th = android.text.TextUtils.ellipsize(doc.optString("title"), footP, cw, android.text.TextUtils.TruncateAt.END).toString()

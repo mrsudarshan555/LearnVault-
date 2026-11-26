@@ -100,6 +100,7 @@ class LvWidget : AppWidgetProvider() {
                 val rv = safeBuild(app)
                 for (id in ids) m.updateAppWidget(id, rv)
             } catch (e: Throwable) { }
+            try { BuddyWidget.refresh(ctx) } catch (e: Throwable) { }
         }
 
         private fun flags() = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)

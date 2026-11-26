@@ -78,7 +78,7 @@
                     android:background="@drawable/w_pill" android:gravity="center_vertical"
                     android:orientation="horizontal" android:paddingStart="12dp" android:paddingEnd="10dp">
                     <ImageView android:layout_width="31dp" android:layout_height="31dp"
-                        android:src="@drawable/widget_logo" android:contentDescription="@null" />
+                        android:src="@drawable/ai_assistant_icon" android:contentDescription="@null" />
                     <TextView android:id="@+id/w_ask_t" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
                         android:layout_marginStart="9dp" android:text="Ask your memory"
                         android:textSize="16sp" android:textColor="@color/w_ink" android:maxLines="1" android:ellipsize="end" />

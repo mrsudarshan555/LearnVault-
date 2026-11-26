@@ -344,7 +344,7 @@ class AlarmActivity : Activity() {
             setBackgroundColor(Color.parseColor("#FFF8F0")); setPadding(dp(24), dp(if (quiz) 40 else 72), dp(24), dp(28))
         }
         val logo = if (quiz) 56 else 96
-        root.addView(ImageView(this).apply { setImageResource(R.drawable.widget_logo); layoutParams = LinearLayout.LayoutParams(dp(logo), dp(logo)) })
+        root.addView(ImageView(this).apply { setImageResource(R.drawable.ai_assistant_icon); layoutParams = LinearLayout.LayoutParams(dp(logo), dp(logo)) })
         root.addView(TextView(this).apply {
             this.text = w.ringing; textSize = 14f; setTextColor(Color.parseColor("#8A8178")); gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(if (quiz) 8 else 18) }

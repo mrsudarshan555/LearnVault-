@@ -110,3 +110,7 @@ Audio से अपने-आप ट्रैकिंग, AI सारांश
 - Phase 2: AI सारांश + Good/Medium/Useless अपने-आप (आपके goal के हिसाब से)
 - Phase 3: Search, Edit, Folders/Tags, PDF/Markdown Export
 - Phase 4: Audio से अपने-आप ट्रैकिंग (Android 10+), Quiz और Revision
+
+# NAMING NOTE (important for any AI/dev reading this)
+- `app/src/main/assets/logo.png` = THE APP LOGO (Notes + orange bag). Used for splash, onboarding, launcher icon.
+- `app/src/main/assets/ai_assistant_icon.png` and `res/drawable-nodpi/ai_assistant_icon.png` = the flower icon of the AI assistant ("Saathi"). It is NOT the app logo. Never use it as the app logo or on the splash screen.

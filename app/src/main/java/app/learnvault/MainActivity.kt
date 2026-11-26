@@ -257,7 +257,7 @@ class MainActivity : AppCompatActivity() {
     private fun beginLive() {
         stopLive()
         val j = try { JSONObject(liveCtx) } catch (e: Exception) { JSONObject() }
-        val prompt = Ai.livePrompt(store.goal, j.optString("digest"), j.optString("current"))
+        val prompt = Ai.livePrompt(store.goal, j.optString("digest"), j.optString("current"), store.lang)
         val s = LiveSession(applicationContext, store.key, prompt, store.voice, Ai.liveTools(), liveEvents)
         live = s
         s.start()
@@ -355,7 +355,7 @@ class MainActivity : AppCompatActivity() {
             val sc = androidx.core.content.pm.ShortcutInfoCompat.Builder(this, "lv_share")
                 .setShortLabel("LearnVault").setLongLived(true)
                 .setCategories(setOf("app.learnvault.category.SHARE_TEXT"))
-                .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(this, R.drawable.widget_logo))
+                .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(this, R.drawable.ai_assistant_icon))
                 .setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_SEND)).build()
             androidx.core.content.pm.ShortcutManagerCompat.pushDynamicShortcut(this, sc)
         } catch (e: Throwable) { }
@@ -519,6 +519,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        try { BuddyWidget.opened(this) } catch (e: Throwable) { }
         LockCover.hide()
         FocusSfx.warm(applicationContext)
         try { FocusGuard.expireIfDue(applicationContext) } catch (e: Throwable) { }
@@ -1554,6 +1555,24 @@ class MainActivity : AppCompatActivity() {
                 val d = r.data
                 if (d != null && d.optString("answer").isNotBlank()) js("window.lvAskNoteDone&&lvAskNoteDone(" + q(reqId) + "," + q(d.optString("answer")) + ",'')")
                 else js("window.lvAskNoteDone&&lvAskNoteDone(" + q(reqId) + ",''," + q(r.error ?: "format") + ")")
+            }
+            return "ok"
+        }
+
+        /** "Make a skill" from a note: the result comes back as lvSkillDone(reqId, name, description, body, error). */
+        @JavascriptInterface fun makeSkill(reqId: String, id: String): String {
+            if (store.key.isBlank()) return "nokey"
+            if (!networkOk()) return "wifi"
+            io.execute {
+                val x = store.get(id)
+                if (x == null) { js("window.lvSkillDone&&lvSkillDone(" + q(reqId) + ",'','','',"  + q("missing") + ")"); return@execute }
+                val pts = x.optJSONArray("points")
+                val ptxt = if (pts == null) "" else (0 until pts.length()).joinToString("\n") { "- " + pts.optString(it) }
+                val r = Ai.makeSkill(store.key, store.lang, x.optString("title"), x.optString("summary"), ptxt, x.optString("tx"))
+                val d = r.data
+                if (d != null && d.optString("body").isNotBlank())
+                    js("window.lvSkillDone&&lvSkillDone(" + q(reqId) + "," + q(d.optString("name")) + "," + q(d.optString("description")) + "," + q(d.optString("body")) + ",'')")
+                else js("window.lvSkillDone&&lvSkillDone(" + q(reqId) + ",'','','',"  + q(r.error ?: "format") + ")")
             }
             return "ok"
         }

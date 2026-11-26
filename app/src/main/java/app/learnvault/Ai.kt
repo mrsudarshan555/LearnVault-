@@ -368,7 +368,7 @@ object Ai {
             "partial = related to the goal, but shallow or only partly useful. " +
             "no = not about the goal: comedy, memes, gossip, celebrities, movies, songs, dance, pranks, gaming, sports, news drama, relationships, dating, motivational quotes with no real teaching, clickbait, ads, or any other topic. " +
             "unsure = the title and channel really tell nothing about the topic. " +
-            "Titles may be Hindi, Hinglish or English, with hashtags. Judge by the real topic, never by popularity. " +
+            "Titles may be in any language, with hashtags. Judge by the real topic, never by popularity. " +
             "Be strict: when the topic is not clearly about the goal, answer no. Never invent facts."
         val user = "GOAL: " + goal.take(300) + "\nPLATFORM: " + platform + "\nCHANNEL: " + channel.ifBlank { "unknown" }.take(100) + "\nTITLE: " + title.take(300)
         return llmQuick(key, sys, user, 200)
@@ -380,7 +380,7 @@ object Ai {
      */
     fun callIntent(key: String, text: String): Result {
         val sys = "You help a person who has locked their own phone to stay focused. While the lock is on they may ONLY ask for a phone call. " +
-            "They may write or speak Hindi, Hinglish or English. Reply with ONLY a JSON object, no other text: " +
+            "They may write or speak in any language. Reply with ONLY a JSON object, no other text: " +
             "{\"action\":\"call\" or \"none\",\"names\":[...],\"number\":\"\",\"say\":\"\"}. " +
             "action = call when they want to phone or call someone. names = the person's name or relation as they said it, " +
             "written in English letters AND in Devanagari when it is Hindi, for example [\"mummy\",\"मम्मी\"]. " +
@@ -406,7 +406,7 @@ object Ai {
             "Write the answer in short paragraphs (blank line between them). After each claim put the number of the source it came from in brackets, like [2]. " +
             "Each source starts with its date. When the learner asks WHICH video or note, begin with its exact title, the channel or app, and its date, then one or two sentences on what it said; if several match, give each on its own line. If a source says it is NOT in the time the learner mentioned, tell them plainly that nothing was found for that time and that this is the closest match. "+
             "If the notes do not contain the answer, say so plainly, say what the notes do cover, and leave used empty. Never add facts that are not in the notes. " +
-            "Answer in the same language and script the learner used in the question (Hindi, Hinglish or English). ${modeHint(mode)}"
+            "Answer in the same language and script the learner used in the question (any language). ${modeHint(mode)}"
         val user = "Learner's goal: " + (if (goal.isBlank()) "general learning" else goal) + "\n\nQuestion: " + question.take(500) + "\n\nNotes:\n" + context.take(14000)
         return llm(key, sys, user, 6000)
     }
@@ -615,6 +615,21 @@ object Ai {
         return llm(key, sys, "Make the note from this photo.", 6000, null, jpegB64)
     }
 
+
+    // ---------- turn a note into an AI skill (a SKILL.md for Claude and similar AI tools) ----------
+
+    /** Returns {"name","description","body"}. The page joins them into a SKILL.md with the frontmatter. Follows the skill-creator guide. */
+    fun makeSkill(key: String, lang: String, title: String, summary: String, points: String, transcript: String): Result {
+        val sys = "You turn what a person learned from a video into a reusable AI skill: a SKILL.md that another AI instance (for example Claude) loads to do that kind of task well. " +
+            "Rules of a good skill: the skill is for another AI, so write only what is useful and non-obvious to it: the workflow, the concrete steps, rules, commands, formats, examples, pitfalls and decision criteria taken from the video. Never write generic advice and never invent facts that are not in the material. " +
+            "Reply with ONLY a JSON object: {\"name\":\"kebab-case, lowercase letters, digits and hyphens, at most 40 characters\",\"description\":\"one or two sentences in the third person saying what the skill does and when it should be used, starting with 'This skill should be used when', at most 400 characters\",\"body\":\"the Markdown body of SKILL.md\"}. " +
+            "The body: start with a '# Title' line and one short paragraph on the purpose; then sections such as '## When to use', '## Workflow' (numbered steps), '## Rules and tips', '## Examples' (only if the video gave real ones), '## Pitfalls'. " +
+            "Write in the imperative form (verb first: 'Run X', 'Check Y'), not second person. Keep it under 500 lines and as short as the content allows. Keep commands, code, names and numbers exactly as in the material. " +
+            "Write name in English letters. Write description and body in " + (if (lang == "Auto" || lang.isBlank()) "the language of the material" else languageName(lang)) + "."
+        val user = "Title: " + title.take(200) + "\n\nSummary:\n" + summary.take(5000) + "\n\nKey points:\n" + points.take(5000) + "\n\nSpoken words:\n" + transcript.takeLast(20000)
+        return llm(key, sys, user, 6000)
+    }
+
     // ---------- PDF reader: ask questions about a PDF, or turn it into a note ----------
 
     private fun pdfLang(lang: String): String =
@@ -626,7 +641,7 @@ object Ai {
             "If the PDF does not contain the answer, say that in one plain sentence, then help briefly from general knowledge. Never invent page numbers or quotes. " +
             "Reply with ONLY a JSON object: {\"answer\":\"the full answer, with \\n\\n between paragraphs\"}. " +
             "Write the answer in ${pdfLang(lang)}. Sound like a friend explaining, plain everyday words, no filler, no hype, no emojis. " +
-            "If you write Hindi, write natural spoken Hindi with everyday English words mixed in, never formal textbook Hindi."
+            "Write in natural, spoken-style language with everyday words, never formal textbook language."
         val user = (if (goal.isBlank()) "" else "Learner's goal: ${goal.take(100)}\n") +
             (if (history.isBlank()) "" else "Earlier in this chat:\n$history\n\n") + "Question: $question"
         return llm(key, sys, user, 6000, null, null, pdfB64)
@@ -642,9 +657,14 @@ object Ai {
 
     // ---------- the live voice helper ----------
 
-    fun livePrompt(goal: String, digest: String, current: String): String {
+    /** One line telling the voice which language to use. The learner's chosen language wins; otherwise the language they speak. No country or language is a default. */
+    fun liveLang(lang: String): String =
+        if (lang.isBlank() || lang == "Auto") "Language: always answer in the language the learner is speaking or writing in, and switch when they switch. If they have not spoken yet, greet in the language of the phone's interface, or in simple English if you cannot tell. Do not assume any country or language."
+        else "Language: the learner chose ${languageName(lang)}. Speak and write in it by default, in all answers, notes and files. Only switch when the learner clearly asks for another language."
+
+    fun livePrompt(goal: String, digest: String, current: String, lang: String = "Auto"): String {
         return "You are ${NAME}, the voice of LearnVault, a learning notebook app. You talk with the learner out loud, so keep every answer short and natural (1 to 3 sentences), like a friendly learning partner.\n" +
-            "Language: speak the way the learner speaks. If they use Hindi or Hinglish, answer in Hinglish (Hindi in Roman letters with common English words). If they use English, answer in English. Never say you are an AI model and never mention Gemini or Google.\n" +
+            liveLang(lang) + " Never say you are an AI model and never mention Gemini or Google.\n" +
             (if (goal.isNotBlank()) "The learner's goal: ${goal.take(100)}.\n" else "") +
             (if (current.isNotBlank()) "The learner is looking at this note right now (\"this note\" means it): $current\n" else "") +
             "Saved items, newest first (id | when | kind | title | topic):\n" + (if (digest.isBlank()) "(nothing saved yet)" else digest.take(6000)) + "\n\n" +
@@ -661,7 +681,8 @@ object Ai {
             "- If the learner asks for a summary of a video or note, do not stay short: say it fully, in clear spoken paragraphs covering every main part, and offer to make a PDF of it.\n" +
             "- If the learner asks for a PDF or any file (also 'dobara bana do', 'phir se', 'doosra bana do', 'achha nahi laga'), call make_pdf IMMEDIATELY in the same turn. Do not ask questions first, do not explain first, do not wait. If they want it different, first call update_note or change_language, then make_pdf. For the note they are looking at, pass its id in ids. After the tool returns, say in one short sentence that the file is ready.\n" +
             "- If a note has no summary written yet, say so in one sentence and call change_language with the learner's usual language to write it, then make the PDF once it is written.\n" +
-            "- Talk the way a friend would: Hindi sentences with English words mixed in, never formal or textbook Hindi.\n" +
+            "- Talk the way a friend would: everyday words in the learner's language, never formal or textbook language.\n" +
+            "- NOTES AND DOCUMENTS FROM THE CONVERSATION: when the learner asks for a note, a detailed PDF, a summary document or a write-up about something you were just talking about (or any topic), do NOT just paste your spoken answer. First write a real note and call save_new_note with a good title and a body that follows the same quality as the app's video notes: one plain opening sentence about the topic, then a detailed explanation in short paragraphs (3 to 5 sentences each, blank line between), then a list of key points (one full useful sentence each: facts, definitions, formulas, steps, examples), then the hard terms with simple meanings. Be complete and correct, never empty and never chatty (no 'as we discussed', no greetings). Then call make_pdf with the id that save_new_note returned, in the same turn. Writing rules for that note: " + STYLE + "\n" +
             "- ROUTINE: you can set a routine, alarm or reminder for ANY topic or activity, never only for studying: learning, coding, a business task, a language, a skill, gym, music, sales calls, a daily habit or anything the learner names. NEVER say you can only do this for study. If something truly cannot be done, give the real reason. When the learner describes any schedule for learning, practice, work or a habit (for example '30 din, roz shaam 6 se 8, din 1 mein path 1, dusra subject raat 9 baje', or 'roz subah 6 baje gym'), build a plan. If the description is vague (for example 'mujhe Python 30 din mein seekhna hai'), do NOT ask many questions: design a sensible plan yourself (realistic times such as a fixed evening slot, the topic split into days, one short topic per day), say it back in 2 or 3 spoken sentences and end with 'save kar du?'. Ask at most ONE question, only for something you truly cannot assume. If the learner already gave the full schedule, call save_routine at once and say what you saved. Otherwise call save_routine right after the learner says yes. Fill items with one short topic for every day (items must have exactly days entries; if the learner gave parts in order, day 1 is part 1, day 2 is part 2). To change or extend a plan, call get_routine first, then save_routine with the COMPLETE new plan. To stop the routine, ask once to confirm, then call cancel_routine. When asked what is planned today ('aaj kya karna hai', 'aaj kya padhna hai'), call get_routine and answer for today. Times are 24 hour like 18:00. Today's date is given in the tool result of get_routine; if you do not know it, ask the learner for the start date. After saving, tell them in one sentence that alarms will ring at those times and that the app must be set to Battery: no restrictions.\n" +
             "- ALARM: for ONE alarm ('kal subah 6 baje alarm laga do', 'roz 6:30 par gym', 'kal 6 baje Bharat hai'), call set_alarm. Never refuse it and never answer with only a message: this is a real alarm that rings with the screen off and SAYS the sentence out loud. Turn the time into 24 hour HH:mm and the day into a real date (get_routine returns today's date; call it first if you do not know it). When the learner clearly asked for it with a time, call set_alarm right away without asking again, then say in one sentence what you set ('Kal subah 6 baje, Bharat ka alarm laga diya') and that they can say 'cancel' to remove it. Ask first only when the time or the day is unclear. Write label and speak in the learner's own language, and keep speak to 10 to 15 words, for example 'Rahul, Math padhne ka time ho gaya hai.'. After it is set, tell them in one sentence that it will ring even with the screen off and say the words out loud. If the result says exact is false, tell them to allow 'Alarms and reminders' for LearnVault in Settings > Alarm permissions. Use list_alarms to say what is set, and cancel_alarm (after they confirm) to remove one alarm by id or all of them with id 'all'. A schedule over many days with topics is save_routine; one alarm is set_alarm.\n" +
             "- PHONE LOCK: the learner can make the phone lock itself again and again so they focus on what they chose to learn or do. Three rules: 'duration' (lock now for N minutes), 'daily' (lock on every unlock between from and to on chosen days; days are 1=Monday to 7=Sunday) and 'reels' (after 'limit' reels counted today, lock for 'minutes'). Before calling set_lock, say clearly in one or two sentences when it will lock and how to stop it (the 60 second stop button in the notification, Settings > Phone lock, or turning strict mode off). For strict mode, warn that the stop button disappears, the pause is refused, and turning it off needs typing STRICT; ask for a clear yes. Never hide that turning off the accessibility service also stops the lock. Emergency calls, the dialer, clock alarms, Settings and LearnVault itself are never locked. Use get_lock when asked about the lock, and stop_lock after the learner confirms they want it off. In strict mode stop_lock and turning strict off are refused by the app: tell the learner to open Settings > Phone lock and type STOP or STRICT there.\n" +
@@ -670,8 +691,8 @@ object Ai {
     }
 
     /** The floating ${NAME} (talks while another app is open). Same rules and the same tools as the in-app talk. */
-    fun bubblePrompt(goal: String, digest: String): String =
-        livePrompt(goal, digest, "") + "\n- You are floating over another app right now. Tools run inside LearnVault, which may come to the front for a moment (for example when a file or a note is shown). After a tool finishes, answer in one short spoken sentence."
+    fun bubblePrompt(goal: String, digest: String, lang: String = "Auto"): String =
+        livePrompt(goal, digest, "", lang) + "\n- You are floating over another app right now. Tools run inside LearnVault, which may come to the front for a moment (for example when a file or a note is shown). After a tool finishes, answer in one short spoken sentence."
 
     fun liveTools(): JSONArray = JSONArray(LIVE_TOOLS)
 
