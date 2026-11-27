@@ -1,4 +1,4 @@
-# LearnVault v4.58
+# LearnVault v4.60
 - Home: "Welcome" और उसके नीचे यूज़र का नाम (उसी साइज़ में)। "Quiz me" और "Revise" एक हो गए (Revise), नेविगेशन से Revise हटा। उसकी जगह नया "Extra features" टाइल: Reel limit per day, Phone lock, My routine and alarms, Ask your memory, Open a PDF, Photo to note, Reel counter check।
 - Settings में सिर्फ़ सेटिंग: Tools, Developer, Test Lab, "Show onboarding again", दोहराई गई Privacy लाइन और हर जगह का v0.1 हटा। Profile mode और Learning goal अब Profile पेज में। दैनिक PDF वाला स्विच Tracking and notes में।
 - Onboarding: Learning goal सबसे ऊपर (फ़ॉर्मेट वाले पेज पर), खाली रहे तो आगे नहीं बढ़ता, Skip हटा। UPSC वगैरह वाले उदाहरण हटे।

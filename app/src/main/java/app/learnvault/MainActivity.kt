@@ -271,7 +271,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
-        // leaving the app (or locking the phone) ends the talk; opening the photo picker does not
+        // leaving the app (or locking the phone) ends the talk; opening the photo picker does not.
+        // The page reconnects by itself in onResume (lvResume) or when the person taps the circle
         if (!pickingImage && live != null) stopLive()
     }
 
@@ -340,7 +341,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    override fun onDestroy() { stopLive(); LvWidget.onState = null; Tracker.onChange = null; Tracker.onItem = null; Ai.onSignInNeeded = { }; try { recognizer?.destroy() } catch (e: Exception) { }; super.onDestroy() }
+    override fun onDestroy() { try { billingObj?.close() } catch (e: Throwable) { }; stopLive(); LvWidget.onState = null; Tracker.onChange = null; Tracker.onItem = null; Ai.onSignInNeeded = { }; try { recognizer?.destroy() } catch (e: Exception) { }; super.onDestroy() }
 
     @SuppressLint("SetJavaScriptEnabled")
     @Suppress("DEPRECATION")
@@ -520,6 +521,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         try { BuddyWidget.opened(this) } catch (e: Throwable) { }
+        if (!billingSynced && store.session.isNotBlank()) { billingSynced = true; try { billing().restore(true) } catch (e: Throwable) { } }
         LockCover.hide()
         FocusSfx.warm(applicationContext)
         try { FocusGuard.expireIfDue(applicationContext) } catch (e: Throwable) { }
@@ -532,6 +534,7 @@ class MainActivity : AppCompatActivity() {
             }
         } catch (e: Throwable) { }
         if (pageReady) js("window.lvFocusSync&&lvFocusSync()")
+        if (pageReady) js("window.lvResume&&lvResume()")
         if (waitingOverlay) { waitingOverlay = false; if (pageReady) js("window.lvOverlayBack&&lvOverlayBack(" + canOverlay() + ")") }
         LvWidget.onState = { pushWidgetState() }
         LvWidget.selfTest(this)
@@ -553,6 +556,10 @@ class MainActivity : AppCompatActivity() {
     private fun pushWidgetState() {
         if (pageReady) js("window.lvWidgetState&&lvWidgetState(" + JSONObject.quote(widgetJson()) + ")")
     }
+
+    private var billingObj: Billing? = null
+    private var billingSynced = false
+    private fun billing(): Billing = billingObj ?: Billing(this, store, { c -> js(c) }, { m -> runOnUiThread { android.widget.Toast.makeText(applicationContext, m, android.widget.Toast.LENGTH_LONG).show() } }).also { billingObj = it }
 
     private fun js(code: String) { web.post { web.evaluateJavascript(code, null) } }
 
@@ -1139,9 +1146,9 @@ class MainActivity : AppCompatActivity() {
         /** Chats had with the floating Saathi (widget Ask). The page copies them into its saved chats, then acknowledges the finished ones. */
         @JavascriptInterface fun bubbleChats(): String = try { BubbleChats.json(applicationContext) } catch (e: Exception) { "[]" }
         @JavascriptInterface fun bubbleChatsAck(ids: String) { try { BubbleChats.drop(applicationContext, ids) } catch (e: Exception) { } }
-        // Google Play Billing is not wired in yet: nothing is granted for free. Plug the billing flow in here; when Play confirms a purchase call lvPurchased(plan, true) in the page.
-        @JavascriptInterface fun buyPlan(plan: String) { runOnUiThread { android.widget.Toast.makeText(applicationContext, "Purchases open soon on Google Play", android.widget.Toast.LENGTH_SHORT).show() } }
-        @JavascriptInterface fun restorePurchases() { runOnUiThread { android.widget.Toast.makeText(applicationContext, "No purchases to restore", android.widget.Toast.LENGTH_SHORT).show() } }
+        // Google Play Billing: see Billing.kt for the three product ids to create in Play Console.
+        @JavascriptInterface fun buyPlan(plan: String) { runOnUiThread { try { billing().buy(plan) } catch (e: Throwable) { android.widget.Toast.makeText(applicationContext, "Google Play is not available", android.widget.Toast.LENGTH_SHORT).show() } } }
+        @JavascriptInterface fun restorePurchases() { runOnUiThread { try { billing().restore() } catch (e: Throwable) { } } }
         @JavascriptInterface fun manageSubs() { runOnUiThread { try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/account/subscriptions")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { } } }
         @JavascriptInterface fun appVersion(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
         @JavascriptInterface fun reelLog(): String = RLog.text()
@@ -1312,6 +1319,9 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun getAppIcons(): String = try { AppLock.icons(applicationContext).toString() } catch (e: Throwable) { "{}" }
         @JavascriptInterface fun getAppLock(): String = AppLock.status(applicationContext).toString()
         @JavascriptInterface fun setAppLock(json: String): String = AppLock.save(applicationContext, json) ?: "ok"
+        @JavascriptInterface fun appLockStopAsk(): String = AppLock.requestStop(applicationContext) ?: "ok"
+        @JavascriptInterface fun appLockStopConfirm(): String = AppLock.confirmStop(applicationContext) ?: "ok"
+        @JavascriptInterface fun appLockStopCancel() { AppLock.cancelStop(applicationContext) }
         private fun askLockNotification() {
             if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 runOnUiThread { try { notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS) } catch (e: Exception) { } }

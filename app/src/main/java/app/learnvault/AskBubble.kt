@@ -379,23 +379,68 @@ class AskBubbleService : Service() {
 
     // ---------- Mute / Close ----------
 
-    private fun chip(t: String, click: () -> Unit): TextView {
+    /** A pill button in the same style as the in-app AI sheet: orange gradient (main) or soft cream (second). */
+    private fun chip(t: String, main: Boolean = true, click: () -> Unit): TextView {
         val c = TextView(this)
         c.text = t
-        c.setTextColor(Color.WHITE)
-        c.textSize = 13f
+        c.setTextColor(if (main) Color.WHITE else Color.parseColor("#2B1B10"))
+        c.textSize = 14f
         c.setTypeface(c.typeface, android.graphics.Typeface.BOLD)
         c.gravity = Gravity.CENTER
-        c.setPadding(dp(14), 0, dp(14), 0)
-        c.background = GradientDrawable().apply { setColor(Color.parseColor("#E6141210")); cornerRadius = dp(20).toFloat() }
+        c.setPadding(dp(16), 0, dp(16), 0)
+        c.background = if (main)
+            GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#FF9A3D"), Color.parseColor("#FF6A00"))).apply { cornerRadius = dp(22).toFloat() }
+        else GradientDrawable().apply { setColor(Color.parseColor("#FFF1E6")); cornerRadius = dp(22).toFloat(); setStroke(dp(1), Color.parseColor("#F3D9C3")) }
         c.setOnClickListener { click() }
         return c
     }
 
     private fun toggleOpts() { if (opts != null) hideOpts() else showOpts() }
 
+    /** The card that opens beside the flower: the same look as the in-app AI sheet (white rounded card, flower, title, soft pills). */
     private fun showOpts() {
         val lp0 = bubbleLp ?: return
+        val card = LinearLayout(this)
+        card.orientation = LinearLayout.VERTICAL
+        card.setPadding(dp(16), dp(14), dp(16), dp(16))
+        card.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.parseColor("#FFFFFF"), Color.parseColor("#FFF6EE"))).apply {
+            cornerRadius = dp(28).toFloat(); setStroke(dp(1), Color.parseColor("#F3DFCD"))
+        }
+        // top: flower + name + what it is doing
+        val top = LinearLayout(this)
+        top.orientation = LinearLayout.HORIZONTAL
+        top.gravity = Gravity.CENTER_VERTICAL
+        val fl = FrameLayout(this)
+        fl.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE); setStroke(dp(2), Color.parseColor("#FF7A1A")) }
+        val im = ImageView(this)
+        im.setImageResource(R.drawable.ai_assistant_icon)
+        im.scaleType = ImageView.ScaleType.FIT_CENTER
+        im.setPadding(dp(6), dp(6), dp(6), dp(6))
+        fl.addView(im, FrameLayout.LayoutParams(-1, -1))
+        top.addView(fl, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(11) })
+        val tx = LinearLayout(this)
+        tx.orientation = LinearLayout.VERTICAL
+        val nm = TextView(this)
+        nm.text = Ai.NAME
+        nm.setTextColor(Color.parseColor("#2B1B10"))
+        nm.textSize = 17f
+        nm.typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.NORMAL)
+        tx.addView(nm)
+        val st = TextView(this)
+        st.text = when {
+            state == "error" -> "Lost the connection"
+            state != "live" -> "Connecting…"
+            live?.muted == true -> "Muted"
+            phase == "speaking" -> "Speaking"
+            phase == "listening" -> "Listening"
+            else -> "Ready, just talk"
+        }
+        st.setTextColor(Color.parseColor("#8A7A6C"))
+        st.textSize = 12f
+        tx.addView(st)
+        top.addView(tx, LinearLayout.LayoutParams(0, -2, 1f))
+        card.addView(top, LinearLayout.LayoutParams(-1, -2))
+        // pills
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
         val mute = if (state == "error") chip("Reconnect") { hideOpts(); reconnect() }
@@ -405,22 +450,30 @@ class AskBubbleService : Service() {
             if (s != null) {
                 s.muted = !s.muted
                 muteBtn?.text = if (s.muted) "Unmute" else "Mute"
+                st.text = if (s.muted) "Muted" else "Listening"
                 paint(if (s.muted) "#9A9A9A" else "#FF7A1A")
                 refreshLabel()
             }
             scheduleHide()
         }
         muteBtn = mute
-        row.addView(mute, LinearLayout.LayoutParams(-2, dp(40)).apply { marginEnd = dp(8) })
-        row.addView(chip("Close") { shutdown() }, LinearLayout.LayoutParams(-2, dp(40)))
-        val lp = WindowManager.LayoutParams(-2, dp(40), type(), flags(), PixelFormat.TRANSLUCENT)
+        row.addView(mute, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(8) })
+        row.addView(chip("Close", false) { shutdown() }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        card.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+
+        val cw = dp(236)
+        val lp = WindowManager.LayoutParams(cw, -2, type(), flags(), PixelFormat.TRANSLUCENT)
         lp.gravity = Gravity.TOP or Gravity.START
-        row.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        lp.x = (lp0.x - row.measuredWidth - dp(2)).coerceAtLeast(dp(4))
-        lp.y = lp0.y + (bw - dp(40)) / 2
-        try { wm?.addView(row, lp); opts = row } catch (e: Exception) { opts = null; return }
-        row.alpha = 0f
-        row.animate().alpha(1f).setDuration(150).start()
+        card.measure(View.MeasureSpec.makeMeasureSpec(cw, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        val onRight = lp0.x + bw / 2 > screenW / 2
+        lp.x = if (onRight) (lp0.x - cw - dp(2)).coerceAtLeast(dp(6)) else (lp0.x + bw + dp(2)).coerceAtMost(screenW - cw - dp(6))
+        lp.y = (lp0.y + (bw - card.measuredHeight) / 2).coerceIn(dp(24), screenH - card.measuredHeight - dp(24))
+        try { wm?.addView(card, lp); opts = card } catch (e: Exception) { opts = null; return }
+        card.alpha = 0f
+        card.scaleX = 0.92f; card.scaleY = 0.92f
+        card.pivotX = if (onRight) cw.toFloat() else 0f
+        card.pivotY = card.measuredHeight / 2f
+        card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(190).setInterpolator(OvershootInterpolator(1.1f)).start()
         scheduleHide()
     }
 

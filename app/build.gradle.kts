@@ -13,7 +13,7 @@ android {
         targetSdk = 34
         // versionCode goes up by itself on every GitHub build (run number), so every new APK installs over the old one as an update.
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
-        versionName = "4.58"
+        versionName = "4.60"
         // Vosk and JNA ship native libraries for 4 processor types. Phones need only these two: this cuts the app by about half.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
@@ -51,6 +51,7 @@ dependencies {
     implementation("com.alphacephei:vosk-android:0.3.47")      // on-device speech to text (Hindi / Indian English)
     implementation("net.java.dev.jna:jna:5.13.0@aar")           // needed by Vosk
     implementation("com.squareup.okhttp3:okhttp:4.12.0")          // live voice talk (WebSocket)
+    implementation("com.android.billingclient:billing:7.1.1")      // Google Play subscriptions
     implementation("androidx.credentials:credentials:1.2.2")       // Google sign-in
     implementation("androidx.credentials:credentials-play-services-auth:1.2.2")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.0")

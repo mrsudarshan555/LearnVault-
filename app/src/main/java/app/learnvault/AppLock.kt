@@ -14,7 +14,9 @@ import java.util.Calendar
 /**
  * "Lock these apps": the learner picks apps; while the rule is active (all day, or inside a daily time window),
  * opening one of them sends the learner back to the home screen. Phone, contacts, clock, Settings, the home
- * screen app and LearnVault itself can never be picked. While the rule is active it cannot be changed (same as strict lock).
+ * screen app and LearnVault itself can never be picked. The rule is either a timer (30 min, 1 hour...) that ends by itself,
+ * a daily window, or all day until stopped. While it is active it cannot be edited; it can only be stopped in two steps
+ * (ask, wait 2 minutes, confirm) so stopping is never an impulse.
  */
 object AppLock {
     private const val K = "app_lock"
@@ -68,7 +70,22 @@ object AppLock {
         return if (a == b) true else if (a < b) (now >= a && now < b) else (now >= a || now < b)
     }
 
-    private fun active(o: JSONObject): Boolean = o.optBoolean("on", false) && pkgs(o).isNotEmpty() && inWindow(o)
+    /** A timer lock (until > 0) runs until that time and then ends by itself; otherwise the daily window / all day rule applies. */
+    private fun timerOver(o: JSONObject, now: Long = System.currentTimeMillis()): Boolean {
+        val u = o.optLong("until", 0L)
+        return u > 0L && now >= u
+    }
+
+    private fun active(o: JSONObject): Boolean {
+        if (!o.optBoolean("on", false) || pkgs(o).isEmpty()) return false
+        val u = o.optLong("until", 0L)
+        return if (u > 0L) System.currentTimeMillis() < u else inWindow(o)
+    }
+
+    /** How long the learner must wait after asking to stop, so stopping is never an impulse. */
+    private const val STOP_WAIT_MS = 120_000L
+    /** After the wait is over the stop can be confirmed for this long, then the request lapses. */
+    private const val STOP_OPEN_MS = 600_000L
 
     /** True when [pkg] must not be open right now. */
     fun blocked(ctx: Context, pkg: String): Boolean {
@@ -82,12 +99,18 @@ object AppLock {
 
     fun status(ctx: Context): JSONObject {
         val o = try { JSONObject(sp(ctx).getString(K, "{}") ?: "{}") } catch (e: Throwable) { JSONObject() }
+        val now = System.currentTimeMillis()
+        val over = timerOver(o, now)
+        val sa = o.optLong("stop_at", 0L)
+        val stopOpen = sa > 0L && now - sa < STOP_WAIT_MS + STOP_OPEN_MS
         return JSONObject()
-            .put("on", o.optBoolean("on", false))
+            .put("on", o.optBoolean("on", false) && !over)
             .put("pkgs", JSONArray(pkgs(o).toList()))
             .put("from", o.optString("from", ""))
             .put("to", o.optString("to", ""))
+            .put("until", if (over) 0L else o.optLong("until", 0L))
             .put("active", active(o))
+            .put("stop_wait", if (stopOpen) Math.max(0L, (sa + STOP_WAIT_MS - now + 999L) / 1000L) else -1L)
     }
 
     /** json: {"on":true,"pkgs":["com.x"],"from":"09:00","to":"18:00"} (from and to both empty = all day). Returns null when saved, else the text to show. */
@@ -108,10 +131,55 @@ object AppLock {
         }
         if (list.size > MAX_APPS) return "Choose at most $MAX_APPS apps."
         val on = n.optBoolean("on", false) && list.isNotEmpty()
-        val o = JSONObject().put("on", on).put("pkgs", JSONArray(list.toList())).put("from", from).put("to", to)
+        // mins > 0: a timer lock that ends by itself. mins == 0: the daily window (from/to) or all day until stopped.
+        val mins = n.optInt("mins", 0).coerceIn(0, 24 * 60)
+        val until = if (on && mins > 0) System.currentTimeMillis() + mins * 60_000L else 0L
+        val o = JSONObject().put("on", on).put("pkgs", JSONArray(list.toList())).put("from", if (mins > 0) "" else from).put("to", if (mins > 0) "" else to)
+            .put("until", until).put("stop_at", 0L)
         sp(app).edit().putString(K, o.toString()).commit()
         cached = null
         return null
+    }
+
+    /** Step 1 of stopping a lock that is running: starts the wait. Returns null when started, else the text to show. */
+    fun requestStop(ctx: Context): String? {
+        val app = ctx.applicationContext
+        val o = try { JSONObject(sp(app).getString(K, "{}") ?: "{}") } catch (e: Throwable) { JSONObject() }
+        if (!active(o)) return "App lock is not running."
+        val now = System.currentTimeMillis()
+        val sa = o.optLong("stop_at", 0L)
+        if (sa > 0L && now - sa < STOP_WAIT_MS + STOP_OPEN_MS) return null   // already waiting
+        o.put("stop_at", now)
+        sp(app).edit().putString(K, o.toString()).commit()
+        cached = null
+        return null
+    }
+
+    /** Step 2: after the wait, really turns the lock off. Returns null when it is off, else the text to show. */
+    fun confirmStop(ctx: Context): String? {
+        val app = ctx.applicationContext
+        val o = try { JSONObject(sp(app).getString(K, "{}") ?: "{}") } catch (e: Throwable) { JSONObject() }
+        val sa = o.optLong("stop_at", 0L)
+        val now = System.currentTimeMillis()
+        if (sa <= 0L) return "Ask to stop first."
+        if (now - sa >= STOP_WAIT_MS + STOP_OPEN_MS) {
+            o.put("stop_at", 0L); sp(app).edit().putString(K, o.toString()).commit(); cached = null
+            return "The stop request ran out. Ask again."
+        }
+        val left = (sa + STOP_WAIT_MS - now + 999L) / 1000L
+        if (left > 0L) return "Wait " + left + " more seconds, then confirm."
+        o.put("on", false).put("until", 0L).put("stop_at", 0L)
+        sp(app).edit().putString(K, o.toString()).commit()
+        cached = null
+        return null
+    }
+
+    fun cancelStop(ctx: Context) {
+        val app = ctx.applicationContext
+        val o = try { JSONObject(sp(app).getString(K, "{}") ?: "{}") } catch (e: Throwable) { return }
+        o.put("stop_at", 0L)
+        sp(app).edit().putString(K, o.toString()).commit()
+        cached = null
     }
 
     /** Apps with a launcher icon, minus the ones that must never be locked. [{"p":package,"n":name}] */
