@@ -17,7 +17,7 @@ import java.util.Calendar
  * and the Accessibility service (ReelWatcher) asks it what to do.
  * Rules: block the home screen and Recents, block Quick Settings, protect LearnVault from being uninstalled or switched off,
  * YouTube Study Mode (reels and shorts closed, videos checked against the goal), block notifications (Do Not Disturb, priority only),
- * and the apps picked under "Blocked apps".
+ * the apps picked under "Blocked apps", and Study mode (only the chosen study apps stay open, everything else is closed).
  * Every rule ends by itself at "until", even if the app is killed. Breaks pause the rules.
  * A STRICT session also needs real time to pass: moving the phone clock forward does not end it (elapsed-realtime check), it survives a reboot,
  * a new session cannot replace it, and only [unlock] (called after the page's quiz is passed) ends it early.
@@ -70,7 +70,9 @@ object FocusGuard {
     fun homeOn(ctx: Context): Boolean = read(ctx).let { isOn(it, System.currentTimeMillis()) && it.optBoolean("home", false) }
     fun qsOn(ctx: Context): Boolean = read(ctx).let { isOn(it, System.currentTimeMillis()) && it.optBoolean("qs", false) }
     fun yt(ctx: Context): Boolean = read(ctx).let { isOn(it, System.currentTimeMillis()) && it.optBoolean("yt", false) }
-    fun uninst(ctx: Context): Boolean = read(ctx).let { isOn(it, System.currentTimeMillis()) && it.optBoolean("uninst", false) }
+    /** Always false: LearnVault never blocks uninstalling or switching itself off (Google Play does not allow it). Kept so old callers still compile. */
+    @Suppress("UNUSED_PARAMETER")
+    fun uninst(ctx: Context): Boolean = false
 
     /** A session exists (also on a break). Used to refuse changes to what it protects. */
     fun running(ctx: Context): Boolean = fresh(ctx).let { it.optBoolean("on", false) && !due(it, System.currentTimeMillis()) }
@@ -80,7 +82,7 @@ object FocusGuard {
         val o = fresh(ctx)
         val on = o.optBoolean("on", false) && !due(o, System.currentTimeMillis())
         return JSONObject().put("on", on).put("paused", o.optBoolean("paused", false)).put("until", o.optLong("until", 0L))
-            .put("strict", o.optBoolean("strict", false))
+            .put("strict", o.optBoolean("strict", false)).put("study", o.optBoolean("study", false)).put("allow", o.optJSONArray("allow") ?: JSONArray())
     }
 
     private fun homePkgs(ctx: Context): Set<String> {
@@ -94,14 +96,43 @@ object FocusGuard {
         return s
     }
 
+    private fun allowSet(o: JSONObject): Set<String> {
+        val a = o.optJSONArray("allow") ?: return emptySet()
+        val r = HashSet<String>()
+        for (i in 0 until a.length()) { val v = a.optString(i, ""); if (v.isNotEmpty()) r.add(v) }
+        return r
+    }
+
+    @Volatile private var launch: Set<String>? = null
+    @Volatile private var launchAt = 0L
+
+    /** Apps with a launcher icon (the ones a person can open on purpose). Keyboards, pickers and system dialogs are not in it, so they are never closed. */
+    private fun launchable(ctx: Context): Set<String> {
+        val n = System.currentTimeMillis()
+        launch?.let { if (n - launchAt < 60_000L) return it }
+        val s = HashSet<String>()
+        try { val a = AppLock.installed(ctx); for (i in 0 until a.length()) s.add(a.getJSONObject(i).getString("p")) } catch (e: Throwable) { }
+        launch = s; launchAt = n
+        return s
+    }
+
+    /** True while a Study-mode session is running (not on a break). */
+    fun studyOn(ctx: Context): Boolean = read(ctx).let { isOn(it, System.currentTimeMillis()) && it.optBoolean("study", false) }
+
+    /** The study apps of the running session. The page may open only these from the timer screen. */
+    fun studyApps(ctx: Context): Set<String> = fresh(ctx).let { if (it.optBoolean("on", false) && it.optBoolean("study", false)) allowSet(it) else emptySet() }
+
     /** The reason this app must be sent back to LearnVault right now, or null. */
     fun check(ctx: Context, pkg: String): String? {
         if (pkg.isEmpty() || pkg == ctx.packageName) return null
         val o = read(ctx)
         if (!isOn(o, System.currentTimeMillis())) return null
-        if (pkg in AppLock.chosen(ctx)) return "blocked app"      // the apps picked under "Blocked apps" are closed for the whole session
+        if (o.optBoolean("study", false)) {
+            // Study mode: only the study apps (and the phone's own essentials) stay open. A study app is open even if it is also in the blocked list.
+            if (pkg in allowSet(o)) return null
+            if (pkg in AppLock.chosen(ctx) || pkg in launchable(ctx)) return "not a study app"
+        } else if (pkg in AppLock.chosen(ctx)) return "blocked app"      // the apps picked under "Blocked apps" are closed for the whole session
         if (o.optBoolean("home", false) && pkg in homePkgs(ctx)) return "home screen"
-        if (o.optBoolean("uninst", false) && pkg in INSTALLERS) return "uninstall"
         return null
     }
 
@@ -110,8 +141,7 @@ object FocusGuard {
         val out = JSONArray()
         val o = try { JSONObject(json) } catch (e: Throwable) { return out }
         val strict = o.optBoolean("strict")
-        if ((o.optBoolean("yt") || o.optBoolean("home") || o.optBoolean("qs") || o.optBoolean("uninst") || strict) && !StudyLock.isAccessibilityOn(ctx)) out.put("accessibility")
-        if ((o.optBoolean("uninst") || strict) && !StudyLock.isAdminActive(ctx)) out.put("admin")     // Android itself then refuses to uninstall
+        if ((o.optBoolean("yt") || o.optBoolean("study") || o.optBoolean("home") || o.optBoolean("qs") || strict) && !StudyLock.isAccessibilityOn(ctx)) out.put("accessibility")
         if (o.optBoolean("notif") && !dndGranted(ctx)) out.put("dnd")
         return out
     }
@@ -132,8 +162,9 @@ object FocusGuard {
         val strict = n.optBoolean("strict")
         val el = SystemClock.elapsedRealtime()
         val o = JSONObject().put("on", true).put("paused", false).put("until", until).put("el0", el).put("elu", el + (until - now))
-            .put("strict", strict).put("yt", n.optBoolean("yt")).put("uninst", n.optBoolean("uninst") || strict)
+            .put("strict", strict).put("yt", n.optBoolean("yt")).put("uninst", false)
             .put("notif", n.optBoolean("notif")).put("home", n.optBoolean("home")).put("qs", n.optBoolean("qs"))
+            .put("study", n.optBoolean("study") && (n.optJSONArray("allow")?.length() ?: 0) > 0).put("allow", n.optJSONArray("allow") ?: JSONArray())
         write(app, o)
         if (o.optBoolean("notif")) dnd(app, true)
         schedule(app, until)
@@ -267,8 +298,9 @@ object FocusSched {
         val a = n.optJSONArray("days")
         if (a != null) for (i in 0 until a.length()) { val d = a.optInt(i, 0); if (d in 1..7) days.put(d) }
         val o = JSONObject().put("on", n.optBoolean("on")).put("time", "%02d:%02d".format(h, m)).put("days", days).put("mins", mins)
-            .put("strict", n.optBoolean("strict")).put("yt", n.optBoolean("yt")).put("uninst", n.optBoolean("uninst"))
+            .put("strict", n.optBoolean("strict")).put("yt", n.optBoolean("yt")).put("uninst", false)
             .put("notif", n.optBoolean("notif")).put("home", n.optBoolean("home")).put("qs", n.optBoolean("qs"))
+            .put("study", n.optBoolean("study")).put("allow", n.optJSONArray("allow") ?: JSONArray())
         sp(app).edit().putString(K, o.toString()).commit()
         scheduleNext(app)
         return null

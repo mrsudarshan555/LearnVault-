@@ -361,7 +361,16 @@ class MainActivity : AppCompatActivity() {
             androidx.core.content.pm.ShortcutManagerCompat.pushDynamicShortcut(this, sc)
         } catch (e: Throwable) { }
         web = WebView(this)
-        setContentView(web)
+        // Android 15+ draws apps edge to edge: keep the page clear of the status bar, the navigation bar, the camera cut-out and the keyboard.
+        root = android.widget.FrameLayout(this)
+        root.addView(web, android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(root)
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+            val ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())
+            v.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, ime.bottom))
+            insets
+        }
         applyBar("system")
 
         val s = web.settings
@@ -464,7 +473,7 @@ class MainActivity : AppCompatActivity() {
             val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
             if (pm.isIgnoringBatteryOptimizations(packageName)) return
             sp.edit().putBoolean("batt_asked", true).apply()
-            startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName")))
+            // No direct exemption request (Google Play allows it only when the core function breaks without it). The person opens the battery list from Settings if they want.
         } catch (e: Throwable) { }
     }
 
@@ -903,6 +912,28 @@ class MainActivity : AppCompatActivity() {
         ids.forEach { id -> io.execute { enrich(id) } }
     }
 
+    private lateinit var root: android.widget.FrameLayout
+
+    /** Google Play: a separate, plain disclosure and a clear "agree" before the person is sent to Accessibility settings. */
+    private fun askAccessibility() {
+        try {
+            val msg = "LearnVault asks for the Accessibility service. It is optional: notes, quizzes and revision work without it.\n\n" +
+                "What it is used for:\n" +
+                "• notice reels and Shorts on screen in apps such as YouTube and Instagram, count them, and warn you at your daily limit\n" +
+                "• close Shorts, reels or the apps you chose, and send you to the home screen, when you start App lock, Phone lock or a focus session\n" +
+                "• in YouTube Study Mode, read the title and channel of the video on screen to check it against your goal\n\n" +
+                "What it reads: the name of the open app and on-screen text, labels and ids, only for the jobs above. It skips password and text-entry fields. While tracking reels (Android 11+) it saves a small thumbnail of the reel on your phone only.\n\n" +
+                "What leaves your phone: only the video title and channel for Study Mode and Goal guard, sent through LearnVault’s server to Google Gemini. We do not keep them.\n\n" +
+                "You can turn it off any time in Android Settings > Accessibility."
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Accessibility access")
+                .setMessage(msg)
+                .setPositiveButton("Agree and continue") { _, _ -> try { startActivity(accessIntent()) } catch (e: Exception) { } }
+                .setNegativeButton("No thanks", null)
+                .show()
+        } catch (e: Throwable) { }
+    }
+
     private fun applyBar(theme: String) {
         val night = when (theme) {
             "dark" -> true
@@ -911,6 +942,7 @@ class MainActivity : AppCompatActivity() {
         }
         val c = if (night) Color.BLACK else Color.parseColor("#F7F6F4")
         @Suppress("DEPRECATION") run { window.statusBarColor = c; window.navigationBarColor = c }
+        if (this::root.isInitialized) root.setBackgroundColor(c)
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = !night
             isAppearanceLightNavigationBars = !night
@@ -1185,11 +1217,11 @@ class MainActivity : AppCompatActivity() {
                 val pkg = android.net.Uri.parse("package:" + packageName)
                 val tries = ArrayList<Intent>()
                 if (which == "exact" && Build.VERSION.SDK_INT >= 31) tries.add(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg))
-                if (which == "access") tries.add(accessIntent())
+                if (which == "access") { askAccessibility(); return@runOnUiThread }
                 if (which == "overlay") { waitingOverlay = true; tries.add(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkg)) }
                 if (which == "mic") { if (android.os.Build.VERSION.SDK_INT >= 23) { micPermOnly.launch(Manifest.permission.RECORD_AUDIO); return@runOnUiThread } }
                 if (which == "notif" && android.os.Build.VERSION.SDK_INT >= 33) { notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS); return@runOnUiThread }
-                if (which == "battery") { tries.add(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg)); tries.add(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                if (which == "battery") { tries.add(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
                 if (which == "fullscreen" && Build.VERSION.SDK_INT >= 34) tries.add(Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pkg))
                 tries.add(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
                 for (i in tries) { try { startActivity(i); return@runOnUiThread } catch (e: Exception) { } }
@@ -1235,7 +1267,7 @@ class MainActivity : AppCompatActivity() {
                     startActivity(Intent(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
                         .putExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN, android.content.ComponentName(applicationContext, LvAdmin::class.java))
                         .putExtra(android.app.admin.DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                            "LearnVault only gets the power to lock the screen. It lets the lock work at once after every unlock, and stops the app from being uninstalled while a lock is on."))
+                            "LearnVault only gets the power to lock the screen. It lets the lock work at once after every unlock. You can turn it off any time in Android Settings."))
                 } catch (e: Throwable) { }
             }
             return "ok"
@@ -1255,6 +1287,14 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun focusStop(): String = FocusGuard.requestStop(applicationContext)
         /** The quiz was passed: end everything now. */
         @JavascriptInterface fun focusUnlock(): String { FocusGuard.stop(applicationContext); return "ok" }
+        /** Opens one of the running session's study apps from the timer screen. Any other package is refused. */
+        @JavascriptInterface fun openStudyApp(pkg: String): String {
+            if (pkg !in FocusGuard.studyApps(applicationContext)) return "not a study app"
+            return try {
+                val i = packageManager.getLaunchIntentForPackage(pkg) ?: return "not installed"
+                i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); "ok"
+            } catch (e: Throwable) { "could not open" }
+        }
         @JavascriptInterface fun focusStatus(): String = FocusGuard.status(applicationContext).toString()
         @JavascriptInterface fun focusSchedSet(json: String): String = FocusSched.set(applicationContext, json) ?: "ok"
         /** WebView's own wake lock does not work here: keep the screen on with the window flag. */
@@ -1301,6 +1341,8 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun setGate(on: Boolean): String = ChannelGate.setOn(applicationContext, on) ?: "ok"
         @JavascriptInterface fun gateMark(key: String, verdict: String): String = ChannelGate.mark(applicationContext, key, verdict) ?: "ok"
         @JavascriptInterface fun clearLock(part: String): String = StudyLock.clear(applicationContext, part) ?: "ok"
+        @JavascriptInterface fun lockStopAsk(): String = StudyLock.stopAsk(applicationContext) ?: "ok"
+        @JavascriptInterface fun lockStopCancel() { StudyLock.stopCancel(applicationContext) }
         @JavascriptInterface fun pauseLock(): String = StudyLock.pause(applicationContext) ?: "ok"
         /** The learner's own pause length, in seconds. */
         @JavascriptInterface fun pauseLockFor(seconds: Int): String = StudyLock.pause(applicationContext, seconds) ?: "ok"
@@ -1377,7 +1419,7 @@ class MainActivity : AppCompatActivity() {
         /** Called by "Get started": all the normal permissions at once, the phone's own prompts one after the other. Accessibility is never touched here. */
         @JavascriptInterface fun askPerms() { runOnUiThread { permAskedThisRun = false; try { askAllPermissions() } catch (e: Throwable) { } } }
         @JavascriptInterface fun reelWatchOn(): Boolean = StudyLock.isAccessibilityOn(applicationContext)
-        @JavascriptInterface fun openAccessibility() { runOnUiThread { try { startActivity(accessIntent()) } catch (e: Exception) { } } }
+        @JavascriptInterface fun openAccessibility() { runOnUiThread { askAccessibility() } }
         @JavascriptInterface fun hasModel(): Boolean = Models.ready(applicationContext, store.speechLang)
         @JavascriptInterface fun speechLang(): String = store.speechLang
         @JavascriptInterface fun setSpeechLang(l: String) { store.speechLang = if (l == "en") "en" else "hi" }

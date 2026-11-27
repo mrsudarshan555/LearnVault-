@@ -1,4 +1,4 @@
-# LearnVault v4.60
+# LearnVault v4.63
 - Home: "Welcome" और उसके नीचे यूज़र का नाम (उसी साइज़ में)। "Quiz me" और "Revise" एक हो गए (Revise), नेविगेशन से Revise हटा। उसकी जगह नया "Extra features" टाइल: Reel limit per day, Phone lock, My routine and alarms, Ask your memory, Open a PDF, Photo to note, Reel counter check।
 - Settings में सिर्फ़ सेटिंग: Tools, Developer, Test Lab, "Show onboarding again", दोहराई गई Privacy लाइन और हर जगह का v0.1 हटा। Profile mode और Learning goal अब Profile पेज में। दैनिक PDF वाला स्विच Tracking and notes में।
 - Onboarding: Learning goal सबसे ऊपर (फ़ॉर्मेट वाले पेज पर), खाली रहे तो आगे नहीं बढ़ता, Skip हटा। UPSC वगैरह वाले उदाहरण हटे।
@@ -114,3 +114,14 @@ Audio से अपने-आप ट्रैकिंग, AI सारांश
 # NAMING NOTE (important for any AI/dev reading this)
 - `app/src/main/assets/logo.png` = THE APP LOGO (Notes + orange bag). Used for splash, onboarding, launcher icon.
 - `app/src/main/assets/ai_assistant_icon.png` and `res/drawable-nodpi/ai_assistant_icon.png` = the flower icon of the AI assistant ("Saathi"). It is NOT the app logo. Never use it as the app logo or on the splash screen.
+
+## v4.61 – Focus mode, clearer
+- **Study mode** (Focus sheet → "While you focus"): pick study apps (YouTube, Khan Academy, ...). While a session runs only those apps open, everything else is closed; Shorts / Reels stay closed. The timer screen has an **Open study apps** button.
+- Timer / Stopwatch / Pomodoro now each have a one-line explanation. "Blocked apps" (used when Study mode is off) and "Ultra focus" are separate rows.
+- Ending a session early or taking a stopwatch break needs a 20 second wait first.
+- Server: community photos (`user_photo`) are returned with posts, threads, messages and profiles (`photo`). Redeploy `worker.js`.
+
+## v4.62
+- Opening a study app, taking a stopwatch break and ending a session early now show a full-screen 20 second counter. The button turns on at zero.
+- App lock "stop" wait shows a live m:ss counter.
+- worker.js: use the 1457-line deployed one (it already has profile photos); nothing new is needed on the server for this version.

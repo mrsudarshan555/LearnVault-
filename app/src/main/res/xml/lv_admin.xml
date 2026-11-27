@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Device admin with ONE policy: force-lock. It lets the phone lock at once (DevicePolicyManager.lockNow),
-     and Android will not let the app be uninstalled until this is turned off first. -->
+     You can turn it off any time in Android Settings. -->
 <device-admin xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-policies>
         <force-lock />

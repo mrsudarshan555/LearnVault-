@@ -159,6 +159,8 @@ object StudyLock {
         val day = today()
         val count = if (r.optString("day") == day) r.optInt("count", 0) else 0
         val reason = reasonOf(o, now, cal)
+        val sa = o.optLong("stop_at", 0L)
+        val stopWait = if (sa > 0L && reason != null && now - sa < STOP_WAIT_MS + STOP_OPEN_MS) Math.max(0L, (sa + STOP_WAIT_MS - now + 999L) / 1000L) else -1L
         return JSONObject()
             .put("ok", true)
             .put("android9", Build.VERSION.SDK_INT >= 28)
@@ -171,6 +173,7 @@ object StudyLock {
             .put("overlay", Build.VERSION.SDK_INT < 23 || android.provider.Settings.canDrawOverlays(ctx))
             .put("active_until", activeUntil(o, now, cal))
             .put("strict_busy", strictBusy(o) ?: "")
+            .put("stop_wait", stopWait)
             .put("paused_sec", 0)
             .put("active", reason != null)
             .put("reason", reason ?: "")
@@ -196,7 +199,7 @@ object StudyLock {
                 .put("used_min", wasteUsedMs / 60_000L)
                 .put("until", o.optLong("waste_until", 0L)))
             .put("today", day)
-            .put("how_to_stop", "A lock runs until its time is over. There is no 60 second stop. In normal mode you can turn it off in LearnVault > Settings > Phone lock. Strict mode cannot be changed while it runs. To call someone urgently, press the power button and tell the AI on the lock screen.")
+            .put("how_to_stop", "A lock runs until its time is over. You can always stop it: tap \"I need to stop this lock\" in LearnVault > Settings > Phone lock, wait 2 minutes and confirm. To call someone urgently, press the power button and tell the AI on the lock screen.")
     }
 
     fun setDuration(ctx: Context, minutes: Int): String? {
@@ -339,6 +342,7 @@ object StudyLock {
                     o.put("reels", JSONObject().put("limit", 0).put("minutes", 0).put("count", 0).put("day", ""))
                 }
             }
+            o.put("stop_at", 0L)
             write(ctx, o)
         }
         changed(ctx)
@@ -348,7 +352,7 @@ object StudyLock {
     /** Strict lock is always on now. It cannot be switched off; asking to switch it on only checks Device admin. */
     fun setStrict(ctx: Context, on: Boolean): String? {
         if (!on) return "Strict lock is always on. It cannot be turned off."
-        if (!isAdminActive(ctx)) return "Turn on Device admin first. Strict lock needs it: it locks at once after each unlock and stops the app from being uninstalled."
+        if (!isAdminActive(ctx)) return "Turn on Device admin first. Strict lock needs it so the phone can lock at once after each unlock."
         return null
     }
 
@@ -408,8 +412,8 @@ object StudyLock {
     fun adminWarning(ctx: Context): String {
         val o = synchronized(LOCK) { read(ctx) }
         val running = true && reasonOf(o, System.currentTimeMillis(), Calendar.getInstance()) != null
-        return if (running) "A STRICT phone lock is running right now. If you turn this off, the phone stops locking and LearnVault can be removed."
-        else "Without this the phone lock cannot lock at once, and LearnVault can be uninstalled. Really turn it off?"
+        return if (running) "A STRICT phone lock is running right now. If you turn this off, the phone stops locking."
+        else "Without this the phone lock cannot lock at once. Really turn it off?"
     }
 
     /** True when at least one lock rule is set (running now or waiting for its time). The lock service runs only then. */
@@ -443,14 +447,37 @@ object StudyLock {
      * A strict lock that is running cannot be changed, paused, shortened or turned off until it ends. Returns the text to show, or null.
      * (Outside its running time, strict mode can be changed again.)
      */
+    /** Stopping a running lock is never impossible: ask, wait 2 minutes, then confirm within 10 minutes. */
+    private const val STOP_WAIT_MS = 120_000L
+    private const val STOP_OPEN_MS = 600_000L
+
+    /** Step 1: starts the wait. Returns null when started (or already waiting), else the text to show. */
+    fun stopAsk(ctx: Context): String? {
+        val now = System.currentTimeMillis()
+        synchronized(LOCK) {
+            val o = read(ctx)
+            if (reasonOf(o, now, Calendar.getInstance()) == null) return "No lock is running."
+            val sa = o.optLong("stop_at", 0L)
+            if (sa > 0L && now - sa < STOP_WAIT_MS + STOP_OPEN_MS) return null
+            o.put("stop_at", now)
+            write(ctx, o)
+        }
+        return null
+    }
+
+    fun stopCancel(ctx: Context) {
+        synchronized(LOCK) { val o = read(ctx); o.put("stop_at", 0L); write(ctx, o) }
+    }
+
     private fun strictBusy(o: JSONObject): String? {
-        if (!true) return null
         val now = System.currentTimeMillis()
         val cal = Calendar.getInstance()
         if (reasonOf(o, now, cal) == null) return null
+        val sa = o.optLong("stop_at", 0L)
+        if (sa > 0L && now - sa >= STOP_WAIT_MS && now - sa < STOP_WAIT_MS + STOP_OPEN_MS) return null   // the wait is over: it may be turned off
         val until = activeUntil(o, now, cal)
         val t = if (until > now) " until " + SimpleDateFormat("d MMM, HH:mm", Locale.US).format(Date(until)) else ""
-        return "Strict lock is running$t. It cannot be changed, paused or turned off until it ends."
+        return "Strict lock is running$t. To stop it, tap \"I need to stop this lock\", wait 2 minutes, then confirm."
     }
 
     private var lastFast = 0L

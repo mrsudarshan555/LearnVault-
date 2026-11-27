@@ -17,7 +17,7 @@ function cav(seed,s,name,photo){
  if(seed&&seed===me())return pav(s);
  const nm=String(name||'').trim(),ph=String(photo||'');
  const base=nm?"<span style='display:grid;place-items:center;width:100%;height:100%;background:linear-gradient(135deg,"+AVC[(nm.charCodeAt(0)||0)%5][0]+","+AVC[(nm.charCodeAt(0)||0)%5][1]+");color:#fff;font-weight:600;font-size:"+Math.round(s*.42)+"px;line-height:1'>"+esc(nm[0].toUpperCase())+"</span>":cavSvg(seed,s);
- const img=/^https:\/\//.test(ph)?"<img alt='' loading='lazy' referrerpolicy='no-referrer' src='"+esc(ph)+"' onerror='this.remove()' style='position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;border-radius:50%;background:#e6e2dc'>":"";
+ const img=/^(https:\/\/|data:image\/jpeg;base64,)/.test(ph)?"<img alt='' loading='lazy' referrerpolicy='no-referrer' src='"+esc(ph)+"' onerror='this.remove()' style='position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;border-radius:50%;background:#e6e2dc'>":"";
  return "<span style='position:relative;display:inline-block;width:"+s+"px;height:"+s+"px;border-radius:50%;overflow:hidden;flex:none;vertical-align:middle;line-height:0'>"+base+img+"</span>"}
 const css=document.createElement('style');css.textContent=`
 .pt{padding-bottom:20px}.pt .row{display:flex;align-items:center;gap:8px}
@@ -77,7 +77,8 @@ function composer(){
 function pollHtml(p){const o=p.poll,tot=o.counts.reduce((a,b)=>a+b,0),voted=o.mine>=0;
  return `<div class='pt-poll'>${o.options.map((x,i)=>{const pc=tot?Math.round(o.counts[i]*100/tot):0;return `<button class='pt-po${o.mine===i?' me':''}' data-p='vote:${p.id}:${i}'>${voted?`<i style='width:${pc}%'></i>`:''}<span><em style='font-style:normal'>${esc(x)}</em>${voted?`<b>${pc}%</b>`:''}</span></button>`}).join('')}<div class='pt-sub' style='margin-top:6px'>${tot} vote${tot===1?'':'s'}${voted?'':' · tap to vote'}</div></div>`}
 let PSYNC='';
-async function syncPhoto(){try{const u=String((S.prof&&S.prof.photo)||'');if(!/^https:\/\//.test(u)||PSYNC===u||!signed())return;PSYNC=u;await api('POST','/community/photo',{photo:u})}catch(e){PSYNC=''}}
+function smallPhoto(src){return new Promise(res=>{if(!/^data:image\//.test(src)){res(src);return}const im=new Image();im.onload=()=>{try{const k=document.createElement('canvas');k.width=k.height=72;k.getContext('2d').drawImage(im,0,0,72,72);res(k.toDataURL('image/jpeg',.72))}catch(e){res('')}};im.onerror=()=>res('');im.src=src})}
+async function syncPhoto(){try{const u=String((S.prof&&S.prof.photo)||'');if(!u||!signed())return;const key=u.length+':'+u.slice(-24);if(PSYNC===key)return;PSYNC=key;const ph=/^https:/.test(u)?u:await smallPhoto(u);if(!ph||ph.length>8000){PSYNC='';return}await api('POST','/community/photo',{photo:ph})}catch(e){PSYNC=''}}
 async function load(){syncPhoto();try{const sf=['saved','mine','joined','following'].includes(st.f)?st.f:'all';const r=await api('GET','/community/posts?filter='+sf+(st.cid?'&cid='+st.cid:''));st.posts=(r.posts||[]).filter(p=>['all','saved','mine','joined','following'].includes(st.f)||p.kind===st.f);st.ok=true}catch(e){st.ok=true;if(e&&e.status!==401)toast('Could not load, check your internet')}paintList()}
 function commSel(){if(st.cid)return `<div class='pt-sub' style='margin-top:6px'>Posting in <b>${esc((st.cur&&st.cur.name)||'this community')}</b></div>`;const j=st.comms.filter(c=>c.joined);return j.length?`<select id='ptcs' style='width:100%;margin-top:8px;border-radius:14px;padding:10px 12px'><option value='0'>Post to everyone</option>${j.map(c=>`<option value='${esc(c.id)}'>${esc(c.name)}</option>`).join('')}</select>`:''}
 async function loadComms(){try{const r=await api('GET','/community/list');st.comms=r.communities||[];st.wait=r.wait|0;if(st.cur){const c=st.comms.find(x=>x.id===st.cur.id);if(c){st.cur.n=c.n;st.cur.joined=c.joined}}commsView();cmHead();const s=$('#ptcw');if(s&&!($('#ptit')||{}).value&&!($('#ptxt')||{}).value)s.innerHTML=composer()}catch(e){}}
@@ -93,15 +94,17 @@ function shell(){return `<div class='screen cmv'><div class='cmhd'><h1>Community
 function chips(){}
 function cmHead(){const e=$('#pth'),c=st.cur;if(!e)return;e.innerHTML=c?`<div class='pt-g'><button class='pt-lb' style='text-decoration:underline' data-p='back'>← All communities</button><div class='pt-h' style='margin-top:6px'>${esc(c.name)}</div><div class='pt-lb' style='margin-top:2px'>${c.n|0} member${c.n===1?'':'s'}${c.owner?' · by '+esc(c.owner):''}</div>${c.about?`<div class='pt-b' style='margin-top:8px'>${esc(c.about)}</div>`:''}${c.rules?`<div class='pt-lb' style='margin-top:10px'><b>Rules</b></div><div class='pt-b' style='font-size:13px;margin-top:2px'>${esc(c.rules)}</div>`:''}<div class='pt-ft2'><button class='${c.joined?'':'on'}' data-p='join:${esc(c.id)}'>${c.joined?'Leave':'Join'}</button><span class='sp'></span>${c.mine?`<button data-p='cmdel:${esc(c.id)}'>Delete</button>`:''}</div></div>`:''}
 function commsView(){const e=$('#ptcm');if(!e)return;
- const cc=c=>`<div class='pt-g'><div class='row'>${cav(c.name,42,c.name)}<div style='flex:1;min-width:0'><div class='pt-lb'>${c.n} member${c.n===1?'':'s'}${c.joined?' · Joined ✓':''}</div><div class='pt-h' style='font-size:22px'>${esc(c.name)}</div></div></div>${c.about?`<div class='pt-b' style='margin-top:8px'>${esc(c.about)}</div>`:''}<button class='pt-pill' data-p='opencm:${esc(c.id)}'>Open</button></div>`;
+ const cc=c=>`<div class='pt-g qz'><div class='pt-hd'>${cav(c.name,42,c.name)}<div style='flex:1;min-width:0'><div class='pt-lb'>${c.n} member${c.n===1?'':'s'}${c.joined?' · Joined ✓':''}</div><div class='pt-ttl2'>${esc(c.name)}</div></div></div>${c.about?`<div class='pt-b' style='margin-top:8px'>${esc(c.about)}</div>`:''}<button class='pt-pill' data-p='opencm:${esc(c.id)}'>Open</button></div>`;
  const j=st.comms.filter(c=>c.joined),o=st.comms.filter(c=>!c.joined);
  e.innerHTML=`<div class='pt-g'><div class='pt-lb'>Everyone</div><div class='pt-h' style='font-size:22px'>All posts</div><div class='pt-b' style='margin-top:6px'>See what everyone is sharing, across all communities.</div><button class='pt-pill' data-p='tab:feed'>Open</button></div>`+(j.length?`<div class='pt-sec'>Your communities</div>`+j.map(cc).join(''):'')+`<div class='pt-sec'>${j.length?'Popular communities':'Communities'}</div>`+(o.length?o.map(cc).join(''):`<div class='pt-g'><div class='pt-sub'>${st.comms.length?'You have joined all of them.':'No communities yet. Create the first one.'}</div></div>`)+`<button class='pt-pill alt' data-p='newcm'>＋ Create community</button>`}
 function card(p){
  const mine=p.uid===me(),fid=p.file&&p.file.id;let fh='';
- if(fid)fh=String(p.file.type||'').indexOf('image/')===0?`<img data-fid='${esc(fid)}' alt='' class='cmimg' style='min-height:120px;background:#e6e2dc;width:100%;border-radius:16px;margin-top:12px'>`:`<button class='pt-fl' data-a='cmfile:${esc(fid)}'><span class='pt-fi'>${esc((String(p.file.name).split('.').pop()||'file').slice(0,4).toUpperCase())}</span><span style='flex:1;min-width:0;text-align:left'><b>${esc(p.file.name)}</b><i>${p.file.size?Math.max(1,Math.round(p.file.size/1024))+' KB':''}</i></span></button>`;
+ if(fid)fh=String(p.file.type||'').indexOf('image/')===0?`<img data-fid='${esc(fid)}' alt='' class='cmimg' style='min-height:120px;background:#e6e2dc;width:100%;border-radius:20px;margin-top:12px;display:block'>`:`<button class='pt-fl' data-a='cmfile:${esc(fid)}'><span class='pt-fi'>${esc((String(p.file.name).split('.').pop()||'file').slice(0,4).toUpperCase())}</span><span style='flex:1;min-width:0;text-align:left'><b>${esc(p.file.name)}</b><i>${p.file.size?'File size: '+(p.file.size>=1048576?(p.file.size/1048576).toFixed(1)+' MB':Math.max(1,Math.round(p.file.size/1024))+' KB'):''}</i></span></button>`;
  const lb=p.cname&&!st.cid?`<button data-p='opencm:${esc(p.cid)}'>${esc(p.cname)}</button>`:esc(KIND[p.kind]||'Discussion');
- return `<div class='pt-g' id='pc${esc(p.id)}'><div class='row'>${cav(p.uid,42,p.name,p.photo)}<div style='flex:1;min-width:0'><div class='pt-lb'>${lb} · ${ago(p.at)}</div><div class='pt-nm'><button data-p='user:${esc(p.uid)}'>${esc(p.name||'Learner')}</button></div></div><button class='pt-bm${p.saved?' on':''}' data-p='save:${esc(p.id)}' aria-label='Save'>${I('bm')}</button></div>
- <div class='pt-in'>${p.title?`<div class='pt-h'>${esc(p.title)}</div>`:''}${p.text?`<div class='pt-b'>${esc(p.text)}</div>`:''}${fh}${p.poll?pollHtml(p):''}${p.kind==='showcase'?`<div class='pt-bar'><i style='width:${p.progress|0}%'></i></div><div class='pt-sub' style='margin-top:4px'>${p.progress|0}% done${p.link?` · <a href='${esc(p.link)}' target='_blank' rel='noopener'>Open demo</a>`:''}</div>`:''}</div>
+ const who=`<button data-p='user:${esc(p.uid)}'>${esc(p.name||'Learner')}</button>`;
+ const body=(p.text?`<div class='pt-b'>${esc(p.text)}</div>`:'')+fh+(p.poll?pollHtml(p):'')+(p.kind==='showcase'?`<div class='pt-bar'><i style='width:${p.progress|0}%'></i></div><div class='pt-sub' style='margin-top:4px'>${p.progress|0}% done${p.link?` · <a href='${esc(p.link)}' target='_blank' rel='noopener'>Open demo</a>`:''}</div>`:'');
+ return `<div class='pt-g' id='pc${esc(p.id)}'><div class='pt-hd'>${cav(p.uid,42,p.name,p.photo)}<div style='flex:1;min-width:0'><div class='pt-lb'>${lb} · ${p.title?who+' · ':''}${ago(p.at)}</div><div class='pt-ttl2'>${p.title?esc(p.title):`<span class='pt-nm'>${who}</span>`}</div></div><button class='pt-bm${p.saved?' on':''}' data-p='save:${esc(p.id)}' aria-label='Save'>${I('bm')}</button></div>
+ ${body?`<div class='pt-in'>${body}</div>`:''}
  <div class='pt-ft2'><button class='${p.liked?'on':''}' data-p='like:${esc(p.id)}'>${p.liked?'♥':'♡'} ${p.likes|0}</button><button data-p='com:${esc(p.id)}'>💬 ${p.ncom|0}</button><span class='sp'></span>${mine?`<button data-p='del:${esc(p.id)}' aria-label='Delete'>🗑</button>`:`<button data-p='more:${esc(p.id)}:${esc(p.uid)}' aria-label='More'>⋯</button>`}<button class='pt-sh' data-p='share:${esc(p.id)}' aria-label='Share'>${I('share')}</button></div></div>`}
 function paintList(){const l=$('#ptl');if(!l)return;const v=st.day==='all'?st.posts:st.posts.filter(p=>dayOf(p.at)===+st.day);
  l.innerHTML=v.length?v.map(card).join(''):`<div class='pt-g'><div class='pt-sub'>${st.ok?(st.day!=='all'?'No posts on this day.':st.f==='saved'?'Nothing saved yet.':'No posts yet. Be the first to share.'):'Loading…'}</div></div>`;if(typeof cmLoadImgs==='function')cmLoadImgs()}
@@ -121,6 +124,36 @@ function drawerHtml(){const t=st.tab,it=(act,ic,lb,on,bd)=>`<button class='ptd-i
  <div class='ptd-g'>Browse</div>${it('dnav:comm','users','Communities',t==='comm')}${it('dnav:feed','home','Home feed',t==='feed'&&!st.cid)}${it('dnav:proj','proj','Projects',t==='proj')}${it('dnav:champ','cup','Champions',t==='champ')}${it('dnav:tools','tool','Tools',t==='tools')}
  <div class='ptd-g'>Feed</div>${Object.keys(FL).map(k=>it('dflt:'+k,'',FL[k],t==='feed'&&st.f===k)).join('')}
  <div class='ptd-g'>You</div>${it('dme:user','user','My profile',false)}</div></div>`}
+
+{const c2=document.createElement('style');c2.id='pt2css';c2.textContent=`
+.cmv{background:radial-gradient(75% 28% at 100% 0%,rgba(222,236,226,.55),transparent 70%),radial-gradient(80% 30% at 0% 100%,rgba(250,228,205,.5),transparent 70%)}
+.cmv .cmhd{height:auto;margin:8px 0 2px;padding:4px 0}.cmv .cmhd h1{font-family:var(--serif);font-weight:400;font-size:28px;letter-spacing:-.2px;margin:0;color:var(--ink)}
+.cmv .pt-ib{width:46px;height:46px;background:#fff;border:0;box-shadow:0 6px 18px rgba(0,0,0,.06),0 0 0 1px rgba(0,0,0,.03)}
+.pt-chips{gap:8px;margin:12px -16px 0;padding:0 16px 6px}
+.pt-chip{height:40px;padding:0 17px;font:500 14px var(--sans);background:#fff;border:0;box-shadow:0 2px 10px rgba(0,0,0,.035)}
+.pt-chip.on{background:#0b0b0b;color:#fff;box-shadow:0 6px 16px rgba(0,0,0,.18)}
+.pt-g{margin-top:16px;padding:16px;border-radius:30px;background:radial-gradient(120% 72% at 10% 0%,#FBE8D6 0%,rgba(251,232,214,0) 62%),radial-gradient(90% 60% at 100% 4%,#E4EBDC 0%,rgba(228,235,220,0) 66%),#fbfbfa;border:1px solid rgba(255,255,255,.85);box-shadow:0 12px 34px rgba(30,30,20,.06)}
+.pt-g.qz{background:linear-gradient(115deg,#F8D9CC 0%,#FFF 50%,#D3E8F6 100%)}
+.pt-hd{display:flex;align-items:center;gap:12px}.pt-hd .pt-lb{font-size:12px;color:#7a7a7a;line-height:1.3}
+.pt-ttl2{font-family:var(--serif);font-size:18px;line-height:1.2;color:#111;margin-top:3px;overflow-wrap:anywhere}.pt-ttl2 .pt-nm{font:inherit;font-weight:400}.pt-ttl2 .pt-nm button{font:inherit}
+.pt-bm{width:42px;height:42px;background:linear-gradient(145deg,#fff,#fff3e8);box-shadow:0 4px 14px rgba(255,150,60,.13);color:#F08A3C}.pt-bm.on{color:#F08A3C}.pt-bm.on svg{fill:#F08A3C}
+.pt-in{margin-top:14px;padding:16px;border-radius:28px;background:#f5f5f4}
+.pt-in .pt-b{font-family:var(--serif);font-size:20px;line-height:1.27;color:#141414;margin-top:0}
+.pt-fl{background:#fff;padding:9px;border-radius:18px;gap:12px;box-shadow:0 2px 12px rgba(0,0,0,.04);margin-top:14px}
+.pt-fi{width:46px;height:46px;border-radius:13px;background:#fbefef;color:#E5484D;font-size:11px;font-weight:700}
+.pt-fl b{display:block;font:500 13.5px var(--sans);color:#1b1b1b;overflow-wrap:anywhere}.pt-fl i{display:block;font:normal 11px var(--sans);color:#8a8a8a;margin-top:2px}
+.pt-ft2{margin-top:12px;gap:2px;padding:0 2px}
+.pt-ft2 button[data-p^=like],.pt-ft2 button[data-p^=com],.pt-ft2 button[data-p^=del],.pt-ft2 button[data-p^=more],.pt-ft2 button.pt-sh{background:transparent;height:34px;padding:0 10px;color:#777;font-size:12.5px;border-radius:99px}
+.pt-ft2 button[data-p^=like].on{background:transparent;color:#E5484D}.pt-ft2 button.pt-sh{width:36px;padding:0;display:grid;place-items:center}
+.pt-pill{height:46px;background:#0a0a0a;color:#fff;font-size:14.5px;box-shadow:0 8px 20px rgba(0,0,0,.2)}.pt-pill.alt{background:#fff;color:#111;box-shadow:0 2px 12px rgba(0,0,0,.05)}
+.pt-sec{font-family:var(--serif);font-size:20px;margin:26px 4px 0;color:var(--ink)}
+:root[data-theme="dark"] .cmv{background:none}
+:root[data-theme="dark"] .pt-g{background:linear-gradient(135deg,#2b2320,#212823 60%,#1f2631);border-color:rgba(255,255,255,.06);box-shadow:none}
+:root[data-theme="dark"] .pt-g.qz{background:linear-gradient(115deg,#35261f,#1b1b1b 50%,#1d2a36)}
+:root[data-theme="dark"] .pt-in{background:rgba(0,0,0,.3)}:root[data-theme="dark"] .pt-in .pt-b,:root[data-theme="dark"] .pt-ttl2,:root[data-theme="dark"] .pt-fl b{color:#f1f1f1}
+:root[data-theme="dark"] .pt-fl,:root[data-theme="dark"] .pt-chip,:root[data-theme="dark"] .cmv .pt-ib{background:#1d1d1d;color:#eee}:root[data-theme="dark"] .pt-chip.on{background:#f5f5f5;color:#000}
+:root[data-theme="dark"] .pt-pill{background:#f5f5f5;color:#000}
+`;document.head.appendChild(c2)}
 window.community=shell;window.feed=build;
 function sheet(h){const d=$('#dlg');d.innerHTML=`<div class='box tmenu' style='max-height:80vh;overflow:auto'>${h}<button class='pill full' data-a='dlgno' style='margin-top:14px;background:var(--chip);color:var(--ink);box-shadow:none;border:1px solid var(--line)'>Close</button></div>`;d.classList.add('open')}
 async function openCom(id){sheet(`<div class='serif' style='font-size:22px'>Comments</div><div id='ptcl' class='pt-sub' style='margin-top:8px'>Loading…</div><div class='row' style='margin-top:10px'><input id='ptci' maxlength='500' placeholder='Write a comment…' style='flex:1;min-width:0;border-radius:14px;padding:11px 13px'><button class='pt-chip on' data-p='csend:${id}'>Send</button></div>`);
