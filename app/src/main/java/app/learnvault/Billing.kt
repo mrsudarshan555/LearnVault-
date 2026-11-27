@@ -53,7 +53,7 @@ class Billing(private val act: Activity, private val store: Store, private val t
             val q = QueryProductDetailsParams.newBuilder().setProductList(listOf(
                 QueryProductDetailsParams.Product.newBuilder().setProductId(id).setProductType(BillingClient.ProductType.SUBS).build())).build()
             c.queryProductDetailsAsync(q) { r, d ->
-                val pd = d.productDetailsList.firstOrNull()
+                val pd = d.firstOrNull()
                 val offer = pd?.subscriptionOfferDetails?.firstOrNull()
                 if (r.responseCode != BillingClient.BillingResponseCode.OK || pd == null || offer == null) { toast("This plan is not available yet"); return@queryProductDetailsAsync }
                 val p = BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(
