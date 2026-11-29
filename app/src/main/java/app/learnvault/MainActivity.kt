@@ -341,7 +341,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    override fun onDestroy() { try { billingObj?.close() } catch (e: Throwable) { }; stopLive(); LvWidget.onState = null; Tracker.onChange = null; Tracker.onItem = null; Ai.onSignInNeeded = { }; try { recognizer?.destroy() } catch (e: Exception) { }; super.onDestroy() }
+    override fun onDestroy() {
+        try { netCb?.let { (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(it) } } catch (e: Throwable) { }
+        netCb = null
+        try { billingObj?.close() } catch (e: Throwable) { }; stopLive(); LvWidget.onState = null; Tracker.onChange = null; Tracker.onItem = null; Ai.onSignInNeeded = { }; try { recognizer?.destroy() } catch (e: Exception) { }; super.onDestroy() }
 
     @SuppressLint("SetJavaScriptEnabled")
     @Suppress("DEPRECATION")
@@ -408,6 +411,14 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) { pageReady = false }
+
+            /** v4.76: if the phone kills the page's renderer (low memory), the app used to crash. Now the screen is simply made again. */
+            @androidx.annotation.RequiresApi(26)
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                try { (view.parent as? android.view.ViewGroup)?.removeView(view); view.destroy() } catch (e: Throwable) { }
+                runOnUiThread { try { recreate() } catch (e: Throwable) { finish() } }
+                return true
+            }
 
             override fun onPageFinished(view: WebView, url: String?) {
                 pageReady = true
@@ -532,6 +543,8 @@ class MainActivity : AppCompatActivity() {
         try { BuddyWidget.opened(this) } catch (e: Throwable) { }
         if (!billingSynced && store.session.isNotBlank()) { billingSynced = true; try { billing().restore(true) } catch (e: Throwable) { } }
         LockCover.hide()
+        applyEngine()
+        watchNet()
         FocusSfx.warm(applicationContext)
         try { FocusGuard.expireIfDue(applicationContext) } catch (e: Throwable) { }
         try {
@@ -881,6 +894,8 @@ class MainActivity : AppCompatActivity() {
                 try { Exporter.removeFor(applicationContext, names) } catch (e: Throwable) { }
             }
             if (latest != null && latest.optString("folder").isBlank()) f.put("folder", topic)
+            // keep the real words (captions from the link) so the learner can read them on the Transcript page
+            if (src == "transcript" && !audio && extra.length >= 20 && (latest == null || latest.optString("tx").isBlank())) f.put("tx", extra.take(24000))
             store.update(id, f)
             NoteProgress.done(id, f.optString("title", "")); pct(id, 100, "Note ready")
             js("window.lvRefresh&&lvRefresh()")
@@ -901,6 +916,27 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Runs AI for any counted item that has no note yet (newest first, max 15). */
+    private var netCb: ConnectivityManager.NetworkCallback? = null
+    /** Notes are written on the phone only when the learner chose it AND the model is on the phone. */
+    private fun applyEngine() {
+        val local = getSharedPreferences("lv_native", MODE_PRIVATE).getString("engine", "cloud") == "local" && LocalLlm.ready(applicationContext)
+        Ai.localGen = if (local) { s, u -> LocalLlm.generate(applicationContext, s, u) } else null
+    }
+    /** When the internet comes back, notes that were waiting for it are written without the learner doing anything. */
+    private fun watchNet() {
+        if (netCb != null) return
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) {
+                    runOnUiThread { try { if (pageReady) enrichAll() } catch (e: Throwable) { } }
+                }
+            }
+            cm.registerDefaultNetworkCallback(cb)
+            netCb = cb
+        } catch (e: Throwable) { }
+    }
+
     private fun enrichAll() {
         if (store.key.isBlank()) return
         val a = store.all()
@@ -1191,6 +1227,8 @@ class MainActivity : AppCompatActivity() {
 
         /** Single alarms ("tomorrow 6 am, Bharat is on"). setAlarm returns {"ok":true,"id":..,"rings_at":..} or {"ok":false,"error":..}. */
         @JavascriptInterface fun setAlarm(json: String): String = try { Alarms.set(applicationContext, JSONObject(json)).toString() } catch (e: Exception) { "{\"ok\":false,\"error\":\"bad json\"}" }
+        @JavascriptInterface fun setAlarmSeries(json: String): String = try { Alarms.series(applicationContext, JSONObject(json)).toString() } catch (e: Exception) { "{\"ok\":false,\"error\":\"could not set the alarms\"}" }
+        @JavascriptInterface fun updateAlarm(json: String): String = try { Alarms.update(applicationContext, JSONObject(json)).toString() } catch (e: Exception) { "{\"ok\":false,\"error\":\"could not change the alarm\"}" }
         @JavascriptInterface fun listAlarms(): String = Alarms.describe(applicationContext).toString()
         /** id of one alarm, or "all". Returns how many were removed. */
         @JavascriptInterface fun cancelAlarm(id: String): Int = Alarms.cancel(applicationContext, id)
@@ -1465,7 +1503,7 @@ class MainActivity : AppCompatActivity() {
             try {
                 val j = JSONObject(json)
                 val f = JSONObject()
-                for (k in listOf("folder", "tags", "fav")) if (j.has(k)) f.put(k, j.get(k))
+                for (k in listOf("folder", "tags", "fav", "q")) if (j.has(k)) f.put(k, j.get(k))
                 store.update(id, f)
             } catch (e: Exception) { }
         }
@@ -1485,6 +1523,41 @@ class MainActivity : AppCompatActivity() {
             return "ok"
         }
         @JavascriptInterface fun liveStop() { runOnUiThread { stopLive() } }
+
+        // ---------- notes written on the phone ("On my phone") ----------
+        @JavascriptInterface fun localInfo(): String = LocalLlm.info(applicationContext).put("engine", getSharedPreferences("lv_native", MODE_PRIVATE).getString("engine", "cloud")).toString()
+        @JavascriptInterface fun localDownload(): String {
+            if (!LocalLlm.supported(applicationContext)) return "ram"
+            if (!networkOk()) return "wifi"
+            LocalLlm.download(applicationContext); return "ok"
+        }
+        @JavascriptInterface fun localRemove(): String { LocalLlm.remove(applicationContext); applyEngine(); return "ok" }
+        @JavascriptInterface fun setEngine(e: String): String {
+            val v = if (e == "local") "local" else "cloud"
+            if (v == "local" && !LocalLlm.ready(applicationContext)) return "nomodel"
+            getSharedPreferences("lv_native", MODE_PRIVATE).edit().putString("engine", v).apply(); applyEngine(); return "ok"
+        }
+
+        /** A ready-made short lesson becomes the learner's first real note (needs the AI key and internet like any note). */
+        @JavascriptInterface fun addSample(title: String, text: String): String {
+            if (store.key.isBlank()) return "nokey"
+            if (!networkOk()) return "wifi"
+            return addText(text, title)
+        }
+
+        /** Gets the real captions of a YouTube link and keeps them as the item's transcript. Result: lvTrDone(id, ok). */
+        @JavascriptInterface fun fetchTranscript(id: String): String {
+            val x = store.get(id) ?: return "none"
+            val u = Ai.ytWatchUrl(x.optString("url")) ?: return "nourl"
+            if (!networkOk()) return "wifi"
+            Thread {
+                val r = try { Ai.youtubeText(x.optString("url")) } catch (e: Exception) { null }
+                val ok = r != null && r.first == "transcript" && r.second.length >= 20
+                if (ok) store.update(id, JSONObject().put("tx", r!!.second.take(24000)))
+                js("window.lvTrDone&&lvTrDone(" + JSONObject.quote(id) + "," + ok + ")")
+            }.start()
+            return "ok"
+        }
         @JavascriptInterface fun liveText(t: String) { live?.sendText(t) }
         @JavascriptInterface fun liveMute(m: Boolean) { live?.muted = m }
         @JavascriptInterface fun liveInterrupt() { live?.interruptSpeech() }

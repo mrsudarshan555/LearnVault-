@@ -1,4 +1,37 @@
-# LearnVault v4.63
+# LearnVault v4.76
+- अलार्म: फ़ोन की घड़ी या टाइमज़ोन बदलने पर (और Android 12+ में "exact alarms" की अनुमति वापस मिलने पर) सारे अलार्म, कार्यक्रम, लॉक और फ़ोकस दोबारा सेट होते हैं (पहले सिर्फ़ रीबूट पर होता था)। Alarms.kt का समय-लेखन अब Locale.US में (अरबी/फ़ारसी अंकों वाले फ़ोन पर "06:00" बिगड़ सकता था)।
+- ऐप क्रैश: WebView का renderer फ़ोन मार दे (कम RAM) तो ऐप क्रैश होता था; अब स्क्रीन अपने-आप दोबारा बनती है (onRenderProcessGone)।
+- AI set_lock: 12 घंटे या ज़्यादा का लॉक अब स्क्रीन पर पुष्टि पूछता है (पुष्टि वाला कोड मर चुका था, लॉक सिर्फ़ AI की बात पर लग जाता था)।
+- start_pomodoro: लंबा ब्रेक (long_break_minutes, long_break_every)।
+- Revise: FSRS जैसा शेड्यूलर (fsNext): हर सवाल की stability और difficulty याद रहती है; देर से सही जवाब पर ज़्यादा अंतराल, भूलने पर कम और कल दोबारा, बार-बार भूला सवाल जल्दी लौटता है, अधिकतम 365 दिन। पुराने सवाल अपने-आप नए में बदल जाते हैं। जाँच: tests/srs_check.py।
+- नए AI टूल: get_revision (कितने सवाल बाक़ी), start_revision (सत्र खोलना)। अब कुल 32 टूल।
+- Kotlin यहाँ compile नहीं हुआ: GitHub Actions का build देखो।
+
+# LearnVault v4.75
+- Open-source ऐप्स (BlackyHawky/Clock, Mindful, Reef, Quillpad) के फ़ीचर पढ़कर नए टूल जोड़े: update_alarm (अलार्म बदलना, बंद/चालू करना, सिर्फ़ अगला छोड़ना), start_pomodoro (फ़ोकस राउंड + ब्रेक, हर अंत पर अलार्म), remind_about_note (नोट पर समय से याद दिलाना), get_time में timezone (दूसरे शहर का समय)। अब कुल 30 टूल।
+- Alarms.kt: paused और skip_until की सुविधा, दोहराने वाला अलार्म अब 14 दिन आगे तक देखता है।
+- AI के निर्देश: चेकलिस्ट नोट का तरीक़ा ("- [ ] " पंक्तियाँ) और नए टूल कब चलाएँ।
+
+# LearnVault v4.74
+- ruko / रुको / stop सुनते ही हर बनाने-बदलने वाला टूल रुकता है (नीचे v4.73 की पहली पंक्ति की जगह यही लागू है)।
+
+# LearnVault v4.73
+- ruko / रुको / stop / bas / band karo कहते ही हर टूल रुक जाता है जो कुछ बनाता या बदलता है (अलार्म, टाइमर, नोट, फ़ाइल, लॉक, कार्यक्रम, क्विज़, लक्ष्य, लिंक, रेटिंग, मिटाना)। सिर्फ़ पढ़ने वाले और वापस करने वाले टूल (search, read, get_*, list_alarms, cancel_*, stop_lock) चलते रहते हैं। AI की आवाज़ भी तुरंत रुकती है। "bas 6 baje alarm" जैसे वाक्य ग़लती से रोक नहीं बनते। रोक 2 मिनट बाद या नया काम माँगते ही हट जाती है।
+- set_alarm_series अब किसी भी समय और किसी भी दिन: आधी रात के पार, count से, कई दिन (days_count / to_date), तय वार (days), 120 तक एक कॉल में, फ़ोन में कुल 200। आज की पूरी सीमा बीत गई हो तो कल पर चली जाती है। पहले यह सिर्फ़ "आज" और 24 तक थी।
+- नए टूल: set_timer, get_time, get_progress, append_to_note, copy_text। हटाया: set_lock_strict (लॉक हमेशा strict है, टूल कुछ करता नहीं था)।
+- मज़बूती: एक ही कॉल 30 सेकंड में दोबारा आए तो दोबारा नहीं चलती (अलार्म, टाइमर, नोट, लॉक, कार्यक्रम, लिंक, क्विज़)। set_rating ग़लत id पर अब error देता है। update_note में वीडियो नोट पर body चलता है। save_routine में items और days अपने-आप ठीक होते हैं। search_notes में कुछ न मिले तो AI को साफ़ संदेश। list_alarms छोटी और क्रम से।
+- AI के निर्देश: "TOOL DISCIPLINE" नियम (जो माँगा वही करो, ok के बाद दोहराओ मत, नुक़सान वाले काम बिना कहे नहीं)। लॉक के निर्देश असली व्यवहार से मिलाए (strict हमेशा, रुकने का तरीक़ा "I need to stop this lock" + 2 मिनट)।
+- नई फ़ोल्डर ai-tools/: हर टूल का अपना README और मुख्य README। जाँच: tests/tools_check.py और tests/tools_behaviour.py।
+
+# LearnVault v4.72
+- AI alarms: नया टूल set_alarm_series (एक कॉल में "12:00 से 12:44 तक हर 2 मिनट", सिर्फ़ आज, आख़िरी अलार्म ठीक अंत के समय पर, ज़्यादा से ज़्यादा 24)। एक साथ 60 से ज़्यादा अलार्म नहीं। set_alarm एक बारी में 3 बार से ज़्यादा नहीं चलता।
+- AI "ruko / ruk jao / stop / bas / रुको" सुनते ही नया अलार्म, लॉक, नोट वगैरह बनाने वाले टूल रुक जाते हैं और AI बीच में रोका जाता है।
+- चैट: "Setting the alarm…" की दोहराई हुई लाइनें एक में जुड़ती हैं (×N)। हर संदेश के नीचे समय और Copy बटन। दिन की पट्टी (Today, Yesterday, तारीख)। चैट लिस्ट में Today / Yesterday / Previous 7 days / Earlier और हर चैट की तारीख-समय। टूल की लाइनें सेव नहीं होतीं।
+- नेविगेशन: चारों (नोट्स, होम, कम्युनिटी, AI) बराबर 10px दूरी पर।
+- मॉडल: यूज़र से क्लाउड/लोकल नहीं पूछा जाता। नोट हमेशा क्लाउड (Gemini) से बनते हैं। फ़ोन पर चलने वाला मॉडल जब बनेगा तब भी ऐप अपने-आप चुनेगा।
+- Play Store: targetSdk 36, uninstall रोकना हटा, फ़ोन लॉक रोकने का तरीक़ा (2 मिनट इंतज़ार), Accessibility की सहमति स्क्रीन।
+
+# LearnVault v4.68
 - Home: "Welcome" और उसके नीचे यूज़र का नाम (उसी साइज़ में)। "Quiz me" और "Revise" एक हो गए (Revise), नेविगेशन से Revise हटा। उसकी जगह नया "Extra features" टाइल: Reel limit per day, Phone lock, My routine and alarms, Ask your memory, Open a PDF, Photo to note, Reel counter check।
 - Settings में सिर्फ़ सेटिंग: Tools, Developer, Test Lab, "Show onboarding again", दोहराई गई Privacy लाइन और हर जगह का v0.1 हटा। Profile mode और Learning goal अब Profile पेज में। दैनिक PDF वाला स्विच Tracking and notes में।
 - Onboarding: Learning goal सबसे ऊपर (फ़ॉर्मेट वाले पेज पर), खाली रहे तो आगे नहीं बढ़ता, Skip हटा। UPSC वगैरह वाले उदाहरण हटे।
@@ -125,3 +158,11 @@ Audio से अपने-आप ट्रैकिंग, AI सारांश
 - Opening a study app, taking a stopwatch break and ending a session early now show a full-screen 20 second counter. The button turns on at zero.
 - App lock "stop" wait shows a live m:ss counter.
 - worker.js: use the 1457-line deployed one (it already has profile photos); nothing new is needed on the server for this version.
+
+## v4.68 (also: the model is fetched again quietly at launch if it is missing)
+- Bottom bar order: Home, Library, Community. "Notes" tab is now called Library.
+- Onboarding: goal AND the notes language must be chosen (the screen shakes and shows what is missing); the privacy tick was already required.
+- The speech model (about 40 MB) is no longer packed into the APK. The one for the chosen language downloads quietly in the background right after the language is picked (Wi-Fi/data note added to the Privacy Policy). Expect the APK to be about 40 MB smaller.
+
+## v4.69
+- Transcript card: the export button now says "Save as <your format>" (PDF, Article, Markdown or text) and uses the format chosen in Settings.

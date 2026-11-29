@@ -27,7 +27,7 @@ class VoskTranscriber(modelDir: File) {
     fun close() { try { model.close() } catch (e: Exception) { } }
 }
 
-/** The Hindi speech model (about 40 MB) is packed inside the app. Other languages are downloaded once (resumable). */
+/** Speech models are downloaded once, on demand, for the learner's language (resumable). None is packed inside the app. */
 object Models {
     const val HI = "https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip"
     const val EN = "https://alphacephei.com/vosk/models/vosk-model-small-en-in-0.4.zip"

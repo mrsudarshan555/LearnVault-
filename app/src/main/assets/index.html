@@ -257,7 +257,7 @@ html,body{overflow-x:hidden;max-width:100%;overscroll-behavior-x:none}
 @keyframes bob{from{transform:translateY(-5px)}to{transform:translateY(5px)}}
 .hero1{font-size:44px;line-height:1.05;color:var(--soft);text-align:center}
 .hero1.lvh{font-family:'Playfair Display','Instrument Serif',Georgia,serif;font-weight:600;font-size:46px;letter-spacing:-.5px;background:linear-gradient(90deg,#FF7A1A,#FF3D6E 55%,#6C5CFF);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;padding-bottom:4px}
-.hero2{font-size:25px;line-height:1.25;text-align:center;margin:2px 4px 0;text-wrap:balance}
+.hero2{font-size:25px;line-height:1.25;text-align:center;margin:2px 4px 0;text-wrap:balance}.hero2.serif{font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:18px;line-height:1.5;font-weight:400;letter-spacing:0;margin:16px 10px 0;opacity:.85}
 .dots{display:flex;gap:6px;justify-content:center;margin:20px 0}
 .dots i{height:6px;width:6px;border-radius:6px;background:var(--dotline);transition:.3s}.dots i.on{width:26px;background:var(--ink)}
 .vth{position:relative;flex:none;width:44px;height:44px;border-radius:12px;background:var(--bar);display:inline-block}
@@ -327,6 +327,7 @@ input:focus,textarea:focus{border-color:var(--orange)}
 .navgrp{height:64px;border-radius:999px;background:var(--card);box-shadow:0 10px 30px rgba(0,0,0,.09);display:flex;align-items:center;padding:4px;box-sizing:border-box;border:1px solid var(--line);gap:2px}
 #navpill{flex:1;justify-content:center;gap:10px;background:none;border:0;box-shadow:none;padding:0}
 #navnotes{background:none;border:0;box-shadow:none;padding:0}
+@keyframes lvshake{0%,100%{transform:translateX(0)}15%{transform:translateX(-9px)}30%{transform:translateX(8px)}45%{transform:translateX(-7px)}60%{transform:translateX(6px)}75%{transform:translateX(-3px)}}.lvshake{animation:lvshake .5s ease both;outline:2px solid #E5484D;outline-offset:3px;border-radius:14px}
 .nb{height:54px;min-width:54px;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:7px;color:var(--grey);font-size:14px;font-weight:500;box-sizing:border-box}
 .nb{height:58px;min-width:58px;background:var(--card);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.09)}
 .nb.on{color:var(--ink);padding:0 20px}
@@ -359,6 +360,8 @@ input:focus,textarea:focus{border-color:var(--orange)}
 .chp{position:absolute;top:0;bottom:0;left:0;width:82%;max-width:330px;background:#fbfaf8;color:var(--ink);padding:calc(16px + env(safe-area-inset-top,0px)) 14px calc(14px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;box-shadow:8px 0 30px rgba(0,0,0,.18);overflow:hidden}
 .chp .circle{width:34px;height:34px;font-size:22px;line-height:1}
 #chl{flex:1;overflow:auto;min-height:0}
+.lvm .lvt{white-space:pre-wrap;word-break:break-word}.lvm .lvf{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:11px;color:var(--grey)}.lvm.u .lvf{justify-content:flex-end}.lvcp{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:var(--grey);background:none}.lvcp:active{background:var(--chip)}.lvday{align-self:center;font-size:11.5px;color:var(--grey);margin:8px 0 2px;padding:3px 12px;border-radius:99px;background:var(--chip)}.chi .t .cd{display:block;font-size:11.5px;color:var(--grey);margin-top:2px}.chi{align-items:flex-start}
+#navnotes,#navpill{display:contents!important}#nav{justify-content:center;gap:10px}
 .chg{font-size:11.5px;color:var(--grey);margin:14px 8px 4px;text-transform:uppercase;letter-spacing:.06em}
 .chi{display:flex;align-items:center;gap:6px;padding:11px 10px;border-radius:12px;font-size:14.5px;cursor:pointer}
 .chi.on{background:var(--chip)}.chi .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -716,7 +719,7 @@ details{background:var(--card);border:1px solid var(--line);border-radius:18px;p
 
 <script>
 /* RELEASE RULE: change versionName in app/build.gradle.kts and the fallback number below on EVERY release. Settings > About is the only place the version is shown. */
-var APPV=(function(){try{var v=Android.appVersion();if(v)return v}catch(e){}return '4.63'})();
+var APPV=(function(){try{var v=Android.appVersion();if(v)return v}catch(e){}return '4.76'})();
 /* Sample counts [good, medium, useless] for the last 7 days (oldest first, today last). */
 var EDIT=false,UNDO=null,EDBUSY=false,EDREQ=null;
 let TMSG='Listening',ITEMS=[],DAYS=[],DAYCLIPS=[],T=[0,0,0],TOT=0,SAVED=0,TOPICS=0,SUMM=0,WEEK=[0,0,0],G=0,GM=0,AIK=false;
@@ -759,6 +762,7 @@ try{const d=JSON.parse(localStorage.getItem('lv')||'{}');S.ob=!!d.ob;S.goal=d.go
 try{if(S.auth&&!(window.Android&&Android.hasSession&&Android.hasSession()))S.auth=false}catch(e){S.auth=false}   // no saved sign-in session = back to the sign-in screen
 const save=()=>{try{const nm=(S.prof&&S.prof.name)||'';Android.setAlarmCfg(S.cfg.avoice||'AI voice',nm==='Learner'||nm==='Guest'?'':nm)}catch(e){}try{localStorage.setItem('lv',JSON.stringify({ob:S.ob,goal:S.goal,notes:S.notes,auth:S.auth,prof:S.prof,prem:S.prem,plan:S.plan,cfg:S.cfg,acc:S.acc,q:S.q,qlog:S.qlog}))}catch(e){}try{Android.setCfg(S.goal||'',S.cfg.lang,!!S.cfg.wifi)}catch(e){}try{if(window.lvPush)lvPush()}catch(e){}};
 const $=s=>document.querySelector(s);
+function lvShake(el){if(!el)return;el.classList.remove('lvshake');void el.offsetWidth;el.classList.add('lvshake');try{el.scrollIntoView({block:'center',behavior:'smooth'})}catch(e){}try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}setTimeout(()=>el.classList.remove('lvshake'),1200)}
 
 /* Card with Good / Medium / Useless bars (counts, not a score). */
 function mix(sub,v){const t=(v[0]+v[1]+v[2])||1;
@@ -769,6 +773,13 @@ function hdr(left){const back=S.tab==='settings';
  const ex=S.tab==='library'?'<button class="circle" data-a="qset:★" aria-label="Favourites">'+ic('star',20)+'</button><button class="circle" data-a="write" aria-label="Write a note"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>':'';
  return '<div class="row sb" style="align-items:flex-start;margin-bottom:6px">'+left+'<div class="row" style="gap:8px">'+ex+'<button class="circle" data-a="tab:'+(back?'home':'settings')+'" aria-label="'+(back?'Back':'Settings')+'">'+ic(back?'back':'set',20)+'</button></div></div>'}
 
+/* Both are needed before anyone can go on: the learning goal and the language the notes are written in. */
+function obReady(){const g=String(($('#goal')||{value:S.goal}).value||S.goal||'').trim();if(g)S.goal=g;
+ if(!S.goal){toast('Write your learning goal to continue');const e=$('#goal');if(e)e.focus();lvShake(e);return false}
+ if(!S.cfg.lpk){toast('Choose the language for your notes');lvShake($('#lgb'));return false}
+ return true}
+/* The speech model is not inside the app any more: the one for the chosen language downloads quietly in the background. */
+function lvPrefetchModel(pick){try{if(!window.Android||!Android.setSpeechLang)return;if(pick)Android.setSpeechLang(S.cfg.lang==='English'?'en':'hi');if(!Android.hasModel()&&!window.MDL_BUSY){window.MDL_BUSY=true;window.MDL_SILENT=true;Android.downloadModel()}}catch(e){}}
 function onboarding(){
  const p=S.page;let stage='';
  if(p===0) stage='<div style="flex:1;position:relative;min-height:300px">'+
@@ -806,7 +817,7 @@ function home(){
  return '<div class="screen" id="homescr">'+hdr('<div class="hw"><div class="hw1">Welcome back!</div><div class="hw2 serif">'+esc(un)+'</div></div>')+
  '<div class="gauge"><svg viewBox="0 0 360 250" preserveAspectRatio="xMidYMin slice" aria-hidden="true">'+gaugeSvg()+'</svg><div class="gnum"><span id="gnum">'+TOT+'</span></div><div class="gcap">'+(S.track?esc(TMSG)+' · counted today (approx.)':'Videos, reels &amp; shorts you watched today (approx.)')+'</div>'+
  '<div class="gbtn"><button class="pill sm" data-a="track">'+ic(S.track?'stop':'play')+(S.track?'Stop tracking':(TRKSEEN()?'Start tracking':'Get started'))+ic('chev')+'</button></div></div>'+
- widgetCard()+homeActions()+
+ (typeof firstNoteCard==='function'?firstNoteCard():'')+widgetCard()+homeActions()+
  homeProg()+
  '<div class="grid2 bx"><div class="card hc nn" data-a="pg:allnotes" style="cursor:pointer"><div class="hct"><div class="k">Total Note</div><div class="serif big">'+n+' Notes</div></div>'+
  '<div class="mini" data-a="tab:community"><div class="row mrow"><span class="avg">'+avatar(0,20)+avatar(1,20)+avatar(2,20)+'</span><span class="mcnt">'+SUMM+' notes</span></div><div class="mcap">Collaborate with friends and study together anytime</div></div></div>'+
@@ -818,7 +829,7 @@ function home(){
 function libraryAll(){
  const days=[];for(let i=6;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);days.push(i?d.getDate()+' '+d.toLocaleString('en-US',{month:'short'}):'Today')}
  const fmt=t=>new Date(t).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
- return '<div class="screen">'+hdr('<div class="serif" style="font-size:32px;margin-top:2px">Notes</div>')+searchBar('')+'<div id="daywrap">'+
+ return '<div class="screen">'+hdr('<div class="serif" style="font-size:32px;margin-top:2px">Library</div>')+searchBar('')+'<div id="daywrap">'+
  '<div class="row" style="gap:8px;overflow-x:auto;padding:6px 2px 10px;margin:6px -2px 0">'+days.map((l,i)=>'<button class="chip dk'+(i===S.day?' on':'')+'" data-a="day:'+i+'">'+l+'</button>').join('')+'</div>'+
  '<div style="margin-top:8px">'+mix(S.day===6?'Today':days[S.day],DAYS[S.day])+'</div><div class="serif" style="font-size:18px;margin:16px 2px 8px">Watched as</div><div class="grid3" style="margin-top:0">'+TYPES.map((t,k)=>'<div class="card tile" data-a="pg:vids" style="cursor:pointer"><div class="row" style="gap:8px;font-size:12px"><span class="tt">'+ic(t[1],16)+'</span><span class="grey">'+t[0]+'</span></div><div class="serif" style="font-size:32px;line-height:1.1;margin-top:8px">'+(DAYCLIPS[S.day]||[]).filter(c=>c[1]===k).length+'</div></div>').join('')+'</div>'+exportBar()+'<div class="serif" style="font-size:20px;margin:24px 0 10px">What you watched</div><div class="card" style="padding:6px 14px">'+((DAYCLIPS[S.day]||[]).length?'':'<div class="grey" style="font-size:13px;padding:14px 0">Nothing yet. Share a video link to LearnVault, or tap ✦ then the link icon.</div>')+(DAYCLIPS[S.day]||[]).map((c,i)=>'<div class="row" style="gap:12px;padding:10px 0'+(i?';border-top:1px solid var(--line)':'')+'">'+vth2(c[7],c[1],c[8],c[4])+'<div style="flex:1;min-width:0;cursor:pointer" data-a="item:'+c[4]+'"><div class="serif" style="font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(c[3])+'</div><div class="grey" style="font-size:11px">'+TYPES[c[1]][0].slice(0,-1)+' · '+c[0]+(c[5]?' · '+esc(c[5]):'')+'</div>'+((c[9]||c[6])?'<div class="grey v3clamp" style="font-size:12px;margin-top:3px;line-height:1.35">'+esc(c[9]||c[6])+'</div>':'')+'</div><button class="row grey" data-a="cls:'+c[4]+'" aria-label="Change rating" style="gap:5px;font-size:11px"><i class="dot" style="background:'+COL[c[2]]+';margin:0"></i>'+LABELS[c[2]]+'</button><button class="grey" data-a="del:'+c[4]+'" aria-label="Remove" style="margin-left:6px">'+ic('trash',16)+'</button></div>').join('')+'</div><div class="serif" style="font-size:20px;margin:24px 0 10px">Saved notes</div>'+
  (S.notes.length?S.notes.map(n=>'<div class="card" data-a="note:'+n.id+'" style="padding:16px;margin-bottom:10px;cursor:pointer"><div class="grey" style="font-size:11px">'+fmt(n.t)+(n.fav?' · ★':'')+(n.folder?' · '+esc(n.folder):'')+(n.tags&&n.tags.length?' · '+esc(tagStr(n.tags)):'')+'</div><div class="serif" style="font-size:18px">'+esc(n.title)+'</div><div class="grey" style="font-size:13px;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line">'+esc(n.body)+'</div></div>').join(''):'<div class="grey" style="font-size:13px">No notes yet. Tap the orange ✦ button, then “Write note”.</div>')+'</div></div>';
@@ -839,7 +850,7 @@ function library(){const h=libraryAll(),m='<div class="serif" style="font-size:2
  if(NV==='a')return h.slice(0,i)+noteTabs()+h.slice(i);
  const g=appGroups(),ks=Object.keys(g).sort((a,b)=>Math.max(...g[b].map(x=>x.t||0))-Math.max(...g[a].map(x=>x.t||0)));
  let f=ks.map(p=>folderRow(platIcon(p,44),p,g[p].length+' note'+(g[p].length===1?'':'s'),'appf:'+encodeURIComponent(p))).join('');
-  if(!f)f='<div class="grey" style="font-size:13px;margin-top:14px">No notes yet. Share a video link to LearnVault, or tap the orange \u2726 button.</div>';
+  if(!f)f='<div class="card" style="padding:16px;margin-top:14px"><div class="serif" style="font-size:20px">Make your first note</div><div class="grey" style="font-size:13px;line-height:1.55;margin-top:6px">Share any video link to LearnVault, or tap the orange \u2726 button and paste a link. Your note is ready in about a minute.</div><button class="pill full" data-a="vx:sample" style="margin-top:12px">See an example note first</button></div>';
  const sv=h.indexOf('<div class="serif" style="font-size:20px;margin:24px 0 10px">Saved notes</div>');return h.slice(0,i)+noteTabs().replace('margin:10px 0 4px','margin:24px 0 10px')+f+(sv>=0?h.slice(sv):'</div></div>')}
 
 /* ===== Account, settings, legal ===== */
@@ -931,7 +942,7 @@ P:[
 ["How long data is kept",["Your data stays on your phone until you delete it. You can delete one note, one video or everything with “Delete all my data” in Settings. Uninstalling the app removes its data. Files you exported to Downloads/LearnVault stay there until you delete them. Data sent to Google follows Google’s own retention rules."]],
 ["Your choices and rights",["• Edit or delete any note or video at any time.","• Turn tracking off, switch on Wi-Fi only, or turn off the floating panel or reminders.","• Take back any permission in your phone’s Settings. The related feature will stop working, but the rest of the app continues.","• Under the Digital Personal Data Protection Act, 2023 (India) and similar laws, you may ask for access, correction or erasure of your personal data and may make a complaint. Since your data is on your phone, most of this you can do yourself in the app. For anything else, write to us."]],
 ["Children",["LearnVault is for people aged 18 and over, or for younger people using it with the consent and supervision of a parent or guardian. We do not knowingly collect data from children. If you are a parent and think a child has used the app without permission, please tell us and delete the app’s data from the phone."]],
-["Security",["Data is kept in the app’s private storage, which other apps cannot normally open. Automatic cloud backup of the app is turned off. Connections to LearnVault’s server, Google, YouTube and the model server use HTTPS. No system is perfectly safe: if your phone is lost or unlocked, someone may see your notes, so please use a screen lock."]],
+["Security",["Data is kept in the app’s private storage, which other apps cannot normally open. Automatic cloud backup of the app is turned off. The speech-to-text model (about 40 MB) is not inside the app: it downloads once, in the background, for the language you choose, from the public model server, and then works offline. Connections to LearnVault’s server, Google, YouTube and the model server use HTTPS. No system is perfectly safe: if your phone is lost or unlocked, someone may see your notes, so please use a screen lock."]],
 ["Changes to this policy",["We may update this policy as the app grows, for example when real accounts, payments or a shared Community are added. The date at the top will change, and we will tell you inside the app before important changes begin to apply."]],
 ["Contact and grievances",["Questions, requests or complaints: support@learnvault.app. We will reply as soon as we reasonably can."]]
 ],
@@ -968,7 +979,7 @@ P:[
 ["डेटा कब तक रहता है",["आपका डेटा तब तक आपके फ़ोन में रहता है जब तक आप उसे मिटा न दें। आप एक नोट, एक वीडियो, या Settings में “Delete all my data” से सब कुछ मिटा सकते हैं। ऐप अनइंस्टॉल करने पर उसका डेटा हट जाता है। Downloads/LearnVault में एक्सपोर्ट की हुई फ़ाइलें तब तक रहती हैं जब तक आप उन्हें न मिटाएँ। Google को भेजा गया डेटा Google के अपने नियमों के हिसाब से रखा जाता है।"]],
 ["आपके विकल्प और अधिकार",["• किसी भी नोट या वीडियो को कभी भी बदलें या मिटाएँ।","• ट्रैकिंग बंद करें, सिर्फ़ Wi-Fi चालू करें, या फ़्लोटिंग पैनल या रिमाइंडर बंद करें।","• कोई भी अनुमति फ़ोन की Settings में वापस ले लें। उससे जुड़ी सुविधा रुकेगी, बाकी ऐप चलता रहेगा।","• डिजिटल पर्सनल डेटा प्रोटेक्शन एक्ट, 2023 (भारत) और ऐसे दूसरे क़ानूनों के तहत आप अपने निजी डेटा की जानकारी, सुधार या मिटाने की माँग कर सकते हैं और शिकायत कर सकते हैं। आपका डेटा आपके फ़ोन में है, इसलिए इसमें से ज़्यादातर आप ऐप में खुद कर सकते हैं। बाकी के लिए हमें लिखें।"]],
 ["बच्चे",["LearnVault 18 साल और उससे ऊपर के लोगों के लिए है, या उनसे छोटों के लिए जो माता-पिता या अभिभावक की सहमति और निगरानी में इस्तेमाल करें। हम जानबूझकर बच्चों का डेटा इकट्ठा नहीं करते। अगर आप माता-पिता हैं और लगता है कि किसी बच्चे ने बिना इजाज़त ऐप चलाया है, तो हमें बताएँ और फ़ोन से ऐप का डेटा मिटा दें।"]],
-["सुरक्षा",["डेटा ऐप के निजी स्टोरेज में रहता है, जिसे दूसरे ऐप आम तौर पर नहीं खोल सकते। ऐप का ऑटोमैटिक क्लाउड बैकअप बंद है। LearnVault के सर्वर, Google, YouTube और मॉडल सर्वर से कनेक्शन HTTPS से होते हैं। कोई भी सिस्टम पूरी तरह सुरक्षित नहीं होता: फ़ोन खो जाए या अनलॉक हो तो कोई आपके नोट्स देख सकता है, इसलिए स्क्रीन लॉक ज़रूर लगाएँ।"]],
+["सुरक्षा",["डेटा ऐप के निजी स्टोरेज में रहता है, जिसे दूसरे ऐप आम तौर पर नहीं खोल सकते। ऐप का ऑटोमैटिक क्लाउड बैकअप बंद है। स्पीच-टू-टेक्स्ट मॉडल (लगभग 40 MB) ऐप के अंदर नहीं है: आप जो भाषा चुनते हैं उसका मॉडल एक बार, बैकग्राउंड में, पब्लिक मॉडल सर्वर से डाउनलोड होता है और फिर ऑफ़लाइन चलता है। LearnVault के सर्वर, Google, YouTube और मॉडल सर्वर से कनेक्शन HTTPS से होते हैं। कोई भी सिस्टम पूरी तरह सुरक्षित नहीं होता: फ़ोन खो जाए या अनलॉक हो तो कोई आपके नोट्स देख सकता है, इसलिए स्क्रीन लॉक ज़रूर लगाएँ।"]],
 ["इस नीति में बदलाव",["ऐप बढ़ने पर हम इस नीति को अपडेट कर सकते हैं, जैसे असली खाते, पेमेंट या साझा Community जुड़ने पर। ऊपर की तारीख़ बदल जाएगी, और ज़रूरी बदलाव लागू होने से पहले हम ऐप के अंदर बताएँगे।"]],
 ["संपर्क और शिकायत",["सवाल, अनुरोध या शिकायत के लिए: support@learnvault.app। हम जितनी जल्दी हो सके जवाब देंगे।"]]
 ],
@@ -1005,7 +1016,7 @@ P:[
 ["Data kab tak rehta hai",["Aapka data tab tak aapke phone mein rehta hai jab tak aap use mita na do. Aap ek note, ek video, ya Settings mein “Delete all my data” se sab kuch mita sakte ho. App uninstall karne par uska data hat jaata hai. Downloads/LearnVault mein export ki hui files tab tak rehti hain jab tak aap unhe na mitao. Google ko bheja gaya data Google ke apne rules ke hisaab se rakha jaata hai."]],
 ["Aapke options aur adhikaar",["• Kisi bhi note ya video ko kabhi bhi badlo ya mitao.","• Tracking band karo, sirf Wi-Fi on karo, ya floating panel ya reminders band karo.","• Koi bhi permission phone ki Settings mein wapas le lo. Usse judi facility ruk jaayegi, baaki app chalta rahega.","• Digital Personal Data Protection Act, 2023 (India) aur aise dusre kanoonon ke tahat aap apne personal data ki jaankari, sudhaar ya mitaane ki maang kar sakte ho aur shikayat kar sakte ho. Aapka data aapke phone mein hai, isliye isme se zyaadatar aap app mein khud kar sakte ho. Baaki ke liye humein likho."]],
 ["Bachche",["LearnVault 18 saal aur usse upar ke logon ke liye hai, ya unse chhoton ke liye jo mata-pita ya guardian ki consent aur nigrani mein use karein. Hum jaanboojhkar bachchon ka data jama nahi karte. Agar aap parent ho aur lagta hai ki kisi bachche ne bina ijazat app chalaya hai, to humein batao aur phone se app ka data mita do."]],
-["Security",["Data app ke private storage mein rehta hai, jise dusre apps aam taur par nahi khol sakte. App ka automatic cloud backup band hai. LearnVault ke server, Google, YouTube aur model server se connection HTTPS se hote hain. Koi bhi system poori tarah safe nahi hota: phone kho jaye ya unlocked ho to koi aapke notes dekh sakta hai, isliye screen lock zaroor lagao."]],
+["Security",["Data app ke private storage mein rehta hai, jise dusre apps aam taur par nahi khol sakte. App ka automatic cloud backup band hai. Speech-to-text model (lagbhag 40 MB) app ke andar nahi hai: aap jo bhasha chunte ho uska model ek baar background mein public model server se download hota hai, phir offline chalta hai. LearnVault ke server, Google, YouTube aur model server se connection HTTPS se hote hain. Koi bhi system poori tarah safe nahi hota: phone kho jaye ya unlocked ho to koi aapke notes dekh sakta hai, isliye screen lock zaroor lagao."]],
 ["Is policy mein badlaav",["App badhne par hum is policy ko update kar sakte hain, jaise asli accounts, payments ya shared Community judne par. Upar ki date badal jaayegi, aur zaroori badlaav lagu hone se pehle hum app ke andar bataayenge."]],
 ["Contact aur shikayat",["Sawal, request ya shikayat ke liye: support@learnvault.app. Hum jitni jaldi ho sake jawab denge."]]
 ],
@@ -1080,7 +1091,7 @@ function settings(){const p=S.prof,c=S.cfg;
  grp('Support',rw('help','Help and FAQ','','pg:help')+rw('mail','Send feedback','','pg:help')+rw('star','Rate LearnVault','','rate')+rw('share','Share with friends','','share')+rw('info','About LearnVault','Version '+APPV,'pg:about'))+
  '<button class="pill full" style="margin-top:22px;background:var(--chip);color:#E5484D;box-shadow:none;border:1px solid var(--line)" data-a="ask:signout">'+ic('logout')+'Sign out</button>'+(S.prof.via==='Google'?'<button class="pill full" style="margin-top:10px;background:var(--chip);color:#E5484D;box-shadow:none;border:1px solid var(--line)" data-a="ask:delacct">Delete my account</button>':'')+'</div>'}
 
-const TT={appf:'Notes',extra:'Extra features',profile:'Profile',premium:'Premium',terms:'Terms',privacy:'Privacy Policy',help:'Help',about:'About'};
+const TT={appf:'Library',extra:'Extra features',profile:'Profile',premium:'Premium',terms:'Terms',privacy:'Privacy Policy',help:'Help',about:'About'};
 const PGS={
  extra:()=>grp('Phone and focus',rw('doc','Reel limit per day','A gentle notification when you pass this many reels or shorts in a day','cyc:rlimit',val(S.cfg.rlimit||'40'))+rw('lock','Phone lock','Lock the phone again and again until you sit down to what you chose to do','vx:lockpage')+rw('clock','My routine and alarms','See them, stop them. Set your day by talking to your helper','vx:plan'))+grp('Learn',rw('ask','Ask your memory','Ask a question, get an answer from your own notes','askmem')+rw('doc','Open a PDF','Read any PDF here and ask Saathi about it','pdfopen')+rw('img','Photo \u2192 note','Page, slide or board to a note','imgnote'))+grp('Checks',rw('doc','Reel counter check','See what the reel counter read, if a reel is wrong','vx:rlog')),
  profile:()=>{const p=S.prof,L=(t,h)=>'<div class="gl" style="margin-top:18px">'+t+'</div>'+h;
@@ -1254,24 +1265,24 @@ const nb=(tab,label,icon)=>'<button class="nb'+(S.tab===tab?' on':'')+'" data-a=
 /* LearnVault glass-lens intro (v4.20). Lens refracts the real #bg gradient; blue arc passes through the lens; "LearnVault" is seen through the lens; glass bubbles with icons pop out at the end. */
 (function(){
 if(window.lvIntroStart)return;
-var CSS=".ivl{position:fixed;inset:0;z-index:50;touch-action:none;overflow:hidden;-webkit-user-select:none;user-select:none}.ivl.done{pointer-events:none}.ivl canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.ivg{position:absolute;left:0;top:0;pointer-events:none;opacity:0;will-change:transform,opacity;filter:drop-shadow(0 1px 1px rgba(255,255,255,.7)) drop-shadow(0 2px 3px rgba(120,60,40,.18))}.ivk{position:absolute;left:0;top:0;border-radius:50%;pointer-events:none;touch-action:none}.ivl.done .ivk{pointer-events:auto}.ob .stage{touch-action:none}.ivw{position:absolute;left:0;right:0;top:15%;text-align:center;font:400 24px/1.1 var(--serif,Georgia,serif);color:var(--ink,#111);pointer-events:none;will-change:opacity,transform}.ivw span{display:block}.ivw .w1{font-size:56px;font-weight:600;line-height:1.05;letter-spacing:-.5px}.ivw .w2{font-size:28px;font-weight:400;line-height:1.1;margin-top:6px}.ivh{position:absolute;left:0;right:0;top:90%;text-align:center;font:400 13px/16px var(--sans,Inter,system-ui,sans-serif);color:var(--soft,#9a9a9a);pointer-events:none}";
-var FS="precision highp float;uniform vec2 uRes,uC;uniform float uR,uArc,uAp,uFlip,uAb,uTA,uRim,uBev,uZm;uniform sampler2D uBg,uTx;"
+var CSS=".ivl{position:fixed;inset:0;z-index:50;touch-action:none;overflow:hidden;-webkit-user-select:none;user-select:none}.ivl.done{pointer-events:none}.ivl canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.ivg{position:absolute;left:0;top:0;pointer-events:none;opacity:0;will-change:transform,opacity;filter:drop-shadow(0 1px 1px rgba(255,255,255,.7)) drop-shadow(0 2px 3px rgba(120,60,40,.18))}.ivk{position:absolute;left:0;top:0;border-radius:50%;pointer-events:none;touch-action:none}.ivl.done .ivk{pointer-events:auto}.ob .stage{touch-action:none}.ivw{position:absolute;left:0;right:0;top:45%;text-align:center;font:400 23px/1.45 Inter,system-ui,-apple-system,sans-serif;letter-spacing:-.2px;color:var(--ink,#111);pointer-events:none;will-change:opacity,transform}.ivw span{display:block}.ivw .w1{font-size:56px;font-weight:600;line-height:1.05;letter-spacing:-.5px}.ivw .w2{font-size:28px;font-weight:400;line-height:1.1;margin-top:6px}.ivh{position:absolute;left:0;right:0;top:90%;text-align:center;font:400 13px/16px var(--sans,Inter,system-ui,sans-serif);color:var(--soft,#9a9a9a);pointer-events:none}";
+var FS="precision highp float;uniform vec2 uRes,uC;uniform float uR,uArc,uAp,uFlip,uAb,uTA,uRim,uBev,uZm,uOp,uTy,uOy;uniform sampler2D uBg,uTx;"
 +"vec4 tm(vec2 f){return texture2D(uTx,f/uRes);}"
 +"void main(){vec2 f=vec2(gl_FragCoord.x,uRes.y-gl_FragCoord.y);vec2 d=f-uC;float L=length(d);float e=uR-L;float r=L/uR;"
-+"float ins=smoothstep(-1.,1.,e);float sh=exp(-max(-e,0.)/(uR*.04+3.))*.10*(1.-ins);"
++"float ins=smoothstep(-1.,1.,e);float sh=exp(-max(-e,0.)/(uR*.04+3.))*.13*(1.-ins);"
 +"vec2 dir=d/max(L,.001);float ang=atan(d.y,d.x);"
 +"float kk=smoothstep(.22,.88,r);float sv=smoothstep(-.05,.25,d.y/uR);float fm=(1.-.62*kk-(1.-.7*sv)*smoothstep(.88,1.,r))*uZm;float fx=mix(1.,.8,kk);float k2=smoothstep(.3,1.,r)*(1.-sv);float tf=uTA*(1.-.85*smoothstep(.86,.99,r)*sv);"
 /* wavy zig-zag distortion that runs all the way round the rim while the lens shrinks */
 +"float rw=smoothstep(.70,.88,r)*(1.-smoothstep(.95,1.,r))*uRim;vec2 wv=dir*sin(ang*22.+r*26.)*uR*.04*rw;"
-+"vec2 s=uC+vec2(d.x*fx,d.y*fm)+wv;vec3 bg=texture2D(uBg,(uC+d*(.95-.22*pow(r,6.))+wv)/uRes).rgb;"
-+"vec2 sr=uC+vec2(d.x*(fx+.05*uAb*k2),d.y*(fm+.09*uAb*k2))+wv,sb=uC+vec2(d.x*(fx-.05*uAb*k2),d.y*(fm-.09*uAb*k2))+wv;"
++"float fl=1.-2.*uFlip;vec2 tc=vec2(uRes.x*.5,uTy);vec2 s=tc+vec2(d.x*fx,(d.y-uOy)*fm*fl)+wv;vec3 bg=texture2D(uBg,(uC+d*(.95-.22*pow(r,6.))+wv)/uRes).rgb;"
++"vec2 sr=tc+vec2(d.x*(fx+.05*uAb*k2),(d.y-uOy)*(fm+.09*uAb*k2)*fl)+wv,sb=tc+vec2(d.x*(fx-.05*uAb*k2),(d.y-uOy)*(fm-.09*uAb*k2)*fl)+wv;"
 +"vec4 tr=tm(sr),tg=tm(s),tb=tm(sb);"
 +"vec3 c=vec3(mix(bg.r,tr.r,tr.a*tf),mix(bg.g,tg.g,tg.a*tf),mix(bg.b,tb.b,tb.a*tf));"
-+"c=mix(c,vec3(1.),.02+.05*smoothstep(.6,1.,r));"
-+"c*=1.-.10*exp(-pow((r-.99)/.01,2.));"
++"c=mix(c,vec3(1.),.012+.025*smoothstep(.6,1.,r));"
++"c*=1.-.15*exp(-pow((r-.99)/.012,2.));"
 +"c=mix(c,vec3(.42,.36,.42),exp(-pow((r-.86-.02*sin(ang*22.))/.012,2.))*.4*uRim);"
-+"float hl=smoothstep(.25,.95,dot(dir,normalize(vec2(-.55,-.83))));c+=exp(-pow((r-.935)/.022,2.))*hl*.38;"
-+"float h2=smoothstep(.4,.95,dot(dir,normalize(vec2(.6,.8))));c+=exp(-pow((r-.95)/.03,2.))*h2*.12;"
++"float hl=smoothstep(.25,.95,dot(dir,normalize(vec2(-.55,-.83))));c+=exp(-pow((r-.945)/.013,2.))*hl*.22;"
++"float h2=smoothstep(.4,.95,dot(dir,normalize(vec2(.6,.8))));c+=exp(-pow((r-.955)/.02,2.))*h2*.07;"
 /* raised (embossed) rim for the small final lens */
 +"float lit=dot(dir,normalize(vec2(-.5,-.85)));float rb=smoothstep(.66,.93,r)*(1.-smoothstep(.97,1.,r));"
 +"c+=rb*uBev*max(lit,0.)*.34;c-=rb*uBev*max(-lit,0.)*.16;c-=exp(-pow((r-.7)/.05,2.))*uBev*.05;c+=exp(-pow((r-.62)/.04,2.))*uBev*.05*max(-lit,0.);"
@@ -1283,12 +1294,12 @@ var FS="precision highp float;uniform vec2 uRes,uC;uniform float uR,uArc,uAp,uFl
 +"vec3 ar=blue*core+lite*inner*.55+pink*outer*.5;float aa=clamp(core*.95+inner*.5+outer*.42,0.,1.)*uArc*(1.-smoothstep(.96,1.,r));"
 +"c=mix(c,ar/max(core+inner*.55+outer*.5,.001),aa);"
 +"vec3 col=mix(vec3(.35,.25,.22),c,ins);"
-+"float a=ins+sh*(1.-ins);gl_FragColor=vec4(col,a);}";
++"float a=ins+sh*(1.-ins);gl_FragColor=vec4(col,a*uOp);}";
 window.lvIntroStart=function(o){
  o=o||{};
  var st=document.createElement('style');st.textContent=CSS;document.head.appendChild(st);
  var ov=document.createElement('div');ov.className='ivl';
- ov.innerHTML='<canvas class="cl"></canvas><img class="ivg" src="logo.png" alt="" draggable="false"><div class="ivk"></div><div class="ivw"><span class="w1">Welcome</span><span class="w2">to LearnVault</span></div><div class="ivh">Swipe up to enter</div>';
+ ov.innerHTML='<canvas class="cl"></canvas><img class="ivg" src="logo.png" alt="" draggable="false"><div class="ivk"></div><div class="ivw"><span>A new era of</span><span>learning is here.</span></div><div class="ivh">Swipe up to enter</div>';
  document.body.appendChild(ov);
  var cv=ov.querySelector('.cl'),hint=ov.querySelector('.ivh'),wel=ov.querySelector('.ivw'),lg=ov.querySelector('.ivg'),hk=ov.querySelector('.ivk');
  var g=cv.getContext('webgl',{premultipliedAlpha:false,alpha:true,antialias:true});
@@ -1301,9 +1312,9 @@ window.lvIntroStart=function(o){
  g.useProgram(pr);
  var bf=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,bf);g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),g.STATIC_DRAW);
  var al=g.getAttribLocation(pr,'a');g.enableVertexAttribArray(al);g.vertexAttribPointer(al,2,g.FLOAT,false,0,0);
- var U={};['uRes','uC','uR','uArc','uAp','uFlip','uAb','uTA','uRim','uBev','uZm','uBg','uTx'].forEach(function(n){U[n]=g.getUniformLocation(pr,n)});
+ var U={};['uRes','uC','uR','uArc','uAp','uFlip','uAb','uTA','uRim','uBev','uZm','uOp','uTy','uOy','uBg','uTx'].forEach(function(n){U[n]=g.getUniformLocation(pr,n)});
  g.clearColor(0,0,0,0);
- var W=1,H=1,D=1,p=0,tgt=0,drag=false,y0=0,p0=0,vel=0,fy=0,ty=0,Rf=48,ink=[.07,.07,.07],raf=0,dead=false,down=null;
+ var x0=0,dxo=0,W=1,H=1,D=1,p=0,tgt=0,drag=false,y0=0,p0=0,vel=0,fy=0,ty=0,Rf=48,ink=[.07,.07,.07],raf=0,dead=false,down=null;
  var ctl={settled:false,kill:kill};
  var clamp=function(x,a,b){a=a===undefined?0:a;b=b===undefined?1:b;return Math.min(b,Math.max(a,x))},lerp=function(a,b,t){return a+(b-a)*t},sm=function(a,b,x){x=clamp((x-a)/(b-a));return x*x*(3-2*x)};
  function tex(unit,c){var t=g.createTexture();g.activeTexture(g.TEXTURE0+unit);g.bindTexture(g.TEXTURE_2D,t);g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,c);
@@ -1331,15 +1342,17 @@ window.lvIntroStart=function(o){
   Rf=clamp(W*.10,34,44);fy=o.finalY?o.finalY(Rf):H*.34;fy=Math.max(fy,Rf+70);
  }
  function lens(q){
-  /* one continuous rise: the text enters the lens at the top, bends across the middle and keeps going out through the bottom */
-  var R0=W*1.04,a=sm(0,.08,q),c1=lerp(H*.72+R0,H*.74,a);
-  var Ra=lerp(R0,W*.46,a),k=clamp((q-.08)/.9);
-  var RR=function(z){if(z<.08)return lerp(R0,W*.46,sm(0,.08,z));var T=[[.08,.46],[.33,.46],[.36,.41],[.40,.395],[.46,.37],[.50,.35],[.54,.325],[.60,.30],[.66,.29],[.75,.277],[.81,.268],[.835,.25],[.855,.205],[.875,.18],[.90,.145],[.92,.125],[.94,.113],[1,Rf/W]];var f=function(u){u=clamp(u,.08,1);for(var i=1;i<T.length;i++)if(u<=T[i][0])return lerp(T[i-1][1],T[i][1],(u-T[i-1][0])/(T[i][0]-T[i-1][0]));return T[T.length-1][1]};return W*(f(z-.025)+2*f(z)+f(z+.025))/4};var R=q<.08?Ra:RR(q);
-  var YY=function(z){var y1=ty+RR(.4)*.78,y2=ty-RR(.8);return z<.08?lerp(H*.72+R0,H*.74,sm(0,.08,z)):z<.4?lerp(H*.74,y1,(z-.08)/.32):z<.8?lerp(y1,y2,(z-.4)/.4):lerp(y2,fy,(z-.8)/.2)},y=YY(q);if(q>.08){var ws=sm(.08,.14,q);y=lerp(y,(YY(Math.max(.08,q-.05))+2*YY(q)+YY(Math.min(1,q+.05)))/4,ws)}
-  return{R:R,y:y};
+  /* start as before: a wide lens at the bottom that settles to .46 of the width; then size and height follow what was measured on the reference video */
+  var R0=W*1.04,a=sm(0,.08,q),c0=lerp(H*.72+R0,H*.74,a);
+  if(q<.08)return{R:lerp(R0,W*.46,a),y:c0};
+  var u=clamp((q-.08)/.92);
+  var T=[[0,.46],[.12,.43],[.14,.425],[.175,.41],[.285,.365],[.34,.34],[.45,.30],[.52,.285],[.58,.27],[.78,.19],[1,Rf/W]];
+  var Y=[[0,H*.74],[.22,H*.74],[.285,H*.71],[.34,H*.68],[.45,H*.62],[.52,H*.58],[.58,H*.55],[1,fy]];
+  var f=function(T,v){v=clamp(v);for(var i=1;i<T.length;i++)if(v<=T[i][0])return lerp(T[i-1][1],T[i][1],(v-T[i-1][0])/(T[i][0]-T[i-1][0]));return T[T.length-1][1]};
+  return{R:W*(f(T,u-.03)+2*f(T,u)+f(T,u+.03))/4,y:(f(Y,u-.03)+2*f(Y,u)+f(Y,u+.03))/4};
  }
- function onDown(e){drag=true;y0=e.clientY;p0=p;vel=0;down={x:e.clientX,y:e.clientY,t:performance.now()};try{ov.setPointerCapture(e.pointerId)}catch(_){}}
- function onMove(e){if(!drag)return;var np=clamp(p0+(y0-e.clientY)/(H*.6));vel=vel*.5+(np-p)*.5;p=np;tgt=p}
+ function onDown(e){drag=true;y0=e.clientY;p0=p;vel=0;down={x:e.clientX,y:e.clientY,t:performance.now()};x0=e.clientX;try{ov.setPointerCapture(e.pointerId)}catch(_){}}
+ function onMove(e){if(!drag)return;dxo=e.clientX-x0;var np=clamp(p0+(y0-e.clientY)/(H*.6));vel=vel*.5+(np-p)*.5;p=np;tgt=p}
  function onUp(e){
   if(!drag)return;drag=false;
   if(down&&Math.abs(e.clientX-down.x)<8&&Math.abs(e.clientY-down.y)<8&&performance.now()-down.t<400){tgt=1;return}
@@ -1348,7 +1361,7 @@ window.lvIntroStart=function(o){
  hk.addEventListener('pointerdown',function(e){if(!ctl.settled)return;ctl.settled=false;ov.classList.remove('done');if(o.onReset)o.onReset();onDown(e)});
  var sx=0,sy=0,sdn=false;
  function sDown(e){if(!ctl.settled||dead)return;if(e.target&&e.target.closest&&e.target.closest('button,a,input,textarea,[data-a],u'))return;sdn=true;sx=e.clientX;sy=e.clientY}
- function sMove(e){if(!sdn||!ctl.settled)return;var dy=e.clientY-sy;if(dy>14&&dy>Math.abs(e.clientX-sx)){sdn=false;ctl.settled=false;ov.classList.remove('done');if(o.onReset)o.onReset();drag=true;y0=e.clientY;p0=p;vel=0;down=null;try{ov.setPointerCapture(e.pointerId)}catch(_){}}}
+ function sMove(e){if(!sdn||!ctl.settled)return;var dy=e.clientY-sy;if(dy>14&&dy>Math.abs(e.clientX-sx)){sdn=false;ctl.settled=false;ov.classList.remove('done');if(o.onReset)o.onReset();drag=true;y0=e.clientY;x0=e.clientX;p0=p;vel=0;down=null;try{ov.setPointerCapture(e.pointerId)}catch(_){}}}
  function sUp(){sdn=false}
  document.addEventListener('pointerdown',sDown,true);document.addEventListener('pointermove',sMove,true);document.addEventListener('pointerup',sUp,true);document.addEventListener('pointercancel',sUp,true);
  ov.addEventListener('pointerdown',onDown);ov.addEventListener('pointermove',onMove);ov.addEventListener('pointerup',onUp);ov.addEventListener('pointercancel',onUp);
@@ -1358,18 +1371,18 @@ window.lvIntroStart=function(o){
   var dt=Math.min(.05,(now-prev)/1000);prev=now;
   if(!drag&&!ctl.settled){var sp=tgt>p?4.2:6.5;p+=(tgt-p)*(1-Math.exp(-dt*sp));if(Math.abs(tgt-p)<.0008)p=tgt;else p+=Math.sign(tgt-p)*dt*.1;p=clamp(p)}
   if(o.force!==undefined)p=o.force;
-  hint.style.opacity=1-sm(0,.07,p);wel.style.opacity=1-sm(0,.12,p);wel.style.transform='translateY('+(-sm(0,.2,p)*24)+'px)';
-  var L=lens(p),cy=L.y+(p<.02?Math.sin(now/1000*1.6)*3:0);
+  if(!drag)dxo*=Math.exp(-dt*7);hint.style.opacity=1-sm(0,.07,p);wel.style.opacity=1-sm(0,.25,p);
+  var LP=lens(p),L=LP,cy=L.y+(p<.02?Math.sin(now/1000*1.6)*3:0);
   /* blue arc: appears with the drag, slides down through the lens, gone before the lens settles */
-  var arc=sm(.02,.08,p)*(1-sm(.32,.42,p)),ap=sm(.03,.36,p);
+  var arc=sm(0,.06,p)*(1-sm(.14,.21,p)),ap=lerp(.85,.97,sm(.05,.2,p));
   /* text: appears inside the lens near its top (inverted, rainbow-edged), straightens as the lens settles */
-  var ta=sm(.1,.3,p)*(1-sm(.8,.88,p)),flip=1-sm(.34,.66,p),ab=1-sm(.5,.9,p)*.85;
+  var ta=sm(.17,.3,p)*(1-sm(.74,.84,p))*clamp(Math.abs(p-.3)/.045),flip=p<.3?1:0,ab=1-sm(.5,.9,p)*.85;var oy=lerp(-.46*LP.R,-.02*LP.R,sm(.2,.5,p));oy=lerp(oy,ty-cy,sm(.62,.88,p));
   g.clear(g.COLOR_BUFFER_BIT);
   g.uniform2f(U.uRes,cv.width,cv.height);g.uniform2f(U.uC,W/2*D,cy*D);g.uniform1f(U.uR,L.R*D);
-  g.uniform1f(U.uArc,arc);g.uniform1f(U.uAp,ap);g.uniform1f(U.uFlip,flip);g.uniform1f(U.uAb,ab);g.uniform1f(U.uTA,ta);g.uniform1f(U.uRim,0.);g.uniform1f(U.uBev,0.);g.uniform1f(U.uZm,1.);
+  g.uniform1f(U.uArc,arc);g.uniform1f(U.uAp,ap);g.uniform1f(U.uFlip,flip);g.uniform1f(U.uAb,ab);g.uniform1f(U.uTA,ta);g.uniform1f(U.uRim,sm(.36,.55,p)*(1-sm(.74,.86,p)));g.uniform1f(U.uBev,.9*sm(.45,.7,p)*(1-sm(.8,.92,p)));g.uniform1f(U.uTy,ty*D);g.uniform1f(U.uOy,oy*D);g.uniform1f(U.uZm,1.);g.uniform1f(U.uOp,0);
   g.uniform1i(U.uBg,0);g.uniform1i(U.uTx,1);
   g.drawArrays(g.TRIANGLE_STRIP,0,4);
-  var lz=2*L.R*.68;lg.style.width=lz+'px';lg.style.height=lz+'px';lg.style.transform='translate('+(W/2-lz/2)+'px,'+(cy-lz/2)+'px)';lg.style.opacity=sm(.86,1,p);
+  var lR=Math.min(LP.R,W*.46),lz=2*lR*lerp(.68,1.1,sm(.8,.96,p)),ly=p<.08?H*.74:LP.y;lg.style.width=lz+'px';lg.style.height=lz+'px';lg.style.transform='translate('+(W/2-lz/2+dxo*(1-sm(.55,1,p)))+'px,'+(ly-lz/2)+'px)';lg.style.opacity=1;
   var hz=2*L.R+16;hk.style.width=hk.style.height=hz+'px';hk.style.transform='translate('+(W/2-hz/2)+'px,'+(cy-hz/2)+'px)';
   if(o.onP)o.onP(p);
   if(p>.97&&!ctl.settled&&!drag){ctl.settled=true;ov.classList.add('done');if(o.onSettle)o.onSettle()}
@@ -1401,8 +1414,8 @@ function render(){
  el.innerHTML=S.tab==='home'?home():S.tab==='library'?library():S.tab==='community'?community():S.tab==='revise'?revise():settings();
  if(ENTER){ENTER=0;const sc=el.firstElementChild;if(sc){sc.classList.add('enter');setTimeout(()=>sc.classList.remove('enter'),1800)}const nv=$('#nav');nv.classList.add('navpop');setTimeout(()=>nv.classList.remove('navpop'),700)}
  $('#nav').classList.remove('hide');
- $('#navnotes').innerHTML=nb('library','Notes','notes');
- $('#navpill').innerHTML=nb('home','Home','home')+nb('community','Community','layers');
+ $('#navnotes').innerHTML='';
+ $('#navpill').innerHTML=nb('home','Home','home')+nb('library','Library','notes')+nb('community','Community','layers');
  $('#trk').classList.toggle('act',S.track);
  if(S.tab==='home')animateGauge();
  if(S.tab==='community')feed();
@@ -1429,8 +1442,8 @@ document.addEventListener('click',e=>{
  const gi=$('#goal');if(gi)S.goal=gi.value;
  syncPg();if(act(a,arg))return;
  switch(a){
-  case 'next':if(S.page<2){if(S.page===1&&!String(S.goal||'').trim()){toast('Write your learning goal to continue');const g=$('#goal');if(g)g.focus();break}S.page++;render();scrollTo(0,0)}else{if(!S.agree){S.agreeErr=true;keep();const ag=$('#agbox');if(ag)ag.scrollIntoView({block:'center'});toast(polSH().err);break}S.acc=Date.now();S.ob=true;S.tab='home';save();render();scrollTo(0,0);if(!S.cfg.permAsked){S.cfg.permAsked=1;save();setTimeout(()=>{try{if(!reelOn())rwDisc();else pg('srcapps')}catch(e){}},1800)}}break;
-  case 'skip':S.page=2;render();break;
+  case 'next':if(S.page<2){if(S.page===1&&!obReady())break;S.page++;render();scrollTo(0,0)}else{if(!S.agree){S.agreeErr=true;keep();const ag=$('#agbox');lvShake(ag);toast(polSH().err);break}S.acc=Date.now();S.ob=true;S.tab='home';save();render();scrollTo(0,0);if(!S.cfg.permAsked){S.cfg.permAsked=1;save();setTimeout(()=>{try{if(!reelOn())rwDisc();else pg('srcapps')}catch(e){}},1800)}}break;
+  case 'skip':if(S.page===1&&!obReady())break;S.page=2;render();break;
   case 'chip':S.goal=arg;render();break;
   case 'tab':setTab(arg);break;
   case 'day':S.day=+arg;render();break;
@@ -1464,9 +1477,9 @@ const LG=[
 LG.splice(0,LG.length,LG[0],...LG.slice(1).map(l=>[l[0],l[1],l[2]]).sort((a,b)=>a[0].localeCompare(b[0])));/* A to Z by name, no country grouping */
 /* the language picker on the "Your notes" page: one row; tap it and the whole list opens (with a search box) */
 let LGO=false;
-function lgPicker(){const cur=LG.find(x=>x[0]===S.cfg.lang)||LG[0];
- let h='<button class="v3lgb'+(LGO?' open':'')+'" data-a="lgopen"><span><b>'+esc(cur[1])+'</b>'+(cur[1]!==cur[0]?'<em>'+esc(cur[0])+'</em>':'')+'</span><i>▾</i></button>';
- if(LGO)h+='<div class="v3lgl"><input id="lgq" class="v3lgq" placeholder="Search language…" autocomplete="off"><div class="v3lgs">'+LG.map(l=>(l[3]?'<div class="v3lgh">'+l[3]+'</div>':'')+'<button class="v3lgi'+(S.cfg.lang===l[0]?' on':'')+'" data-a="olang:'+l[0]+'" data-q="'+esc((l[0]+' '+l[1]).toLowerCase())+'"><span>'+esc(l[1])+'</span>'+(l[1]!==l[0]?'<em>'+esc(l[0])+'</em>':'')+(S.cfg.lang===l[0]?'<b>✓</b>':'')+'</button>').join('')+'</div></div>';
+function lgPicker(){const cur=LG.find(x=>x[0]===S.cfg.lang)||LG[0],none=!S.ob&&!S.cfg.lpk;
+ let h='<button id="lgb" class="v3lgb'+(LGO?' open':'')+'" data-a="lgopen"><span><b>'+(none?'Choose your language':esc(cur[1]))+'</b>'+(!none&&cur[1]!==cur[0]?'<em>'+esc(cur[0])+'</em>':'')+'</span><i>▾</i></button>';
+ if(LGO)h+='<div class="v3lgl"><input id="lgq" class="v3lgq" placeholder="Search language…" autocomplete="off"><div class="v3lgs">'+LG.map(l=>(l[3]?'<div class="v3lgh">'+l[3]+'</div>':'')+'<button class="v3lgi'+(S.cfg.lang===l[0]&&(S.ob||S.cfg.lpk)?' on':'')+'" data-a="olang:'+l[0]+'" data-q="'+esc((l[0]+' '+l[1]).toLowerCase())+'"><span>'+esc(l[1])+'</span>'+(l[1]!==l[0]?'<em>'+esc(l[0])+'</em>':'')+(S.cfg.lang===l[0]&&(S.ob||S.cfg.lpk)?'<b>✓</b>':'')+'</button>').join('')+'</div></div>';
  return h}
 document.addEventListener('input',e=>{if(!e.target||e.target.id!=='lgq')return;const q=e.target.value.trim().toLowerCase();document.querySelectorAll('.v3lgi').forEach(b=>{b.style.display=(!q||b.dataset.q.indexOf(q)>=0)?'':'none'});document.querySelectorAll('.v3lgh').forEach(h=>{h.style.display=q?'none':''})});
 const FM=[['PDF','pdf','A4 pages with headings and page numbers. Best for printing or sharing.'],['Article','html','A clean web page. Opens in any browser.'],['Markdown','md','Text with # headings. For Notion, Obsidian or GitHub.'],['Plain text','txt','Simple text that opens anywhere.']];
@@ -1600,7 +1613,7 @@ function doExport(sc){const fd=t=>new Date(t).toLocaleDateString('en-GB',{day:'n
 /* ----- click handling for the new buttons ----- */
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const m=b.dataset.a.split(/:(.*)/s),a=m[0],arg=m[1];
  switch(a){
-  case 'olang':S.cfg.lang=arg;LGO=false;save();keep();break;
+  case 'olang':S.cfg.lang=arg;S.cfg.lpk=1;LGO=false;save();keep();lvPrefetchModel(true);break;
   case 'lgopen':LGO=!LGO;keep();if(LGO)setTimeout(()=>{const l=document.querySelector('.v3lgl');if(l){const o=l.getBoundingClientRect().bottom-(innerHeight-90);if(o>0)scrollBy({top:o,behavior:'smooth'})}},60);break;
   case 'pdflen':S.cfg.pdflen=arg==='short'?'short':'detail';save();keepPg();break;
   case 'pdfbg':S.cfg.pdfbg=!S.cfg.pdfbg;save();keepPg();break;
@@ -1739,6 +1752,24 @@ function lvBack(){if(window.fsBusy&&fsBusy())return true;if(window.PDFV&&PDFV.on
 P.cards='<rect x="4" y="7" width="13" height="13" rx="2.5"/><path d="M8 4h9.5A2.5 2.5 0 0 1 20 6.5V16"/><path d="M8 12h5M8 15.5h3"/>';
 S.q=S.q||{};S.qlog=S.qlog||[];
 const INT=[1,3,7,14,30],DAY=864e5;
+/* v4.76: FSRS-style memory model, written from the public FSRS v4 formulas (own code). Each question keeps s = stability (days until recall drops to 90%)
+   and d = difficulty (1 to 10). The next gap depends on how well you knew it, how late you are, and how often you forgot it. Old questions are moved over by their stage. */
+const FW=[0.4,0.6,2.4,5.8,4.93,0.94,0.86,0.01,1.49,0.14,0.94,2.18,0.05,0.34,1.26,0.29,2.61],FS_RET=0.9,FS_MAX=365;
+function fsClamp(d){return Math.min(10,Math.max(1,d))}
+function fsR(t,s){return 1/(1+t/(9*s))}
+function fsGap(s){return Math.min(FS_MAX,Math.max(1,Math.round(9*s*(1/FS_RET-1))))}
+function fsNext(q,g,now){let s=q.s,d=q.d,w=FW;
+ if(!(s>0)){
+  if(!(q.n>0)){const s0=w[g-1];return {s:s0,d:fsClamp(w[4]-(g-3)*w[5]),due:now+(g===1?1:fsGap(s0))*DAY}}
+  s=INT[Math.min(q.st||0,4)];d=5}
+ if(!(d>0))d=5;
+ const t=q.last!=null?Math.max(0,(now-q.last)/DAY):s,r=fsR(t,s);
+ const d2=fsClamp(w[7]*w[4]+(1-w[7])*(d-w[6]*(g-3)));
+ let s2;
+ if(g===1)s2=Math.min(s,Math.max(0.1,w[11]*Math.pow(d,-w[12])*(Math.pow(s+1,w[13])-1)*Math.exp(w[14]*(1-r))));
+ else s2=s*(1+Math.exp(w[8])*(11-d)*Math.pow(s,-w[9])*(Math.exp(w[10]*(1-r))-1));
+ s2=Math.min(s2,FS_MAX*3);
+ return {s:s2,d:d2,due:now+(g===1?1:fsGap(s2))*DAY}}
 let RV=null,PK=null,PDFWAIT=null,PDFNEW=false;const QPEND={};
 TT.rev='Revision';
 
@@ -1899,6 +1930,8 @@ function obTr(){if(S.ob)return;const m=OBT[S.cfg.lang];
 (function(){const _r=render;render=function(){const r=_r.apply(this,arguments);try{obTr()}catch(e){}return r}})();
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a="oblang"],[data-a^="oblang:"]');if(!b)return;const l=b.dataset.a.split(':')[1];S.cfg.lang=l;try{save()}catch(er){}render()});
 try{obTr()}catch(e){}
+/* If the model is missing (a download was cut off, or the app was reinstalled), fetch it again quietly a few seconds after opening. It resumes where it stopped and is never repeated once it is there. */
+setTimeout(()=>{try{if(S.ob&&S.auth&&!S.cfg.wifi&&!document.hidden)lvPrefetchModel(false)}catch(e){}},6000);
 
 /* ===== ask one note a question; weekly revision from Good videos ===== */
 var ANS={},WKPEND=false;
@@ -2028,8 +2061,8 @@ function rstart(){const q=dueList().slice(0,10).map(r=>({id:r.id,i:r.i}));
   setTab('revise');toast('Make a note first (add a link), then Quiz me works');return}
  RV={queue:q,i:0,sel:null,show:false,right:0,wrong:0,mode:S.cfg.rmode==='cards'?'cards':'quiz'};pg('rev')}
 function rrecord(ok){const r=RV.queue[RV.i];if(r.retry)return;const q=S.q[r.id]&&S.q[r.id].qs[r.i];if(!q)return;
- q.n=(q.n||0)+1;if(ok){q.due=Date.now()+INT[Math.min(q.st||0,4)]*DAY;q.st=Math.min((q.st||0)+1,5);RV.right++}
- else{q.st=0;q.due=Date.now()+DAY;RV.wrong++;RV.queue.push({id:r.id,i:r.i,retry:1})}
+ const now=Date.now(),f=fsNext(q,ok?3:1,now);q.s=f.s;q.d=f.d;q.due=f.due;q.last=now;q.n=(q.n||0)+1;if(ok){q.st=Math.min((q.st||0)+1,5);RV.right++}
+ else{q.st=0;RV.wrong++;RV.queue.push({id:r.id,i:r.i,retry:1})}
  S.qlog.push([Date.now(),ok?1:0]);if(S.qlog.length>400)S.qlog=S.qlog.slice(-400);save()}
 PGS.rev=()=>{if(!RV)return '';
  if(RV.i>=RV.queue.length){const n=RV.right+RV.wrong,p=n?Math.round(100*RV.right/n):0;
@@ -2221,7 +2254,7 @@ window.lvPush=function(){try{Android.setAlarmQuiz(parseInt(S.cfg.aquiz||'15',10)
 
 /* ===== v6: lists, link box, in-app voice, language popup, generic avatars ===== */
 let TSEL='',VF=-1,BACKTO=null,LKM=null,VOX=false,RGID=null;
-function pgBack(){EDIT=false;if(PG==='item'&&BACKTO){const b=BACKTO;BACKTO=null;pg(b);return}if(PG==='note'&&BACKTO){const b=BACKTO;BACKTO=null;pg(b);return}BACKTO=null;pg(null);if(S.auth)keep()}
+function pgBack(){EDIT=false;if(PG==='trp'){pg('item');return}if(PG==='item'&&BACKTO){const b=BACKTO;BACKTO=null;pg(b);return}if(PG==='note'&&BACKTO){const b=BACKTO;BACKTO=null;pg(b);return}BACKTO=null;pg(null);if(S.auth)keep()}
 
 /* people images are never used: every avatar is a plain silhouette */
 avatar=function(i,s){i=((i%5)+5)%5;const c=AVC[i];
@@ -2314,9 +2347,13 @@ function lvToDock(){if(LV.sheet){LV.sheet=false;$('#sheet').classList.remove('ch
 function lvReconnect(){if(!LV.on||LV.st==='connecting'||LV.st==='live')return;liveOpen({cur:LV.cur,dock:LV.dock,sheet:LV.sheet},true)}
 window.lvResume=function(){if(LV.on&&LV.st==='off')lvReconnect()};
 function liveClose(){try{Android.liveStop()}catch(e){}LV.on=false;LV.st='off';LV.sheet=false;const sh=$('#sheet');if(sh)sh.classList.remove('chat');const el=$('#live');el.classList.remove('open','dock','on');lvStat()}
-function lvMsgHtml(m){if(m.r==='t')return '<div class="lvm t">'+esc(m.t)+'</div>';return '<div class="lvm '+m.r+'">'+(m.img?'<img src="'+m.img+'" alt="">':'')+esc(m.t||'')+'</div>'}
+const CPSVG='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/></svg>';
+function lvDayLbl(ts){const d=new Date(ts),n=new Date(),a=new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime(),b=new Date(n.getFullYear(),n.getMonth(),n.getDate()).getTime(),k=Math.round((b-a)/864e5);return k<=0?'Today':k===1?'Yesterday':d.toLocaleDateString('en',{weekday:'short',day:'numeric',month:'short'})}
+function lvTm(ts){return ts?new Date(ts).toLocaleTimeString('en',{hour:'numeric',minute:'2-digit'}):''}
+function lvMsgHtml(m){if(m.r==='t')return '<div class="lvm t">'+esc(m.t)+'</div>';const tm=lvTm(m.ts);return '<div class="lvm '+m.r+'">'+(m.img?'<img src="'+m.img+'" alt="">':'')+'<div class="lvt">'+esc(m.t||'')+'</div>'+((m.t||tm)?'<div class="lvf">'+(tm?'<span class="lvtm">'+tm+'</span>':'')+(m.t?'<button class="lvcp" data-a="mcopy" aria-label="Copy">'+CPSVG+'</button>':'')+'</div>':'')+'</div>'}
+function lvMsgsHtml(ms){let out='',last='';ms.forEach(m=>{if(m.ts&&m.r!=='t'){const l=lvDayLbl(m.ts);if(l!==last){out+='<div class="lvday">'+l+'</div>';last=l}}out+=lvMsgHtml(m)});return out}
 function lvStatTxt(){return {connecting:'Connecting…',live:LV.muted?'Mic is off':'Listening — just talk',error:LV.err||'Something went wrong',off:'Disconnected · tap the circle to reconnect'}[LV.st]||''}
-function lvLog(){const sl=$('#slog');if(sl){sl.innerHTML=LV.msgs.length?LV.msgs.map(lvMsgHtml).join(''):'<div class="lvm t">'+esc(lvStatTxt())+'</div>';sl.scrollTop=sl.scrollHeight}const l=$('#lvlog');if(!l)return;l.innerHTML=LV.msgs.length?LV.msgs.map(lvMsgHtml).join(''):'<div class="grey" style="font-size:13.5px;line-height:1.7;padding:8px 2px">Try:<br>• “4 din pehle maine kya dekha tha?”<br>• “is note ko chhota karo”<br>• “iska PDF bana do”<br>• or send a photo and ask about it</div>';l.scrollTop=l.scrollHeight}
+function lvLog(){const sl=$('#slog');if(sl){sl.innerHTML=LV.msgs.length?lvMsgsHtml(LV.msgs):'<div class="lvm t">'+esc(lvStatTxt())+'</div>';sl.scrollTop=sl.scrollHeight}const l=$('#lvlog');if(!l)return;l.innerHTML=LV.msgs.length?lvMsgsHtml(LV.msgs):'<div class="grey" style="font-size:13.5px;line-height:1.7;padding:8px 2px">Try:<br>• “4 din pehle maine kya dekha tha?”<br>• “is note ko chhota karo”<br>• “iska PDF bana do”<br>• or send a photo and ask about it</div>';l.scrollTop=l.scrollHeight}
 function lvStat(){lvPhase((LV.st==='live'&&!LV.muted)?(LV.ph||'listening'):'');const e=$('#lvst');if(e)e.textContent=lvStatTxt();const el=$('#live');if(el)el.classList.toggle('on',LV.st==='live');const mb=$('#lvmb');if(mb)mb.textContent=LV.muted?'Unmute':'Mute';
  const ab=$('#askb'),at=$('#askt');if(ab&&at){const on=LV.on&&LV.sheet;ab.classList.toggle('live',on);at.textContent=!on?'Ask Saathi':LV.st==='live'?(LV.muted?'Mic is off':'Listening…'):LV.st==='connecting'?'Connecting…':'Tap to retry'}
  if(LV.sheet&&!LV.msgs.length){const sl=$('#slog');if(sl)sl.innerHTML='<div class="lvm t">'+esc(lvStatTxt())+'</div>'}}
@@ -2330,8 +2367,8 @@ window.lvLiveState=function(st,detail){LV.st=st;LV.err=detail||'';lvPhase(st==='
  if(st==='live'&&LV.greet&&!LV.greeted){LV.greeted=true;let _gd=false;try{_gd=localStorage.getItem('lvwelcomed')==='1';localStorage.setItem('lvwelcomed','1')}catch(e){}if(!_gd)try{Android.liveText('Say only this, in Hindi, in a warm voice, then wait for me: “LearnVault में आपका स्वागत है। बताइए, आज क्या करना है?”')}catch(e){}}
  if(st==='error'||st==='off'){const q=$('#sheet .orb');if(q)q.style.setProperty('--lv',1);const w=$('#askb');if(w)w.style.setProperty('--lv',1)}
 if(st==='error'||st==='off'){const o=$('#lvorb');if(o)o.style.setProperty('--lv',1)}lvStat();if(st==='error'&&detail)toast(detail)};
-window.lvLiveUser=function(t){if(!LV.on)return;if(LV.ph!=='speaking')lvPhase('thinking');if(LV.lu){LV.lu.t+=t}else{LV.lu={r:'u',t:t};LV.msgs.push(LV.lu)}LV.lm=null;lvLog()};
-window.lvLiveModel=function(t){if(!LV.on)return;lvPhase('speaking');if(LV.lm){LV.lm.t+=t}else{LV.lm={r:'m',t:t};LV.msgs.push(LV.lm)}LV.lu=null;lvLog()};
+window.lvLiveUser=function(t){if(!LV.on)return;if(LV.ph!=='speaking')lvPhase('thinking');if(LV.lu){LV.lu.t+=t}else{LV.lu={r:'u',t:t,ts:Date.now()};LV.msgs.push(LV.lu)}LV.lm=null;lvUserSaid(LV.lu.t);lvLog()};
+window.lvLiveModel=function(t){if(!LV.on)return;lvPhase('speaking');if(LV.lm){LV.lm.t+=t}else{LV.lm={r:'m',t:t,ts:Date.now()};LV.msgs.push(LV.lm)}LV.lu=null;lvLog()};
 window.lvLiveTurn=function(){LV.lu=LV.lm=null;lvPhase('listening')};
 window.lvLiveLevel=function(v,sp){if(sp)lvPhase('speaking');else if(v>.3&&LV.ph!=='speaking')lvPhase('listening');const k=(1+Math.min(1,v)*(sp?.55:.35)).toFixed(2),o=$('#lvorb');if(o)o.style.setProperty('--lv',k);if(LV.sheet){const q=$('#sheet .orb'),w=$('#askb');if(q)q.style.setProperty('--lv',k);if(w)w.style.setProperty('--lv',k)}};
 window.lvLiveImage=function(url){if(!LV.on)return;LV.msgs.push({r:'u',img:url,t:''});LV.lu=LV.lm=null;lvLog()};
@@ -2346,7 +2383,7 @@ function lvLang(n){n=String(n||'').trim().toLowerCase();if(!n)return '';const l=
 function lvFind(a){const toks=String(a.query||'').toLowerCase().split(/\s+/).filter(Boolean),r=lvRange(a),lim=Math.max(1,Math.min(10,+a.limit||6));
  let pool=docs().filter(d=>!r||(d.t>=r[0]&&d.t<r[1]));let note='';
  if(toks.length){const sc=pool.map(d=>({d:d,s:toks.reduce((n,t)=>n+(d.hay.indexOf(t.replace(/^#/,''))>=0?1:0),0)})).filter(z=>z.s>0).sort((p,q)=>q.s-p.s||q.d.t-p.d.t);
-  if(sc.length)pool=sc.map(z=>z.d);else if(r&&pool.length)note='Nothing matched those words, so these are everything from that day.';else pool=[]}
+  if(sc.length)pool=sc.map(z=>z.d);else if(r&&pool.length)note='Nothing matched those words, so these are everything from that day.';else{pool=[];note='Nothing matched those words. Tell the learner honestly that nothing was found; do not guess.'}}
  return {count:pool.length,note:note,matches:pool.slice(0,lim).map(d=>lvShort(d.id)).filter(Boolean)}}
 function lvAfter(){recompute();render();if(PG==='item'||PG==='note'){const t=$('#pg').scrollTop;pg(PG);$('#pg').scrollTop=t}}
 function lvRunTool(name,a){
@@ -2355,13 +2392,13 @@ function lvRunTool(name,a){
   case 'read_note':{const f=lvFull(String(a.id||''));return f||{error:'no such note'}}
   case 'open_note':{const id=String(a.id||'');if(ITEMS.find(i=>i.id===id))openItem(id);else if(S.notes.find(n=>n.id===id))openNote(id);else return {error:'no such note'};LV.cur=CUR;LV.dock=true;lvToDock();return {ok:true,message:'It is open on the screen now.'}}
   case 'update_note':{const id=String(a.id||(LV.cur&&LV.cur.id)||(CUR&&CUR.id)||'');const x=ITEMS.find(i=>i.id===id);
-   if(x){const f={};if(a.title)f.title=String(a.title);if(a.summary)f.summary=String(a.summary);if(Array.isArray(a.points))f.points=a.points.map(String);if(Array.isArray(a.terms))f.terms=a.terms.filter(z=>z&&z.w).map(z=>({w:String(z.w),m:String(z.m||'')}));
+   if(x){const f={};if(a.title)f.title=String(a.title);if(a.summary||a.body)f.summary=String(a.summary||a.body);if(Array.isArray(a.points))f.points=a.points.map(String);if(Array.isArray(a.terms))f.terms=a.terms.filter(z=>z&&z.w).map(z=>({w:String(z.w),m:String(z.m||'')}));
     if(!Object.keys(f).length)return {ok:false,error:'nothing to change'};
     UNDO={k:'item',id:id,prev:{title:x.title||'',summary:x.summary||'',points:x.points||[],terms:x.terms||[]}};try{Android.setFields(id,JSON.stringify(f))}catch(e){return {ok:false,error:'could not save'}}lvAfter();return {ok:true}}
    const n=S.notes.find(z=>z.id===id);
    if(n){const body=a.body||a.summary;if(!a.title&&!body)return {ok:false,error:'nothing to change'};UNDO={k:'note',id:id,prev:{title:n.title,body:n.body}};if(a.title)n.title=String(a.title);if(body)n.body=String(body);save();lvAfter();return {ok:true}}
    return {ok:false,error:'no such note'}}
-  case 'save_new_note':{const body=String(a.body||'').trim();if(!body)return {ok:false,error:'empty'};const id='n'+Date.now();S.notes.unshift({title:String(a.title||'Untitled note').slice(0,120),body:body,t:Date.now(),id:id});save();lvAfter();return {ok:true,id:id}}
+  case 'save_new_note':{const body=String(a.body||'').trim().slice(0,60000);if(!body)return {ok:false,error:'empty'};const id='n'+Date.now();S.notes.unshift({title:String(a.title||'Untitled note').slice(0,120),body:body,t:Date.now(),id:id});save();lvAfter();return {ok:true,id:id}}
   case 'make_pdf':{let items=[],notes=[];const ids=Array.isArray(a.ids)?a.ids.map(String):[];
    if(ids.length){ids.forEach(i=>{const x=ITEMS.find(z=>z.id===i);if(x)items.push(x);const n=S.notes.find(z=>z.id===i);if(n)notes.push(n)})}
    else{const r=lvRange(a);items=ITEMS.filter(x=>!r||(x.t>=r[0]&&x.t<r[1]));notes=S.notes.filter(n=>!r||(n.t>=r[0]&&n.t<r[1]))}
@@ -2373,17 +2410,41 @@ function lvRunTool(name,a){
   case 'change_language':{const id=String(a.id||''),lg=lvLang(a.language);if(!ITEMS.find(i=>i.id===id))return {ok:false,error:'only video notes can be rewritten in another language'};if(!lg)return {ok:false,error:'unknown language'};try{Android.reanalyze(id,lg)}catch(e){return {ok:false,error:'could not start'}}return {ok:true,message:'Rewriting it now, ready in a few seconds.'}}
   case 'add_video_link':{const lg=lvLang(a.language);let r;try{r=JSON.parse(lg&&Android.addLinkL?Android.addLinkL(String(a.url||''),lg):Android.addLink(String(a.url||'')))}catch(e){return {ok:false,error:'could not add it'}}
    if(r.r==='bad')return {ok:false,error:'that is not a video link'};if(r.r==='chat')return {ok:false,error:'shared chat links cannot be read; copy the chat text instead'};lvAfter();return {ok:true,status:r.r==='dup'?'already counted today':'counted, the note is being written',id:r.id}}
-  case 'save_routine':case 'save_study_plan':{const plan={title:String(a.title||'My routine').slice(0,80),start:String(a.start_date||''),days:parseInt(a.days)||0,sessions:(Array.isArray(a.sessions)?a.sessions:[]).map(z=>({subject:String(z.subject||''),from:String(z.from||''),to:String(z.to||''),items:Array.isArray(z.items)?z.items.map(String):[]}))};let r='na';try{r=Android.savePlan(JSON.stringify(plan))}catch(e){return {ok:false,error:'the routine works in the Android app'}}
+  case 'save_routine':case 'save_study_plan':{const plan={title:String(a.title||'My routine').slice(0,80),start:String(a.start_date||new Date().toLocaleDateString('en-CA')),days:parseInt(a.days)||0,sessions:(Array.isArray(a.sessions)?a.sessions:[]).map(z=>({subject:String(z.subject||''),from:String(z.from||''),to:String(z.to||''),items:Array.isArray(z.items)?z.items.map(String):[]}))};if(plan.days<1||plan.days>366)return {ok:false,error:'days must be 1 to 366'};if(!plan.sessions.length)return {ok:false,error:'at least one session is needed'};plan.sessions.forEach(z=>{while(z.items.length<plan.days)z.items.push('');z.items.length=plan.days});let r='na';try{r=Android.savePlan(JSON.stringify(plan))}catch(e){return {ok:false,error:'the routine works in the Android app'}}
    if(r!=='ok')return {ok:false,error:r};return {ok:true,message:'Saved. Alarms are set.'}}
   case 'set_alarm':{const o={time:String(a.time||''),label:String(a.label||'')};if(a.date)o.date=String(a.date);if(Array.isArray(a.days)&&a.days.length)o.days=a.days.map(Number);if(a.speak)o.speak=String(a.speak);let r;try{r=JSON.parse(Android.setAlarm(JSON.stringify(o)))}catch(e){return {ok:false,error:'alarms work in the Android app'}}
    if(!r.ok)return {ok:false,error:r.error||'could not set it'};return {ok:true,id:r.id,rings_at:r.rings_at,exact:r.exact!==false,message:'Alarm set. It will say the words out loud.'+(r.exact===false?' But Android has not allowed exact alarms yet: tell the learner to open Settings > Alarm permissions.':'')}}
-  case 'list_alarms':{let l=[];try{l=JSON.parse(Android.listAlarms())}catch(e){}return {alarms:l,today:new Date().toLocaleDateString('en-CA')}}
+  case 'set_alarm_series':{const o={from:String(a.from||''),every_minutes:parseInt(a.every_minutes)||0,label:String(a.label||'')};if(a.to)o.to=String(a.to);if(a.count)o.count=parseInt(a.count)||0;if(a.date)o.date=String(a.date);if(a.to_date)o.to_date=String(a.to_date);if(a.days_count)o.days_count=parseInt(a.days_count)||0;if(Array.isArray(a.days)&&a.days.length)o.days=a.days.map(Number);if(a.speak)o.speak=String(a.speak);let r;try{r=JSON.parse(Android.setAlarmSeries(JSON.stringify(o)))}catch(e){return {ok:false,error:'alarms work in the Android app'}}if(r&&r.ok){try{lvAfter()}catch(e){}}return r}
+  case 'set_timer':{const m=Math.round(parseFloat(a.minutes));if(!(m>=1&&m<=1440))return {ok:false,error:'minutes must be 1 to 1440'};const o={at:Date.now()+m*60000,label:String(a.label||'Timer')};if(a.speak)o.speak=String(a.speak);let r;try{r=JSON.parse(Android.setAlarm(JSON.stringify(o)))}catch(e){return {ok:false,error:'timers work in the Android app'}}if(!r.ok)return {ok:false,error:r.error||'could not set it'};return {ok:true,id:r.id,minutes:m,rings_at:r.rings_at,exact:r.exact!==false,message:'Timer set. It rings after '+m+' minutes, even with the screen off.'+(r.exact===false?' But Android has not allowed exact alarms yet: tell the learner to open Settings > Alarm permissions.':'')}}
+  case 'get_time':{const d=new Date(),p2=n=>String(n).padStart(2,'0'),W=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'],tz=String(a.timezone||'').trim();
+   if(tz){let pr;try{pr=new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false,weekday:'long'}).formatToParts(d)}catch(e){return {ok:false,error:'unknown timezone. Use a name like Asia/Kolkata, Europe/London, America/New_York, Asia/Dubai.'}}
+    const g=t=>(pr.find(z=>z.type===t)||{}).value||'',hh=g('hour')==='24'?'00':g('hour'),wd=g('weekday');return {timezone:tz,date:g('year')+'-'+g('month')+'-'+g('day'),time:hh+':'+g('minute'),weekday:wd,weekday_number:(W.indexOf(wd)+6)%7+1,note:'This is the time in that place, not on the phone.'}}
+   return {date:d.toLocaleDateString('en-CA'),time:p2(d.getHours())+':'+p2(d.getMinutes()),weekday:W[d.getDay()],weekday_number:d.getDay()||7,note:'weekday_number: 1 = Monday ... 7 = Sunday'}}
+  case 'get_progress':{const t0=lvDay(0),w0=lvDay(6),c=[0,0,0],cw=[0,0,0];let td=0,wk=0;ITEMS.forEach(x=>{const k=x.cls||0;if(x.t>=t0){td++;c[k]++}if(x.t>=w0){wk++;cw[k]++}});return {goal:S.goal||'',today:{videos:td,good:c[0],medium:c[1],useless:c[2]},last_7_days:{videos:wk,good:cw[0],medium:cw[1],useless:cw[2]},total_video_notes:ITEMS.length,own_notes:S.notes.length}}
+  case 'get_revision':{const due=dueList(),all=allQ(),rc=recall(),nd=nextDue();return {due_now:due.length,total_questions:all.length,mastered:all.filter(r=>r.q.st>=3).length,recall_percent_last_30_days:rc,next_due:nd?new Date(nd).toISOString():null,note:'start_revision opens a session of up to 10 due questions'}}
+  case 'start_revision':{const all=allQ().length,n=dueList().length;if(!n)return {ok:false,error:all?'nothing is due right now. Tell the learner when the next questions come back (get_revision gives next_due).':'there are no questions yet. Make some first with start_quiz.'};try{setTab('revise')}catch(e){}rstart();return {ok:true,questions:Math.min(n,10),message:'The revision session is open on the screen.'}}
+  case 'append_to_note':{const id=String(a.id||(LV.cur&&LV.cur.id)||(CUR&&CUR.id)||''),add=String(a.text||'').trim();if(!add)return {ok:false,error:'no text to add'};
+   const n=S.notes.find(z=>z.id===id);if(n){UNDO={k:'note',id:id,prev:{title:n.title,body:n.body}};n.body=(n.body||'')+(n.body?'\n\n':'')+add.slice(0,20000);save();lvAfter();return {ok:true,message:'Added at the end of the note.'}}
+   const x=ITEMS.find(i=>i.id===id);if(x){const prev={title:x.title||'',summary:x.summary||'',points:x.points||[],terms:x.terms||[]};UNDO={k:'item',id:id,prev:prev};try{Android.setFields(id,JSON.stringify({points:prev.points.concat([add.slice(0,1000)])}))}catch(e){return {ok:false,error:'could not save'}}lvAfter();return {ok:true,message:'Added as a new key point of the video note.'}}
+   return {ok:false,error:'no such note (give the id, or open the note first)'}}
+  case 'copy_text':{const t=String(a.text||'');if(!t.trim())return {ok:false,error:'nothing to copy'};try{Android.copyText(t.slice(0,20000))}catch(e){try{navigator.clipboard.writeText(t)}catch(e2){return {ok:false,error:'could not copy'}}}return {ok:true,message:'Copied. The learner can paste it anywhere.'}}
+  case 'update_alarm':{const id=parseInt(a.id);if(!(id>0))return {ok:false,error:'which alarm? give the id from list_alarms'};const o={id:id};['time','date','label','speak'].forEach(k=>{if(a[k]!=null&&String(a[k])!=='')o[k]=String(a[k])});if(Array.isArray(a.days)&&a.days.length)o.days=a.days.map(Number);if(typeof a.paused==='boolean')o.paused=a.paused;if(a.skip_next===true)o.skip_next=true;
+   if(Object.keys(o).length<2)return {ok:false,error:'nothing to change'};let r;try{r=JSON.parse(Android.updateAlarm(JSON.stringify(o)))}catch(e){return {ok:false,error:'alarms work in the Android app'}}if(r&&r.ok){try{lvAfter()}catch(e){}}return r}
+  case 'start_pomodoro':{const f=Math.round(+a.focus_minutes||25),b=Math.round(+a.break_minutes||5),n=Math.round(+a.rounds||4);if(f<5||f>120)return {ok:false,error:'focus_minutes must be 5 to 120'};if(b<1||b>60)return {ok:false,error:'break_minutes must be 1 to 60'};if(n<1||n>8)return {ok:false,error:'rounds must be 1 to 8'};
+   const lbm=a.long_break_minutes?Math.round(+a.long_break_minutes):0,lbe=Math.round(+a.long_break_every)||4;if(lbm&&(lbm<1||lbm>60))return {ok:false,error:'long_break_minutes must be 1 to 60'};if(lbe<2||lbe>8)return {ok:false,error:'long_break_every must be 2 to 8'};
+   const ids=[],plan=[];let t=Date.now();const undo=()=>{ids.forEach(i=>{try{Android.cancelAlarm(String(i))}catch(e){}})};
+   for(let i=0;i<n;i++){t+=f*60000;const last=i===n-1;const o={at:t,label:String(a.label||'Focus')+' '+(i+1)+'/'+n+' done'};const sp=last?(a.finish_speak||a.focus_done_speak):a.focus_done_speak;if(sp)o.speak=String(sp);let r;try{r=JSON.parse(Android.setAlarm(JSON.stringify(o)))}catch(e){undo();return {ok:false,error:'alarms work in the Android app'}}if(!r.ok){undo();return {ok:false,error:r.error||'could not set it'}}ids.push(r.id);plan.push({at:r.rings_at,what:last?'focus '+(i+1)+' ends: all rounds done':'focus '+(i+1)+' ends: break starts'});
+    if(!last){const lg=lbm>0&&(i+1)%lbe===0,bl=lg?lbm:b;t+=bl*60000;const o2={at:t,label:lg?'Long break over, back to focus':'Break over, back to focus'};if(a.break_done_speak)o2.speak=String(a.break_done_speak);let r2;try{r2=JSON.parse(Android.setAlarm(JSON.stringify(o2)))}catch(e){undo();return {ok:false,error:'alarms work in the Android app'}}if(!r2.ok){undo();return {ok:false,error:r2.error||'could not set it'}}ids.push(r2.id);plan.push({at:r2.rings_at,what:(lg?'long break ':'break ')+(i+1)+' ends ('+bl+' min)'})}}
+   try{lvAfter()}catch(e){}return {ok:true,rounds:n,focus_minutes:f,break_minutes:b,long_break_minutes:lbm||undefined,alarms:ids.length,plan:plan,message:'The first focus round started now. Each end rings and speaks, even with the screen off.'}}
+  case 'remind_about_note':{const f=lvFull(String(a.id||(LV.cur&&LV.cur.id)||(CUR&&CUR.id)||''));if(!f)return {ok:false,error:'no such note (give the id, or open the note first)'};if(!a.time)return {ok:false,error:'at what time?'};
+   const o={time:a.time,label:String(f.title||'Note').slice(0,50)};if(a.date)o.date=a.date;if(a.days)o.days=a.days;if(a.speak)o.speak=a.speak;const r=lvRunTool('set_alarm',o);if(r&&r.ok)r.note_title=f.title;return r}
+  case 'list_alarms':{let l=[];try{l=JSON.parse(Android.listAlarms())}catch(e){}l.sort((p,q)=>String(p.next).localeCompare(String(q.next)));const tot=l.length;return {total:tot,alarms:l.slice(0,40),more:Math.max(0,tot-40),today:new Date().toLocaleDateString('en-CA')}}
   case 'cancel_alarm':{const id=String(a.id||'');if(!id)return {ok:false,error:'which alarm? give the id or all'};let n=0;try{n=Android.cancelAlarm(id)}catch(e){return {ok:false,error:'could not remove it'}}return n?{ok:true,removed:n}:{ok:false,error:'no such alarm'}}
   case 'get_routine':case 'get_study_plan':{let p={has_plan:false};try{p=JSON.parse(Android.getPlan())}catch(e){}p.today=new Date().toLocaleDateString('en-CA');return p}
   case 'cancel_routine':case 'cancel_study_plan':{try{Android.cancelPlan()}catch(e){return {ok:false,error:'could not stop it'}}return {ok:true}}
   case 'set_lock':{const t=String(a.type||'duration').toLowerCase();let r='na';
    {const q=t==='daily'?('every unlock between '+String(a.from||'?')+' and '+String(a.to||'?')+' will lock the phone again'):(t==='reels'||t==='reel')?('after '+(parseInt(a.limit)||'?')+' reels in a day the phone will lock for '+(parseInt(a.minutes)||parseInt(a.lock_minutes)||'?')+' minutes'):('the phone will lock every time you unlock it for '+(parseInt(a.minutes)||'?')+' minutes');
-    let ok=true;
+    let ok=true;if(t==='duration'||t==='now'||t==='timer')ok=lkHours((parseInt(a.minutes)||0)*60);   /* v4.76: a lock of 12 hours or more asks on the screen first, like the manual Phone lock screen does */
     if(!ok)return {ok:false,error:'The learner did not confirm on the screen. Nothing was turned on.'}}
    try{
     if(t==='duration'||t==='now'||t==='timer')r=Android.setLockDuration(parseInt(a.minutes)||0);
@@ -2393,7 +2454,7 @@ function lvRunTool(name,a){
    if(r!=='ok')return {ok:false,error:r};return {ok:true,message:'Phone lock is on.'}}
   case 'get_lock':{let p={ok:false};try{p=JSON.parse(Android.getLock())}catch(e){}p.today=new Date().toLocaleDateString('en-CA');return p}
   case 'stop_lock':{let d={};try{d=JSON.parse(Android.getLock())}catch(e){};let r='na';try{r=Android.clearLock('all')}catch(e){return {ok:false,error:'phone lock works in the Android app'}};if(r!=='ok')return {ok:false,error:r};return {ok:true,message:'Phone lock is off.'}}
-  case 'set_lock_strict':{return {ok:true,message:'Strict lock is always on.'}}
+  case 'set_lock_strict':{return {ok:true,message:'Strict mode is always on in this app and cannot be changed. A running lock cannot be changed until it ends; the learner can tap "I need to stop this lock" in the notification or Settings > Phone lock, wait 2 minutes and confirm.'}}
   case 'delete_note':{const id=String(a.id||'');const it=ITEMS.find(i=>i.id===id),nt=S.notes.find(z=>z.id===id);if(!it&&!nt)return {ok:false,error:'no such note'};
    let ok=false;try{ok=confirm('Delete "'+String((it||nt).title||'this note').slice(0,60)+'"? This cannot be undone.')}catch(x){}
    if(!ok)return {ok:false,error:'The learner did not confirm on the screen. Nothing was deleted.'}
@@ -2401,13 +2462,31 @@ function lvRunTool(name,a){
    try{if(CUR&&CUR.id===id)pg(null)}catch(e){}lvAfter();return {ok:true,message:'Deleted.'}}
   case 'start_quiz':{const id=String(a.id||''),q=qSource(id);if(!q)return {ok:false,error:'no such note'};if(!q.ok)return {ok:false,error:'This note is too short or has no summary yet. A quiz needs a longer note or a video note with a summary.'};makeQuizFor(id);return {ok:true,message:'Making the questions now. They show in the Revise tab in a few seconds.'}}
   case 'set_goal':{const g=String(a.goal||'').trim().slice(0,100);if(!g)return {ok:false,error:'what goal?'};S.goal=g;save();try{Android.setGoal&&Android.setGoal(g)}catch(e){}lvAfter();return {ok:true,message:'Goal changed.'}}
-  case 'set_rating':{const i=['good','medium','useless'].indexOf(String(a.rating||'').toLowerCase());if(i<0)return {ok:false,error:'rating must be Good, Medium or Useless'};try{Android.setClass(String(a.id||''),i)}catch(e){}lvAfter();return {ok:true}}
+  case 'set_rating':{const i=['good','medium','useless'].indexOf(String(a.rating||'').toLowerCase());if(i<0)return {ok:false,error:'rating must be Good, Medium or Useless'};const rid=String(a.id||'');if(!ITEMS.find(z=>z.id===rid))return {ok:false,error:'no such video note (only saved videos can be rated)'};try{Android.setClass(rid,i)}catch(e){return {ok:false,error:'could not save the rating'}}lvAfter();return {ok:true}}
  }
  return {ok:false,error:'unknown tool'}}
-const LVT={set_alarm:'Setting the alarm…',list_alarms:'Looking at your alarms…',cancel_alarm:'Removing the alarm…',search_notes:'Looking through your notes…',read_note:'Reading the note…',open_note:'Opening the note…',update_note:'Editing the note…',save_new_note:'Saving a note…',make_pdf:'Making the file…',change_language:'Changing the language…',add_video_link:'Adding the video…',set_rating:'Setting the rating…',delete_note:'Deleting the note…',start_quiz:'Making quiz questions…',set_goal:'Changing your goal…',save_routine:'Saving your routine…',get_routine:'Reading your routine…',cancel_routine:'Stopping your routine…',save_study_plan:'Saving your routine…',get_study_plan:'Looking at your routine…',cancel_study_plan:'Stopping the routine…',set_lock:'Setting the phone lock…',get_lock:'Checking the phone lock…',stop_lock:'Turning the phone lock off…',set_lock_strict:'Changing strict mode…'};
+const LVT={get_revision:'Checking your revision…',start_revision:'Opening revision…',update_alarm:'Changing the alarm…',start_pomodoro:'Setting the focus rounds…',remind_about_note:'Setting a reminder for the note…',set_timer:'Setting the timer…',get_time:'Checking the time…',get_progress:'Looking at your progress…',append_to_note:'Adding to the note…',copy_text:'Copying…',set_alarm_series:'Setting the alarms…',set_alarm:'Setting the alarm…',list_alarms:'Looking at your alarms…',cancel_alarm:'Removing the alarm…',search_notes:'Looking through your notes…',read_note:'Reading the note…',open_note:'Opening the note…',update_note:'Editing the note…',save_new_note:'Saving a note…',make_pdf:'Making the file…',change_language:'Changing the language…',add_video_link:'Adding the video…',set_rating:'Setting the rating…',delete_note:'Deleting the note…',start_quiz:'Making quiz questions…',set_goal:'Changing your goal…',save_routine:'Saving your routine…',get_routine:'Reading your routine…',cancel_routine:'Stopping your routine…',save_study_plan:'Saving your routine…',get_study_plan:'Looking at your routine…',cancel_study_plan:'Stopping the routine…',set_lock:'Setting the phone lock…',get_lock:'Checking the phone lock…',stop_lock:'Turning the phone lock off…',set_lock_strict:'Changing strict mode…'};
+document.addEventListener('click',e=>{const cb=e.target.closest('[data-a=mcopy]');if(cb){e.stopPropagation();const bb=cb.closest('.lvm'),t=bb?bb.querySelector('.lvt'):null,x=t?t.textContent:'';try{Android.copyText(x);toast('Copied')}catch(er){try{navigator.clipboard.writeText(x);toast('Copied')}catch(e2){toast('Could not copy')}}}},true);
+/* ruko / stop: when the learner says stop, EVERY tool that makes or changes something stops. Reading and undoing tools (search, read, get_*, list_alarms, cancel_*, stop_lock) still work. */
+const LVALARM=['set_alarm','set_alarm_series','set_timer','start_pomodoro','remind_about_note'];
+const LVACT=['set_alarm','set_alarm_series','set_timer','update_alarm','start_pomodoro','remind_about_note','set_lock','save_routine','save_new_note','append_to_note','update_note','add_video_link','make_pdf','change_language','start_quiz','start_revision','set_goal','set_rating','delete_note','copy_text','open_note'];
+const LVDUP=['set_alarm','set_alarm_series','set_timer','update_alarm','start_pomodoro','remind_about_note','save_new_note','set_lock','save_routine','add_video_link','start_quiz','start_revision'];
+const LVSTOP=/(^|[^a-z])(ruko|rukko|ruk\s*jao|ruk\s*ja|ruk|stop|bas|enough|mat\s*karo|band\s*karo)([^a-z]|$)|रुको|रुक|बस|स्टॉप|मत\s*कर|बंद\s*कर/i;
+function lvIsStop(t){t=String(t||'').trim();if(!t||!LVSTOP.test(t))return false;const w=t.split(/\s+/).filter(Boolean).length,dig=/[0-9०-९]/.test(t);
+ if(w<=5&&!dig)return true;                                   /* "ruko", "bas karo ab", "ruk jao" */
+ return /alarm|अलार्म|alaram/i.test(t)&&!dig}                 /* a longer sentence counts only when it is about alarms and gives no new time */
+function lvUserSaid(t){const s=lvIsStop(t);LV.stop=s;if(s){LV.stopT=Date.now();try{Android.liveInterrupt()}catch(e){}}else LV.an=0}
+function lvIsDup(name,a){if(LVDUP.indexOf(name)<0)return false;LV.dup=LV.dup||{};const k=name+'|'+JSON.stringify(a),t=LV.dup[k];return !!t&&Date.now()-t<30000}
 window.lvLiveTool=function(id,name,argsJson){lvPhase('thinking');let a={};try{a=JSON.parse(argsJson)||{}}catch(e){}
- if(LV.on){LV.msgs.push({r:'t',t:LVT[name]||'Working…'});lvLog()}
+ const refuse=m=>{try{Android.liveToolResult(id,name,JSON.stringify({ok:false,error:m}))}catch(e){}};
+ if(LVACT.indexOf(name)>=0&&LV.stop&&Date.now()-(LV.stopT||0)<120000){refuse('The learner said stop. Do nothing more: call no tool that makes or changes anything. Say sorry in one short sentence and wait. Only reading tools and cancel/undo tools are allowed.');return}
+ if(LVALARM.indexOf(name)>=0){
+  if(name==='set_alarm'){LV.an=(LV.an||0)+1;if(LV.an>3){refuse('That is already 3 single alarms in this turn. For many alarms use set_alarm_series once, or ask the learner.');return}}
+  LV.alarmBusy=Date.now()}
+ if(lvIsDup(name,a)){try{Android.liveToolResult(id,name,JSON.stringify({ok:true,duplicate:true,message:'The same call was made a moment ago and it worked. Nothing new was done. Do not call it again; just tell the learner it is done.'}))}catch(e){}return}
+ if(LV.on){const lt=LV.msgs[LV.msgs.length-1],tx=LVT[name]||'Working…';if(lt&&lt.r==='t'&&lt.base===tx){lt.n=(lt.n||1)+1;lt.t=tx+' ×'+lt.n}else LV.msgs.push({r:'t',t:tx,base:tx,ts:Date.now()});lvLog()}
  let res;try{res=lvRunTool(name,a)}catch(e){res={ok:false,error:String(e&&e.message||e)}}
+ if(res&&res.ok!==false&&LVDUP.indexOf(name)>=0){LV.dup=LV.dup||{};LV.dup[name+'|'+JSON.stringify(a)]=Date.now()}
  try{Android.liveToolResult(id,name,JSON.stringify(res))}catch(e){}};
 
 /* ===== clicks for all of the above ===== */
@@ -2415,13 +2494,13 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
  switch(a){
   case 'talk':if(LV.on&&LV.sheet)liveClose();else liveOpen({sheet:true,greet:true});break;
   case 'asklive':{if(LV.on&&LV.sheet&&(LV.st==='off'||LV.st==='error')){lvReconnect()}else if(LV.on&&LV.sheet&&LV.st==='connecting'){}else if(LV.on&&LV.sheet){LV.muted=!LV.muted;try{Android.liveMute(LV.muted)}catch(er){}lvStat();toast(LV.muted?'Mic muted. Tap again to unmute':'Mic is on')}else liveOpen({sheet:true,greet:true});break}
-  case 'ssend':{const t=$('#stxt');if(!t)break;const v=t.value.trim();if(!v)break;t.value='';LV.msgs.push({r:'u',t:v});LV.lu=LV.lm=null;lvLog();try{Android.liveText(v)}catch(er){}break}
+  case 'ssend':{const t=$('#stxt');if(!t)break;const v=t.value.trim();if(!v)break;t.value='';lvUserSaid(v);LV.msgs.push({r:'u',t:v,ts:Date.now()});LV.lu=LV.lm=null;lvLog();try{Android.liveText(v)}catch(er){}break}
   case 'etalk':if(CUR)liveOpen({cur:CUR,dock:true});break;
   case 'lvclose':liveClose();break;
   case 'lvmute':{if(LV.st!=='live'){if(LV.st==='off'||LV.st==='error')lvReconnect();break}LV.muted=!LV.muted;try{Android.liveMute(LV.muted)}catch(er){}lvStat();break}
   case 'lvint':{if(LV.st==='off'||LV.st==='error')liveOpen({cur:LV.cur,dock:LV.dock},true);else{try{Android.liveInterrupt()}catch(er){}}break}
   case 'lvimg':imgAsk('live');break;
-  case 'lvsend':{const t=$('#lvtxt');if(!t)break;const v=t.value.trim();if(!v)break;t.value='';LV.msgs.push({r:'u',t:v});LV.lu=LV.lm=null;lvLog();try{Android.liveText(v)}catch(er){}break}
+  case 'lvsend':{const t=$('#lvtxt');if(!t)break;const v=t.value.trim();if(!v)break;t.value='';lvUserSaid(v);LV.msgs.push({r:'u',t:v,ts:Date.now()});LV.lu=LV.lm=null;lvLog();try{Android.liveText(v)}catch(er){}break}
   case 'imgnote':sheet(false);imgAsk('note');break;
   case 'imgg':{$('#dlg').classList.remove('open');if(arg==='note')toast('Reading the photo…');try{Android.pickImage(arg)}catch(er){toast('Photos work in the Android app')}break}
   case 'imgc':{$('#dlg').classList.remove('open');if(arg==='note')toast('Reading the photo…');try{Android.takePhoto(arg)}catch(er){toast('Camera works in the Android app')}break}
@@ -2480,8 +2559,8 @@ function modelAsk(){let lg='Hindi / Hinglish';try{lg=SLN()}catch(e){}
 window.lvTrackState=function(on,msg){S.track=!!on;TMSG=msg||'Listening';const t=$('#trk');if(t)t.classList.toggle('act',S.track);
  if(!on&&msg&&msg!=='Idle')toast(msg);
  if(S.tab==='home'&&!PG&&!$('#dlg').classList.contains('open')){const y=scrollY;render();scrollTo(0,y)}};
-window.lvModelProgress=function(p){const e=$('#mdlp');if(e)e.textContent='Downloading… '+p+'%'};
-window.lvModelDone=function(ok,err){const e=$('#mdlp'),b=$('#mdlb');
+window.lvModelProgress=function(p){window.MDL_BUSY=true;const e=$('#mdlp');if(e)e.textContent='Downloading… '+p+'%'};
+window.lvModelDone=function(ok,err){window.MDL_BUSY=false;if(window.MDL_SILENT){window.MDL_SILENT=false;const e0=$('#mdlp');if(!e0)return}const e=$('#mdlp'),b=$('#mdlb');
  if(ok){let has=true;try{has=!!Android.hasModel()}catch(e){}if(!has){if(e)e.textContent='Download failed: the model could not be used. Try again.';if(b){b.disabled=false;b.textContent='Try again'}return}$('#dlg').classList.remove('open');toast('Speech model ready');trackToggle()}
  else{if(e)e.textContent='Download failed: '+err+'.';if(b){b.disabled=false;b.textContent='Try again'}}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const m=b.dataset.a.split(/:(.*)/s),a=m[0];
@@ -2502,7 +2581,7 @@ var CHS=[],CHV=null,chT=0;
 function chLoad(){try{CHS=JSON.parse(localStorage.getItem('lvchats')||'[]');if(!Array.isArray(CHS))CHS=[]}catch(e){CHS=[]}chPull()}
 /* chats had with the floating Saathi (widget Ask) are kept by the phone side; copy them into the same saved list */
 function chPull(){let a=[];try{a=JSON.parse(Android.bubbleChats()||'[]')}catch(e){return}if(!Array.isArray(a)||!a.length)return;
- let ch=false;const done=[];a.forEach(b=>{if(!b||!b.id||!Array.isArray(b.msgs))return;const i=CHS.findIndex(x=>x.id===b.id),c={id:b.id,t:b.t||Date.now(),u:b.u||Date.now(),title:b.title||'Chat',msgs:b.msgs.map(m=>({r:m.r==='u'?'u':'m',t:String(m.t||'')}))};
+ let ch=false;const done=[];a.forEach(b=>{if(!b||!b.id||!Array.isArray(b.msgs))return;const i=CHS.findIndex(x=>x.id===b.id),c={id:b.id,t:b.t||Date.now(),u:b.u||Date.now(),title:b.title||'Chat',msgs:b.msgs.map(m=>({r:m.r==='u'?'u':'m',ts:m.ts||0,t:String(m.t||'')}))};
   if(i<0){CHS.unshift(c);ch=true}else if(CHS[i].u!==c.u||(CHS[i].msgs||[]).length!==c.msgs.length){CHS[i]=c;ch=true}if(!b.live)done.push(b.id)});
  if(ch)chSave();if(done.length){try{Android.bubbleChatsAck(JSON.stringify(done))}catch(e){}}}
 setInterval(()=>{if(document.hidden)return;let live=false;try{live=JSON.parse(Android.bubbleChats()||'[]').some(b=>b.live)}catch(e){}if(!live&&!CHV)return;
@@ -2511,7 +2590,7 @@ setInterval(()=>{if(document.hidden)return;let live=false;try{live=JSON.parse(An
 function chSave(){try{CHS=CHS.sort((a,b)=>b.u-a.u).slice(0,40);localStorage.setItem('lvchats',JSON.stringify(CHS))}catch(e){}}
 chLoad();
 function chStore(){clearTimeout(chT);chT=setTimeout(()=>{
- const ms=LV.msgs.filter(m=>m.t||m.img).slice(-80).map(m=>({r:m.r,t:(m.img&&!m.t)?'📷 Photo':String(m.t||'').slice(0,4000)}));if(!ms.length)return;
+ const ms=LV.msgs.filter(m=>(m.t||m.img)&&m.r!=='t').slice(-80).map(m=>({r:m.r,ts:m.ts||0,t:(m.img&&!m.t)?'📷 Photo':String(m.t||'').slice(0,4000)}));if(!ms.length)return;
  if(!LV.cid)LV.cid='c'+Date.now();
  let c=CHS.find(x=>x.id===LV.cid);const f=ms.find(m=>m.r==='u'&&m.t.trim())||ms[0];
  if(!c){c={id:LV.cid,t:Date.now()};CHS.unshift(c)}
@@ -2523,23 +2602,43 @@ const CHAT_IDLE=10*60*1000;
 const _sheetFn=sheet;sheet=function(open){_sheetFn(open);if(open&&!(window.LV&&LV.on&&LV.sheet)){try{chPull()}catch(e){}const c=CHS.slice().sort((a,b)=>b.u-a.u)[0];if(c&&Date.now()-c.u<CHAT_IDLE&&Array.isArray(c.msgs)&&c.msgs.length)chView(c.id)}};
 function chReset(){CHV=null;const e=$('#chd');if(e)e.classList.remove('open');const sh=$('#sheet');if(sh){sh.classList.remove('hist');if(!(window.LV&&LV.on&&LV.sheet))sh.classList.remove('chat')}}
 function chDraw(){const l=$('#chl');if(!l)return;const dy=n=>{const d=new Date(n);d.setHours(0,0,0,0);return d.getTime()},td=dy(Date.now());let h='',last='';
- CHS.slice().sort((a,b)=>b.u-a.u).forEach(c=>{const g=dy(c.u)>=td?'Today':dy(c.u)>=td-6*864e5?'Last 7 days':'Earlier';if(g!==last){h+='<div class="chg">'+g+'</div>';last=g}
-  h+='<div class="chi'+(CHV===c.id?' on':'')+'" data-a="chopen:'+c.id+'"><span class="t">'+esc(c.title||'Chat')+'</span><button class="x" data-a="chdel:'+c.id+'" aria-label="Delete">×</button></div>'});
+ CHS.slice().sort((a,b)=>b.u-a.u).forEach(c=>{const d=dy(c.u),g=d>=td?'Today':d>=td-864e5?'Yesterday':d>=td-6*864e5?'Previous 7 days':'Earlier';if(g!==last){h+='<div class="chg">'+g+'</div>';last=g}
+  const when=d>=td?lvTm(c.u):d>=td-864e5?'Yesterday, '+lvTm(c.u):new Date(c.u).toLocaleDateString('en',{weekday:'short',day:'numeric',month:'short'})+', '+lvTm(c.u);
+  h+='<div class="chi'+(CHV===c.id?' on':'')+'" data-a="chopen:'+c.id+'"><span class="t">'+esc(c.title||'Chat')+'<small class="cd">'+when+'</small></span><button class="x" data-a="chdel:'+c.id+'" aria-label="Delete">×</button></div>'});
  l.innerHTML=h||'<div class="grey" style="font-size:13.5px;line-height:1.5;padding:10px 8px">No chats yet. Talk to Saathi and the chat is saved here, with its topic.</div>'}
 function chView(id){const c=CHS.find(x=>x.id===id);if(!c)return;CHV=id;const sh=$('#sheet');sh.classList.add('chat','hist');
- const sl=$('#slog');if(sl){sl.innerHTML=c.msgs.map(m=>'<div class="lvm '+m.r+'">'+esc(m.t)+'</div>').join('')+'<div style="align-self:center;margin-top:10px;display:flex;gap:8px"><button class="chip dk on" data-a="chcont:'+id+'">Continue</button><button class="chip dk" data-a="chnew">New chat</button></div>';sl.scrollTop=0}$('#chd').classList.remove('open')}
+ const sl=$('#slog');if(sl){sl.innerHTML=lvMsgsHtml(c.msgs)+'<div style="align-self:center;margin-top:10px;display:flex;gap:8px"><button class="chip dk on" data-a="chcont:'+id+'">Continue</button><button class="chip dk" data-a="chnew">New chat</button></div>';sl.scrollTop=0}$('#chd').classList.remove('open')}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const m=b.dataset.a.split(/:(.*)/s),a=m[0],arg=m[1];
  if(a==='chlist'){chLoad();chDraw();$('#chd').classList.add('open')}
  else if(a==='chx'){$('#chd').classList.remove('open')}
  else if(a==='chopen'){chView(arg)}
- else if(a==='chcont'){const c=CHS.find(x=>x.id===arg);if(!c)return;LV.cid=arg;LV.msgs=c.msgs.map(m=>({r:m.r,t:m.t}));chReset();liveOpen({sheet:true,greet:false},true)}
+ else if(a==='chcont'){const c=CHS.find(x=>x.id===arg);if(!c)return;LV.cid=arg;LV.msgs=c.msgs.map(m=>({r:m.r,t:m.t,ts:m.ts||0}));chReset();liveOpen({sheet:true,greet:false},true)}
  else if(a==='chdel'){e.stopPropagation();CHS=CHS.filter(x=>x.id!==arg);chSave();if(CHV===arg)chReset();chDraw()}
  else if(a==='chnew'){const was=window.LV&&LV.on&&LV.sheet;chReset();if(was)liveClose();$('#chd').classList.remove('open');toast('New chat. Tap the mic to start talking')}
 },true);
 const TKT={Hindi:{'Choose what LearnVault counts while it listens. You can change this later.':'चुनिए कि LearnVault सुनते समय क्या गिने। इसे बाद में बदल सकते हैं।','All videos & all reels/shorts':'सारे वीडियो और सारी रील्स/शॉर्ट्स','Only videos':'सिर्फ़ वीडियो','Only reels & shorts':'सिर्फ़ रील्स और शॉर्ट्स','Pick at least one':'कम से कम एक चुनिए','Start':'शुरू करें'},
  Hinglish:{'Choose what LearnVault counts while it listens. You can change this later.':'Chuniye ki LearnVault sunte waqt kya gine. Ise baad me badal sakte hain.','All videos & all reels/shorts':'Saare videos aur saari reels/shorts','Only videos':'Sirf videos','Only reels & shorts':'Sirf reels aur shorts','Pick at least one':'Kam se kam ek chuniye','Start':'Shuru karein'}};
 function TK(t){const m=TKT[S.cfg.lang];return (m&&m[t])||t}
-function trackGate(){if(S.track||TRKSEEN()){trackToggle();return}trackSheet()}
+function trackGate(){if(!S.track&&S.cfg.engine!=='cloud'){S.cfg.engine='cloud';try{Android.setEngine('cloud')}catch(x){}save()}if(S.track||TRKSEEN()){trackToggle();return}trackSheet()}
+var LL={};
+function llInfo(){try{LL=JSON.parse(Android.localInfo())}catch(e){LL={}}return LL}
+function engSheet(pick){llInfo();const on=pick==='cloud',lo=pick==='local',sup=!!LL.supported,rd=!!LL.ready,dl=LL.progress>=0&&!rd;
+ let loc='<button class="opt" data-a="eng:local" style="width:100%;text-align:left;'+(lo?'outline:2px solid var(--orange)':'')+'"><b>On my phone</b><span class="grey" style="display:block;font-size:12.5px">Private. Needs a model download.</span></button>';
+ let inf='';
+ if(on)inf='<p class="grey" style="font-size:13px;line-height:1.55;margin:12px 0 0">The words of the video and your learning goal are sent to our server, which uses Google Gemini to write your note. The server does not save them. Your data is not sold.</p><button class="pill full" data-a="eng:go" style="margin-top:14px">Continue</button>';
+ if(lo){if(!sup)inf='<p class="grey" style="font-size:13px;line-height:1.55;margin:12px 0 0">This phone does not have enough memory ('+(LL.ram||'?')+' GB) to write notes by itself. It needs about 6 GB. Please choose Cloud.</p>';
+  else inf='<p class="grey" style="font-size:13px;line-height:1.55;margin:12px 0 0">Your notes are written on your phone and nothing goes to any server. The model is a one-time download of about <b>1.6 GB</b> (use Wi-Fi). Notes from long videos are shorter and simpler than Cloud, and slower. Videos without words still use Cloud.</p>'+
+   (rd?'<button class="pill full" data-a="eng:uselocal" style="margin-top:14px">Use it on my phone</button>':dl?'<div class="grey" style="font-size:13px;margin-top:12px">Downloading… '+LL.progress+'%. You can keep using the app.</div><button class="pill full" data-a="eng:cloudnow" style="margin-top:10px">Use Cloud until it finishes</button>':'<button class="pill full" data-a="eng:dl" style="margin-top:14px">⬇ Download the model</button>')+(LL.error?'<div style="color:#E5484D;font-size:12.5px;margin-top:8px">'+esc(LL.error)+'</div>':'')}
+ $('#dlg').innerHTML='<div class="box"><div class="serif" style="font-size:24px">How should notes be made?</div><p class="grey" style="font-size:13.5px;line-height:1.5;margin:8px 0 12px">Choose one. You can change it later in Settings.</p>'+
+ '<button class="opt" data-a="eng:cloud" style="width:100%;text-align:left;margin-bottom:8px;'+(on?'outline:2px solid var(--orange)':'')+'"><b>Cloud</b><span class="grey" style="display:block;font-size:12.5px">Best quality. Needs internet.</span></button>'+loc+inf+
+ '<button class="pill full" data-a="dlgno" style="margin-top:10px;background:transparent;color:var(--ink);box-shadow:none">Cancel</button></div>';$('#dlg').classList.add('open');
+ clearTimeout(LL.t);if(dl&&lo)LL.t=setTimeout(()=>{if($('#dlg').classList.contains('open'))engSheet('local')},2000)}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a^="eng:"]');if(!b)return;e.stopPropagation();const k=b.dataset.a.slice(4);
+ if(k==='cloud'||k==='local')engSheet(k);
+ else if(k==='go'){S.cfg.engine='cloud';try{Android.setEngine('cloud')}catch(x){}save();$('#dlg').classList.remove('open');trackGate()}
+ else if(k==='cloudnow'){S.cfg.engine='cloud';try{Android.setEngine('cloud')}catch(x){}save();$('#dlg').classList.remove('open');toast('Using Cloud. The model keeps downloading');trackGate()}
+ else if(k==='dl'){let r='na';try{r=Android.localDownload()}catch(x){}if(r==='ok')engSheet('local');else toast(r==='wifi'?'Connect to the internet first':r==='ram'?'This phone does not have enough memory':'Works in the Android app')}
+ else if(k==='uselocal'){let r='na';try{r=Android.setEngine('local')}catch(x){}if(r==='ok'){S.cfg.engine='cloud';S.cfg.engineLocal=1;save();$('#dlg').classList.remove('open');toast('Notes will be written on your phone');trackGate()}else toast('The model is not ready yet')}},true);
 function reelOn(){try{return !!Android.reelWatchOn()}catch(e){return false}}
 function REELROW(){const on=reelOn();return '<div style="display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:18px;padding:12px 14px;margin:0 0 16px"><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600">'+TK('Reel counter')+'</div><div class="grey" style="font-size:12px;line-height:1.4">'+TK(on?'On. Each reel is counted once, with one note.':'Counts each reel exactly, from start to end.')+'</div></div>'+(on?'<button class="chip dk on" data-a="rwopen" style="flex:none">'+TK('On')+'</button>':'<button class="chip dk" data-a="rwopen" style="flex:none">'+TK('Turn on')+'</button>')+'</div>'}
 function rwDisc(){$('#dlg').innerHTML='<div class="box"><div class="serif" style="font-size:24px">Reel counter</div><p class="grey" style="font-size:13.5px;line-height:1.55;margin:8px 0 14px">LearnVault will use the phone\'s Accessibility setting to see when a new reel or short starts and ends in YouTube, Instagram, Facebook, TikTok and Snapchat. It reads only the reel\'s own caption and name, on this phone. It does not read passwords, messages or other apps. On Android 11 or newer it also saves one small thumbnail of each reel inside LearnVault only (not in Gallery, never uploaded). To write a note, the caption and the words spoken in that reel are sent to Gemini. You can turn it off any time in the phone\'s Accessibility settings.</p><button class="pill full" data-a="rwgo">Agree and open settings</button><button class="pill full" data-a="dlgno" style="margin-top:10px;background:var(--chip);color:var(--ink);box-shadow:none;border:1px solid var(--line)">Not now</button></div>';$('#dlg').classList.add('open')}
@@ -2863,11 +2962,38 @@ function trParas(t){t=String(t||'').replace(/\s+/g,' ').trim();if(!t)return [];
  const parts=t.replace(/([.!?।])\s+/g,'$1\u0001').split('\u0001'),out=[];let cur='';
  parts.forEach(s=>{cur+=(cur?' ':'')+s;if(cur.length>=320){out.push(cur);cur=''}});if(cur)out.push(cur);
  const res=[];out.forEach(p=>{if(p.length<=700){res.push(p);return}const w=p.split(' ');for(let i=0;i<w.length;i+=55)res.push(w.slice(i,i+55).join(' '))});return res}
-function trHtml(x){if(!x)return '';const tx=String(x.tx||'').trim();if(tx.length<20)return '';const open=!!VX.tr[x.id];
+function trHtml(x){if(!x||x.k==='note')return '';const tx=String(x.tx||'').trim(),yt=/youtube/i.test(x.platform||'')&&x.url;
+ if(tx.length<20){const why=x.rl?'Reels do not keep a transcript unless your phone heard the sound.':(yt?'The captions were not saved for this video.':'No words were saved for this item. They are saved when your phone hears the audio, or when the link has captions.');
+  return '<div class="card" style="padding:14px;margin-top:18px"><b>Transcript</b><div class="grey" style="font-size:12.5px;line-height:1.5;margin-top:4px">'+why+'</div>'+(yt?'<button class="chip dk" data-a="vx:trget:'+esc(x.id)+'" style="margin-top:10px">'+(VX.trb===x.id?'Getting it…':'Get transcript')+'</button>':'')+'</div>'}
  const how=x.aud?'The words your phone heard, turned into text on the phone. It may have mistakes.':(x.src==='transcript'?'The video’s own captions.':'');
- return '<div class="card" style="padding:14px;margin-top:18px"><div class="row" style="justify-content:space-between;align-items:center;gap:10px"><b>Transcript</b><span class="grey" style="font-size:12px">'+tx.split(/\s+/).length+' words</span></div>'+(how?'<div class="grey" style="font-size:12.5px;line-height:1.5;margin-top:4px">'+how+'</div>':'')+
- '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><button class="chip dk" data-a="vx:trshow:'+esc(x.id)+'">'+(open?'Hide transcript':'Read transcript')+'</button>'+(open?'<button class="chip dk" data-a="vx:trcopy:'+esc(x.id)+'">Copy</button><button class="chip dk" data-a="vx:trpdf:'+esc(x.id)+'">Make PDF</button>':'')+'</div>'+
- (open?'<div style="margin-top:12px;max-height:62vh;overflow:auto;font-size:15px;line-height:1.75;-webkit-overflow-scrolling:touch">'+trParas(tx).map(p=>'<p style="margin:0 0 12px">'+esc(p)+'</p>').join('')+'</div>':'')+'</div>'}
+ return '<div class="card" style="padding:14px;margin-top:18px"><div class="row" style="justify-content:space-between;align-items:center;gap:10px"><b>Transcript</b><span class="grey" style="font-size:12px">'+tx.split(/\s+/).length+' words</span></div>'+(how?'<div class="grey" style="font-size:12.5px;line-height:1.5;margin-top:4px">'+how+'</div>':'')+'<button class="pill full" data-a="vx:trpage:'+esc(x.id)+'" style="margin-top:12px">Open transcript</button></div>'}
+TT.trp='Transcript';
+PGS.trp=()=>{const x=ITEMS.find(i=>i.id===CUR.id);if(!x||!String(x.tx||'').trim())return '<p class="grey">No transcript here.</p>';const tx=String(x.tx).trim();
+ return '<div class="serif" style="font-size:21px;line-height:1.3">'+esc(x.title||x.platform||'Video')+'</div><div class="grey" style="font-size:12.5px;margin:4px 0 12px">'+tx.split(/\s+/).length+' words'+(x.aud?' · heard by your phone':x.src==='transcript'?' · video captions':'')+'</div><div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:14px"><button class="chip dk" data-a="vx:trcopy:'+esc(x.id)+'">Copy</button><button class="chip dk" data-a="vx:trpdf:'+esc(x.id)+'">Save as '+esc(S.cfg.fmt||'PDF')+'</button></div><div style="font-size:15.5px;line-height:1.8">'+trParas(tx).map(p=>'<p style="margin:0 0 14px">'+esc(p)+'</p>').join('')+'</div>'};
+window.lvTrDone=function(id,ok){VX.trb=null;toast(ok?'Transcript saved':'No captions found for this video');try{if(typeof lvRefresh==='function')lvRefresh();if(PG==='item')pg('item')}catch(e){}};
+
+
+/* ---- example note: shows a finished note and transcript before the learner has any ---- */
+function sampleOpen(){for(let n=ITEMS.length-1;n>=0;n--)if(ITEMS[n].id==='sample')ITEMS.splice(n,1);ITEMS.push({id:'sample',k:'item',sample:1,platform:'Example',title:'How the 80/20 rule helps you study',channel:'Example',cls:0,t:Date.now(),topic:'Study skills',folder:'Study skills',tags:['example'],src:'transcript',
+ summary:'Most of your results come from a small part of your effort. Find the 20% of topics that appear most in your exam, study those first and deeply, then use the remaining time for the rest. Review often in short sessions instead of one long night.',
+ points:['List all topics, then mark how often each appears in past papers.','Study the top 20% first, with questions, not just reading.','Revise in short sessions: after 1 day, 3 days and 7 days.'],
+ tx:'Today we talk about the eighty twenty rule. It says that most of your results come from a small part of your effort. For studying, this means you should find the topics that appear most in your exam. Make a list of every topic. Then look at the old papers and mark how many times each topic came. The top few topics are your twenty percent. Study these first, and study them with questions, not only by reading. After that, use the remaining time for the other topics. One more thing: do not study one long night before the exam. Revise in short sessions, after one day, after three days and after seven days. Your memory keeps what you meet again and again.'});
+ CUR={id:'sample'};pg('item');toast('This is an example. Your own notes look like this.')}
+/* ---- Was this note good? (thumbs) ---- */
+function qHtml(x){if(!x||!x.summary)return '';const q=x.q|0;
+ return '<div class="card" style="padding:14px;margin-top:18px"><div class="row" style="justify-content:space-between;align-items:center;gap:10px"><b>Is this note good?</b><span class="row" style="gap:8px"><button class="chip'+(q===1?' on':' dk')+'" data-a="vx:qset:1:'+esc(x.id)+'" aria-label="Good">👍</button><button class="chip'+(q===-1?' on':' dk')+'" data-a="vx:qset:-1:'+esc(x.id)+'" aria-label="Bad">👎</button></span></div>'+(q===-1?'<div class="grey" style="font-size:12.5px;line-height:1.5;margin-top:8px">Sorry. Tap “Write summary again” below to make it fresh.</div>':'')+'</div>'}
+(function(){const _p=PGS.item;PGS.item=()=>{const x=ITEMS.find(i=>i.id===CUR.id);return _p()+qHtml(x)}})();
+
+/* ---- First minute: the learner sees a real note being made from a ready lesson ---- */
+const SAMPLE={title:'Pomodoro: study in short bursts',text:'The Pomodoro technique is a simple way to study without getting tired. You set a timer for 25 minutes and work on one task only. When the timer rings you take a 5 minute break. After four rounds you take a longer break of 15 to 30 minutes. It works because the brain focuses better when it knows a break is near. Phones should stay away during the 25 minutes. Write the task on paper before you start, so you do not waste time deciding. If a distraction comes, write it down and deal with it in the break. Many students use it for revision: one round for one chapter, then a quick recall from memory in the break. Track how many rounds you finish each day. Start with three rounds and slowly increase.'};
+function firstNoteCard(){if(S.notes.length||(typeof SAVED!=='undefined'&&SAVED)||LS('lv_sample')==='1'||!S.goal)return '';
+ return '<div class="card" style="padding:16px;margin-top:14px"><div class="serif" style="font-size:20px">Make your first note</div><div class="grey" style="font-size:13px;line-height:1.5;margin-top:4px">See how LearnVault turns a lesson into a study note. It takes about a minute.</div><button class="pill full" data-a="sample" style="margin-top:12px">Try it now</button><button class="grey sm" data-a="samplex" style="margin-top:8px">Not now</button></div>'}
+window.firstNoteCard=firstNoteCard;
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a="sample"],[data-a="samplex"]');if(!b)return;e.stopPropagation();
+ if(b.dataset.a==='samplex'){LS('lv_sample','1');try{render()}catch(x){}return}
+ let r='na';try{r=Android.addSample(SAMPLE.title,SAMPLE.text)}catch(x){}
+ if(r==='ok'||r==='dup'){LS('lv_sample','1');toast('Your note is being written. Open Library in a minute');try{render()}catch(x){}}
+ else toast(r==='nokey'?'Add your Gemini key in Settings first':r==='wifi'?'Connect to the internet first':'Works in the Android app')},true);
 function trDoc(x){const H=dx().H,lg=lc(S.cfg.lang),G=lg==='hg'?'hi-Latn':lg;return {title:(x.title||x.platform||'Video')+' · Transcript',sub:['LearnVault','Transcript',x.platform,x.channel||''].filter(Boolean).join(' · '),blocks:trParas(x.tx).map(p=>({t:'p',s:p})),foot:'LearnVault',pageWord:H.page,ofWord:H.of,lang:G}}
 /* ---- 11. Phone lock page ---- */
 TT.lock='Phone lock';
@@ -3090,7 +3216,10 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
  else if(k==='gateon'){let r='na';try{r=Android.setGate(true)}catch(x){};toast(r==='ok'?'On. Only reels not for your goal count now':r);pg('lock')}
  else if(k==='gateoff'){try{Android.setGate(false)}catch(x){};toast('Every reel counts again');pg('lock')}
  else if(k==='gatemark'){const q=arg.indexOf(':'),vv=arg.slice(0,q),kk=arg.slice(q+1);let r='na';try{r=Android.gateMark(kk,vv)}catch(x){};if(r!=='ok')toast(r);pg('lock')}
- else if(k==='trshow'){VX.tr[arg]=!VX.tr[arg];pg('item')}
+ else if(k==='sample'){sampleOpen()}
+ else if(k==='qset'){const q=parseInt(arg)||0,id=p.slice(3).join(':'),x=ITEMS.find(i=>i.id===id);if(x){const nq=(x.q|0)===q?0:q;x.q=nq;try{Android.setMeta(id,JSON.stringify({q:nq}))}catch(e){}pg('item')}}
+ else if(k==='trpage'){pg('trp')}
+ else if(k==='trget'){let r='na';try{r=Android.fetchTranscript(arg)}catch(e){}if(r==='ok'){VX.trb=arg;pg('item')}else toast(r==='wifi'?'Connect to the internet first':r==='nourl'?'Only YouTube links can fetch captions':'Works in the Android app')}
  else if(k==='trcopy'){const x=ITEMS.find(i=>i.id===arg);if(x){try{Android.copyText(String(x.tx||''));toast('Transcript copied')}catch(e){toast('Copy works in the Android app')}}}
  else if(k==='trpdf'){const x=ITEMS.find(i=>i.id===arg);if(x){LASTDOC={items:[],notes:[]};sendExport(trDoc(x))}}
  else if(k==='lockacc'){try{Android.openAccessibility()}catch(x){toast('Works in the Android app')}}
