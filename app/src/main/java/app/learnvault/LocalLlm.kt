@@ -79,11 +79,11 @@ object LocalLlm {
     fun generate(ctx: Context, system: String, user: String): String? {
         if (!ready(ctx)) return null
         return try {
-            val llm = engine ?: run {
+            val llm = (engine ?: run {
                 val opts = com.google.mediapipe.tasks.genai.llminference.LlmInference.LlmInferenceOptions.builder()
                     .setModelPath(file(ctx).absolutePath).setMaxTokens(1280).build()
                 com.google.mediapipe.tasks.genai.llminference.LlmInference.createFromOptions(ctx.applicationContext, opts).also { engine = it }
-            } as com.google.mediapipe.tasks.genai.llminference.LlmInference
+            }) as com.google.mediapipe.tasks.genai.llminference.LlmInference
             val cut = if (user.length > MAX_INPUT_CHARS + 400) user.take(MAX_INPUT_CHARS + 400) else user
             val prompt = "<|im_start|>system\n$system<|im_end|>\n<|im_start|>user\n$cut<|im_end|>\n<|im_start|>assistant\n"
             llm.generateResponse(prompt)
