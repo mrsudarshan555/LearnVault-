@@ -141,6 +141,8 @@
         <receiver android:name=".LockReviveReceiver" android:exported="false" />
         <receiver android:name=".FocusEndReceiver" android:exported="false" />
         <receiver android:name=".FocusSchedReceiver" android:exported="false" />
+        <receiver android:name=".BedtimeReceiver" android:exported="false" />
+        <receiver android:name=".DailySummaryReceiver" android:exported="false" />
         <!-- shows over the lock screen while a phone lock is on: "tell the AI who to call" (no unlock needed) -->
         <activity
             android:name=".LockAskActivity"

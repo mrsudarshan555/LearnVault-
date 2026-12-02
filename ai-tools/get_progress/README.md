@@ -14,7 +14,9 @@
 कोई पैरामीटर नहीं।
 
 ## नतीजा
-`{goal, today:{...}, last_7_days:{...}, total_video_notes, own_notes}`
+`{goal, focus_minutes:{today, running}, today:{...}, last_7_days:{...}, total_video_notes, own_notes}`
+
+`focus_minutes.today` = आज पूरे हुए Focus सत्रों के मिनट (Timer, Stopwatch, Pomodoro सब, वही जगह जहाँ Focus screen का "Today X min" बनता है); `running` = अभी चल रहे सत्र के अब तक के मिनट।
 
 ## सुरक्षा के नियम
 सिर्फ़ पढ़ता है।

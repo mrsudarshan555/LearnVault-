@@ -14,7 +14,7 @@
 कोई पैरामीटर नहीं।
 
 ## नतीजा
-`{total, alarms:[{id,time,label,kind,repeats_days,next}], more, today}`। AI को पहले 40 ही मिलते हैं (`more` बताता है कितने और हैं)।
+`{total, alarms:[{id,time,label,kind,repeats_days,paused,next,gentle,rise_seconds}], more, today}`। AI को पहले 40 ही मिलते हैं (`more` बताता है कितने और हैं)।
 
 ## सुरक्षा के नियम
 सिर्फ़ पढ़ता है।

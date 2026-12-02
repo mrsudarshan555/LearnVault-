@@ -45,7 +45,7 @@ class QuickStartActivity : AppCompatActivity() {
         if (Tracker.on) { done(); return }
         if (Models.existing(applicationContext, store.speechLang) == null) {
             if (Models.bundled(applicationContext, store.speechLang)) {
-                try { Models.ensure(applicationContext, store.speechLang) { } } catch (e: Throwable) { toApp(); return }
+                try { Models.ensure(applicationContext, store.speechLang) { _, _, _ -> } } catch (e: Throwable) { toApp(); return }
             } else { toApp(); return }
         }
         askNotif()

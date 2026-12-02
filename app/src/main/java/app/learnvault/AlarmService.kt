@@ -22,6 +22,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.speech.tts.TextToSpeech
@@ -63,9 +64,10 @@ class AlarmService : Service() {
         @Volatile var quizOn = false
         const val EXTRA_SOLVED = "solved"
 
-        fun start(ctx: Context, title: String, text: String, speak: String) {
+        /** [rise] = seconds of soft start (15, 30, 60), 0 = full volume at once. */
+        fun start(ctx: Context, title: String, text: String, speak: String, rise: Int = 0) {
             val i = Intent(ctx, AlarmService::class.java).setAction(ACTION_RING)
-                .putExtra("title", title).putExtra("text", text).putExtra("speak", speak)
+                .putExtra("title", title).putExtra("text", text).putExtra("speak", speak).putExtra("rise", rise)
             try { ContextCompat.startForegroundService(ctx, i) }
             catch (e: Exception) { fallback(ctx, title, text) }      // Android refused to start the service from the background
         }
@@ -96,13 +98,31 @@ class AlarmService : Service() {
     private var maxMs = MAX_MS
     private var wake: PowerManager.WakeLock? = null
     private var oldVol = -1
+    private var riseSec = 0                          // soft start: seconds until full volume (0 = at once)
+    private var rampStart = 0L                       // SystemClock.elapsedRealtime() when this ring started
+    private var ringBase = RING_UNDER                // how loud the ringtone is compared with the voice
+
+    /** 0.1 .. 1.0 now; always 1.0 when there is no soft start. */
+    private fun level(): Float = AlarmRamp.level(SystemClock.elapsedRealtime() - rampStart, riseSec)
+
+    /** Every 500 ms while the sound is still growing: set the voice and the ringtone to the new level. Stops by itself at full volume. */
+    private val rampTick = object : Runnable {
+        override fun run() {
+            if (!active || riseSec <= 0) return
+            val lv = level()
+            try { player?.setVolume(lv, lv) } catch (e: Exception) { }
+            val rv = AlarmRamp.ringLevel(lv, ringBase)
+            try { ringPlayer?.setVolume(rv, rv) } catch (e: Exception) { }
+            if (lv < 1f) handler.postDelayed(this, AlarmRamp.TICK_MS)
+        }
+    }
 
     override fun onBind(i: Intent?): IBinder? = null
 
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
         when (i?.action) {
             ACTION_STOP -> { if (!quizOn || i.getBooleanExtra(EXTRA_SOLVED, false)) finishAlarm(true) }          // with the quiz on, only a solved quiz stops it
-            ACTION_SNOOZE -> { if (!quizOn) { if (active) Alarms.snooze(this, title, speak); finishAlarm(true) } }
+            ACTION_SNOOZE -> { if (!quizOn) { if (active) Alarms.snooze(this, title, speak, 5, riseSec); finishAlarm(true) } }
             ACTION_RING -> ring(i)
             else -> { stopSelf() }
         }
@@ -112,6 +132,8 @@ class AlarmService : Service() {
     private fun ring(i: Intent) {
         if (active) quiet()                                   // a second alarm while one rings: start again with the new words
         title = i.getStringExtra("title").orEmpty(); text = i.getStringExtra("text").orEmpty(); speak = i.getStringExtra("speak").orEmpty()
+        riseSec = i.getIntExtra("rise", 0).let { if (AlarmRamp.CHOICES.contains(it)) it else 0 }
+        rampStart = SystemClock.elapsedRealtime()
         quizOn = try { AlarmQuiz.active(this) } catch (e: Throwable) { false }
         maxMs = if (quizOn) MAX_MS_QUIZ else MAX_MS
         active = true
@@ -125,6 +147,7 @@ class AlarmService : Service() {
         raiseVolume()
         vibrate()
         startSound()
+        if (riseSec > 0) handler.postDelayed(rampTick, AlarmRamp.TICK_MS)
         handler.postDelayed({ missed() }, maxMs)
         if (quizOn) handler.postDelayed(nag, 6000)
     }
@@ -199,7 +222,7 @@ class AlarmService : Service() {
         val p = MediaPlayer()
         p.setAudioAttributes(attrs(AudioAttributes.CONTENT_TYPE_SPEECH))
         p.setDataSource(path); p.prepare()
-        p.setVolume(1f, 1f)
+        val lv = level(); p.setVolume(lv, lv)
         p.setOnCompletionListener {
             stopPlayer()
             if (active) handler.postDelayed({ startVoice(false) }, 600)       // says it again, no limit
@@ -236,7 +259,7 @@ class AlarmService : Service() {
     private fun say(line: String) {
         val t = tts ?: return
         val b = Bundle(); b.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM)
-        b.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1f)
+        b.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, level())     // each sentence starts at the level reached so far
         if (t.speak(line, TextToSpeech.QUEUE_FLUSH, b, "lv_alarm") != TextToSpeech.SUCCESS) { shutTts(); playRing(RING_ALONE) }
     }
 
@@ -244,19 +267,27 @@ class AlarmService : Service() {
     private fun playRing(vol: Float) {
         if (!active) return
         stopRing()
+        ringBase = vol
         try {
             val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
             val p = MediaPlayer()
             p.setAudioAttributes(attrs(AudioAttributes.CONTENT_TYPE_SONIFICATION))
-            p.setDataSource(this, uri); p.isLooping = true; p.setVolume(vol, vol); p.prepare(); p.start(); ringPlayer = p
+            p.setDataSource(this, uri); p.isLooping = true; val rv = AlarmRamp.ringLevel(level(), vol); p.setVolume(rv, rv); p.prepare(); p.start(); ringPlayer = p
         } catch (e: Exception) { /* nothing left to play; vibration and the screen still work */ }
     }
 
-    /** If the alarm volume is low, raise it a bit while the alarm rings, and put it back afterwards. */
+    /**
+     * Full-volume alarm: if the alarm volume is low, raise it to 90 % while it rings, and put it back afterwards (as before).
+     * Soft-start alarm: the learner's own alarm volume is the ceiling, so it is NOT raised. Only when it is 0 (it would ring in silence) it is lifted to half, and put back afterwards.
+     */
     private fun raiseVolume() {
         try {
             val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
             val max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM); val cur = am.getStreamVolume(AudioManager.STREAM_ALARM)
+            if (riseSec > 0) {
+                if (cur == 0) { oldVol = 0; am.setStreamVolume(AudioManager.STREAM_ALARM, (max / 2).coerceAtLeast(1), 0) }
+                return
+            }
             if (cur < (max * 0.9).toInt()) { oldVol = cur; am.setStreamVolume(AudioManager.STREAM_ALARM, (max * 0.9).toInt().coerceAtLeast(1), 0) }
         } catch (e: Exception) { }
     }

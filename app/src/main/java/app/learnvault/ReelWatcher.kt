@@ -1,11 +1,16 @@
 package app.learnvault
 
 import android.accessibilityservice.AccessibilityService
+import android.animation.ValueAnimator
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -15,7 +20,12 @@ import android.graphics.PixelFormat
 import android.media.AudioManager
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.View
 import android.view.WindowManager
+import android.view.animation.AccelerateDecelerateInterpolator
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -57,12 +67,17 @@ class ReelWatcher : AccessibilityService() {
     private var lastBlockAt = 0L
     private var gMode = 0
     private var gModeAt = 0L
+    // ---- mindful launch ----
+    private var mView: View? = null
+    private var mPkg = ""
+    private var mTick: Runnable? = null
+    private var mBreath: BreathView? = null
 
     /** Screen on / unlocked: the phone lock checks the rules each time the learner comes back to the phone. */
     private val screenRx = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) {
             when (i?.action) {
-                Intent.ACTION_SCREEN_OFF -> { screenOn = false; stopLockTick(); leave() }
+                Intent.ACTION_SCREEN_OFF -> { screenOn = false; stopLockTick(); leave(); mindfulClose() }
                 Intent.ACTION_SCREEN_ON -> { screenOn = true; startLockTick(); burst(0, 150, 400, 800, 1500, 3000) }
                 Intent.ACTION_USER_PRESENT -> { screenOn = true; unlockAt = System.currentTimeMillis(); startLockTick(); burst(0, 25, 50, 75, 100, 125, 150, 180, 210, 250, 300, 400, 500, 650, 900, 1300, 2000, 3000) }
             }
@@ -109,16 +124,18 @@ class ReelWatcher : AccessibilityService() {
         burst(900, 2500)
     }
 
-    override fun onInterrupt() { leave() }
+    override fun onInterrupt() { leave(); mindfulClose() }
     override fun onDestroy() {
         connected = false
         if (instance === this) instance = null
+        mindfulClose()
         super.onDestroy()
     }
     override fun onUnbind(intent: Intent?): Boolean {
         connected = false
         if (instance === this) instance = null
         leave()
+        mindfulClose()
         h.removeCallbacks(lockTick)
         if (rxOn) {
             try { unregisterReceiver(screenRx) } catch (e: Exception) { }
@@ -385,6 +402,217 @@ class ReelWatcher : AccessibilityService() {
         try { performGlobalAction(GLOBAL_ACTION_HOME) } catch (e: Throwable) { }
     }
 
+    // ---- Mindful Launch: a full-screen pause before a chosen app opens ----
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun mindfulShow(p: String) {
+        if (mView != null) return
+        val st = try { Mindful.status(this) } catch (e: Throwable) { return }
+        val wait = st.optInt("delay", 10).let { if (it == 5 || it == 15) it else 10 }
+        val passMin = st.optInt("pass", 5)
+        val count = try { Mindful.markShown(this, p) } catch (e: Throwable) { 1 }
+        val name = NAMES[p] ?: try {
+            packageManager.getApplicationLabel(packageManager.getApplicationInfo(p, 0)).toString()
+        } catch (e: Throwable) { p }
+        val goal = try { Mindful.goal(this).replace("\n", " ").take(180) } catch (e: Throwable) { "" }
+
+        val root = FrameLayout(this)
+        root.setBackgroundColor(0xFFF7F5F1.toInt())
+        root.isFocusableInTouchMode = true
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.gravity = Gravity.CENTER
+        col.setPadding(dp(24), dp(28), dp(24), dp(24))
+        root.addView(col, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+
+        val breath = BreathView(this)
+        col.addView(breath, LinearLayout.LayoutParams(dp(190), dp(190)))
+
+        fun line(t: String, size: Float, color: Int, bold: Boolean = false): TextView = TextView(this).apply {
+            text = t
+            textSize = size
+            setTextColor(color)
+            gravity = Gravity.CENTER
+            if (bold) typeface = Typeface.DEFAULT_BOLD
+            setLineSpacing(0f, 1.2f)
+        }
+
+        col.addView(line("$name खोलने से पहले", 13f, 0xFF6B6B6B.toInt()))
+        col.addView(line("रुको, एक साँस लो", 24f, 0xFF161616.toInt(), true), LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        col.addView(line("साँस लो… छोड़ो…", 13f, 0xFF8A8A8A.toInt()))
+        val countTv = line("$wait", 44f, 0xFFE07A3F.toInt(), true)
+        col.addView(countTv, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
+        col.addView(line("तुम इसे क्यों खोल रहे हो?", 18f, 0xFF161616.toInt(), true), LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+        val goalTv = line(if (goal.isNotEmpty()) "तुम्हारा लक्ष्य: $goal" else "लक्ष्य सेट नहीं है — फिर भी सोचो, क्या यह ज़रूरी है?", 13f, 0xFF6B6B6B.toInt())
+        goalTv.maxLines = 3
+        goalTv.ellipsize = android.text.TextUtils.TruncateAt.END
+        col.addView(goalTv, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        col.addView(line("आज इस ऐप को तुमने $count बार खोला", 12.5f, 0xFF8A8A8A.toInt()), LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER
+        val home = Button(this).apply {
+            text = "वापस जाओ"
+            isAllCaps = false
+            textSize = 14f
+            setTextColor(0xFF161616.toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = dp(24).toFloat()
+                setColor(0xFFFFFFFF.toInt())
+                setStroke(dp(1), 0x22000000)
+            }
+            stateListAnimator = null
+            isFocusable = false
+            minHeight = 0
+            minimumHeight = 0
+            setPadding(dp(6), 0, dp(6), 0)
+        }
+        val open = Button(this).apply {
+            text = "फिर भी खोलो"
+            isAllCaps = false
+            textSize = 14f
+            setTextColor(0xFFFFFFFF.toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = dp(24).toFloat()
+                setColor(0xFF161616.toInt())
+            }
+            stateListAnimator = null
+            isFocusable = false
+            minHeight = 0
+            minimumHeight = 0
+            setPadding(dp(6), 0, dp(6), 0)
+            isEnabled = false
+            alpha = 0.4f
+        }
+        row.addView(home, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(6) })
+        row.addView(open, LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(6) })
+        col.addView(row, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(18) })
+        col.addView(line("दबाने पर $passMin मिनट तक नहीं टोकेगा", 11.5f, 0xFF9A9A9A.toInt()), LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+
+        var left = wait
+        val tick = object : Runnable {
+            override fun run() {
+                left--
+                if (left <= 0) {
+                    countTv.text = "0"
+                    open.isEnabled = true
+                    open.alpha = 1f
+                    mTick = null
+                } else {
+                    countTv.text = "$left"
+                    h.postDelayed(this, 1000L)
+                }
+            }
+        }
+        mTick = tick
+        h.postDelayed(tick, 1000L)
+
+        home.setOnClickListener {
+            mindfulClose()
+            try { performGlobalAction(GLOBAL_ACTION_HOME) } catch (e: Throwable) { }
+        }
+        open.setOnClickListener {
+            val m = try { Mindful.allow(this, p) } catch (e: Throwable) { passMin }
+            Toast.makeText(this, "$m मिनट के लिए खुला", Toast.LENGTH_SHORT).show()
+            mindfulClose()
+        }
+        root.setOnKeyListener { _, keyCode, event ->
+            keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_DOWN
+        }
+
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        )
+        lp.gravity = Gravity.TOP or Gravity.START
+        mView = root
+        mPkg = p
+        try {
+            (getSystemService(Context.WINDOW_SERVICE) as WindowManager).addView(root, lp)
+            mBreath = breath
+            breath.start()
+            root.requestFocus()
+        } catch (e: Throwable) {
+            h.removeCallbacks(tick)
+            mView = null
+            mPkg = ""
+            mTick = null
+            mBreath = null
+            try { breath.stop() } catch (x: Throwable) { }
+        }
+    }
+
+    private fun mindfulClose() {
+        mTick?.let { h.removeCallbacks(it) }
+        mTick = null
+        try { mBreath?.stop() } catch (e: Throwable) { }
+        mBreath = null
+        val v = mView ?: return
+        mView = null
+        mPkg = ""
+        try { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeViewImmediate(v) } catch (e: Throwable) { }
+    }
+
+    /** The breathing circle: grows and shrinks slowly, so the pause feels calm rather than like a wall. */
+    private inner class BreathView(ctx: Context) : View(ctx) {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var t = 0f
+        private var anim: ValueAnimator? = null
+
+        fun start() {
+            stop()
+            anim = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 4000L
+                repeatCount = ValueAnimator.INFINITE
+                repeatMode = ValueAnimator.REVERSE
+                interpolator = AccelerateDecelerateInterpolator()
+                addUpdateListener { t = it.animatedValue as Float; invalidate() }
+                start()
+            }
+        }
+
+        fun stop() {
+            try { anim?.cancel() } catch (e: Throwable) { }
+            anim = null
+        }
+
+        override fun onDetachedFromWindow() {
+            stop()
+            super.onDetachedFromWindow()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val w = width.toFloat()
+            val hh = height.toFloat()
+            if (w <= 0f || hh <= 0f) return
+            val cx = w / 2f
+            val cy = hh / 2f
+            val maxR = Math.min(w, hh) / 2f - dp(6)
+            val r = maxR * (0.55f + 0.45f * t)
+            p.style = Paint.Style.FILL
+            p.color = 0x22E07A3F
+            canvas.drawCircle(cx, cy, r, p)
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = dp(2).toFloat()
+            p.color = 0xFFE07A3F.toInt()
+            canvas.drawCircle(cx, cy, r, p)
+            p.style = Paint.Style.FILL
+            p.color = 0xFFE07A3F.toInt()
+            canvas.drawCircle(cx, cy, dp(10).toFloat() + dp(4).toFloat() * t, p)
+        }
+    }
+
     /** Closes what is on screen. A reel / short: Back first, Home if it is still there. A video: Home at once (Back would keep it playing small). */
     private fun blockNow(key: String, home: Boolean) {
         if (!screenOn) return
@@ -415,6 +643,9 @@ class ReelWatcher : AccessibilityService() {
         if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) { try { windowsProtect() } catch (x: Throwable) { } }
         if (screenOn) scheduleLock(10)
         if (screenOn && e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && p != "com.android.systemui" && AppLock.blocked(this, p)) { appBlock(p); return }
+        // Mindful Launch: the pause screen is open only while its own app is in front.
+        if (mView != null && e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && p != "com.android.systemui" && p != packageName && p != mPkg) mindfulClose()
+        if (screenOn && e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && p != "com.android.systemui" && p != packageName && Mindful.shouldShow(this, p)) { mindfulShow(p); return }
         if (screenOn && p == "com.android.systemui" && e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && FocusGuard.qsOn(this)) {
             val cn = e.className?.toString() ?: ""
             if (cn.contains("Shade", true) || cn.contains("QuickSettings", true) || cn.contains("QSPanel", true)) { shadeBlock(); return }

@@ -353,7 +353,7 @@ class MainActivity : AppCompatActivity() {
         store = Store(applicationContext)
         try { Alarms.scheduleNext(applicationContext); StudyPlan.scheduleNext(applicationContext); AlarmVoice.prepareAsync(applicationContext) } catch (e: Throwable) { }
         // unpack the speech model that came inside the app, quietly, so tracking starts at once
-        Thread { try { if (Models.bundled(applicationContext, store.speechLang)) Models.ensure(applicationContext, store.speechLang) { } } catch (e: Throwable) { } }.start()
+        Thread { try { if (Models.bundled(applicationContext, store.speechLang)) Models.ensure(applicationContext, store.speechLang) { _, _, _ -> } } catch (e: Throwable) { } }.start()
         // Share sheet: a "LearnVault" target that Android can show in the top row
         try {
             val sc = androidx.core.content.pm.ShortcutInfoCompat.Builder(this, "lv_share")
@@ -547,6 +547,8 @@ class MainActivity : AppCompatActivity() {
         watchNet()
         FocusSfx.warm(applicationContext)
         try { FocusGuard.expireIfDue(applicationContext) } catch (e: Throwable) { }
+        try { Bedtime.fire(applicationContext) } catch (e: Throwable) { }
+        try { DailySummary.fire(applicationContext) } catch (e: Throwable) { }
         try {
             val miss = Alarms.missedTime(applicationContext)
             if (miss != null && pageReady) {
@@ -702,6 +704,12 @@ class MainActivity : AppCompatActivity() {
             js("window.lvLiveTool&&lvLiveTool(" + JSONObject.quote(tid) + "," + JSONObject.quote(tn) + "," + JSONObject.quote(ta) + ")")
             return
         }
+        // tap on the daily summary notification: open the full summary page
+        if (i != null && i.action == DailySummary.ACT_OPEN) {
+            i.action = null
+            js("window.lvOpenSummary&&lvOpenSummary()")
+            return
+        }
         // taps on the home-screen widget
         val wa = i?.action
         if (i != null && wa != null && (wa == LvWidget.ACT_ASK || wa == LvWidget.ACT_LINK || wa == LvWidget.ACT_NOTES || wa == LvWidget.ACT_PDF || wa == LvWidget.ACT_TRACK)) {
@@ -742,15 +750,14 @@ class MainActivity : AppCompatActivity() {
         js("lvRefresh(" + JSONObject.quote(msg) + ")")
     }
 
+    private fun onWifi(): Boolean = try {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val n = cm.activeNetwork
+        n != null && cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+    } catch (e: Exception) { false }
+
     /** False when "Wi-Fi only" is on and the phone is not on Wi-Fi. */
-    private fun networkOk(): Boolean {
-        if (!store.wifiOnly) return true
-        return try {
-            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-            val n = cm.activeNetwork ?: return false
-            cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-        } catch (e: Exception) { false }
-    }
+    private fun networkOk(): Boolean = !store.wifiOnly || onWifi()
 
     /** A few things the learner saved lately, so the AI can connect a new video to earlier learning. */
     private fun recent(exceptId: String): String {
@@ -1333,6 +1340,8 @@ class MainActivity : AppCompatActivity() {
                 i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); "ok"
             } catch (e: Throwable) { "could not open" }
         }
+        /** Count-up focus: the ongoing notification with the running clock (the phone itself counts). */
+        @JavascriptInterface fun focusCountNote(on: Boolean, base: Double, text: String, running: Boolean) { FocusGuard.countNote(applicationContext, on, base.toLong(), text, running) }
         @JavascriptInterface fun focusStatus(): String = FocusGuard.status(applicationContext).toString()
         @JavascriptInterface fun focusSchedSet(json: String): String = FocusSched.set(applicationContext, json) ?: "ok"
         /** WebView's own wake lock does not work here: keep the screen on with the window flag. */
@@ -1399,6 +1408,28 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun getAppIcons(): String = try { AppLock.icons(applicationContext).toString() } catch (e: Throwable) { "{}" }
         @JavascriptInterface fun getAppLock(): String = AppLock.status(applicationContext).toString()
         @JavascriptInterface fun setAppLock(json: String): String = AppLock.save(applicationContext, json) ?: "ok"
+        /** Mindful Launch: the pause before chosen apps open. Counts stay on this phone. */
+        @JavascriptInterface fun getMindful(): String = try { Mindful.status(applicationContext).toString() } catch (e: Throwable) { "{}" }
+        @JavascriptInterface fun setMindful(json: String): String = Mindful.save(applicationContext, json) ?: "ok"
+        /** Bedtime: sleep time, reminder, night lock of the chosen apps, wake alarm. See Bedtime.kt. */
+        @JavascriptInterface fun getBedtime(): String = try { Bedtime.status(applicationContext).toString() } catch (e: Throwable) { "{}" }
+        @JavascriptInterface fun setBedtime(json: String): String = Bedtime.save(applicationContext, json) ?: "ok"
+        @JavascriptInterface fun bedtimeSkip(): String = Bedtime.skipTonight(applicationContext) ?: "ok"
+        @JavascriptInterface fun bedtimeUnskip(): String = Bedtime.unskip(applicationContext) ?: "ok"
+
+        /** Daily summary: time, options, the page's counts-only snapshot, and a "preview now" button. See DailySummary.kt. */
+        @JavascriptInterface fun getDailySummary(): String = try { DailySummary.status(applicationContext).toString() } catch (e: Throwable) { "{}" }
+        @JavascriptInterface fun getSummaryCounts(): String = try { DailySummary.counts(applicationContext).toString() } catch (e: Throwable) { "{}" }
+        @JavascriptInterface fun setDailySummary(json: String): String {
+            val r = DailySummary.save(applicationContext, json)
+            val turnedOn = try { JSONObject(json).optBoolean("on") } catch (e: Throwable) { false }
+            if (r == null && turnedOn && android.os.Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) runOnUiThread { notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            return r ?: "ok"
+        }
+        @JavascriptInterface fun setSummaryData(json: String) { DailySummary.setData(applicationContext, json) }
+        @JavascriptInterface fun dailySummaryNow(): String = DailySummary.preview(applicationContext) ?: "ok"
         @JavascriptInterface fun appLockStopAsk(): String = AppLock.requestStop(applicationContext) ?: "ok"
         @JavascriptInterface fun appLockStopConfirm(): String = AppLock.confirmStop(applicationContext) ?: "ok"
         @JavascriptInterface fun appLockStopCancel() { AppLock.cancelStop(applicationContext) }
@@ -1414,7 +1445,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun startTracking(): String {
             if (Build.VERSION.SDK_INT < 29) return "old"
             if (Models.existing(applicationContext, store.speechLang) == null) {
-                if (Models.bundled(applicationContext, store.speechLang)) { try { Models.ensure(applicationContext, store.speechLang) { } } catch (e: Throwable) { return "model" } }
+                if (Models.bundled(applicationContext, store.speechLang)) { try { Models.ensure(applicationContext, store.speechLang) { _, _, _ -> } } catch (e: Throwable) { return "model" } }
                 else return "model"
             }
             if (!canOverlay() && !store.ovSkip) return "overlay"      // the page shows the "Display over other apps" screen
@@ -1461,17 +1492,45 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun hasModel(): Boolean = Models.ready(applicationContext, store.speechLang)
         @JavascriptInterface fun speechLang(): String = store.speechLang
         @JavascriptInterface fun setSpeechLang(l: String) { store.speechLang = if (l == "en") "en" else "hi" }
+
+        /** Ready or not, how much space it takes, and whether the "Wi-Fi only" setting allows a download right now. */
+        @JavascriptInterface fun modelInfo(): String {
+            val lang = store.speechLang
+            val dir = Models.existing(applicationContext, lang)
+            return JSONObject()
+                .put("lang", lang)
+                .put("label", if (lang == "en") "English (India)" else "Hindi / Hinglish")
+                .put("ready", dir != null)
+                .put("bundled", Models.bundled(applicationContext, lang))
+                .put("bytes", if (dir != null) Models.bytes(dir) else 0L)
+                .put("part", Models.partBytes(applicationContext, lang))
+                .put("expectedMB", Models.expectedMB(lang))
+                .put("wifiOnly", store.wifiOnly)
+                .put("onWifi", onWifi())
+                .toString()
+        }
+
         @JavascriptInterface fun downloadModel() {
             val lang = store.speechLang
+            if (!networkOk()) {
+                js("window.lvModelDone&&lvModelDone(false,'Wi-Fi only is on. Connect to Wi-Fi or turn it off in Settings.')")
+                return
+            }
             Thread {
                 try {
-                    Models.ensure(applicationContext, lang) { p -> js("window.lvModelProgress&&lvModelProgress($p)") }
+                    Models.ensure(applicationContext, lang) { p, done, total ->
+                        js("window.lvModelProgress&&lvModelProgress($p,$done,$total)")
+                    }
                     js("window.lvModelDone&&lvModelDone(true,'')")
                 } catch (e: Throwable) {
                     js("window.lvModelDone&&lvModelDone(false," + JSONObject.quote(e.message ?: "download failed") + ")")
                 }
             }.start()
         }
+
+        /** Deletes the chosen language's offline model. It can be downloaded again. */
+        @JavascriptInterface fun deleteModel(): Boolean =
+            try { Models.delete(applicationContext, store.speechLang) } catch (e: Throwable) { false }
 
         @JavascriptInterface fun setClass(id: String, cls: Int) = store.setClass(id, cls)
         @JavascriptInterface fun deleteItem(id: String) = store.delete(id)
@@ -1503,7 +1562,7 @@ class MainActivity : AppCompatActivity() {
             try {
                 val j = JSONObject(json)
                 val f = JSONObject()
-                for (k in listOf("folder", "tags", "fav", "q")) if (j.has(k)) f.put(k, j.get(k))
+                for (k in listOf("folder", "tags", "fav", "q", "pinned")) if (j.has(k)) f.put(k, j.get(k))
                 store.update(id, f)
             } catch (e: Exception) { }
         }
@@ -1709,7 +1768,7 @@ class MainActivity : AppCompatActivity() {
             try {
                 val j = JSONObject(json)
                 val f = JSONObject()
-                for (k in listOf("title", "summary", "points", "terms", "why")) if (j.has(k)) f.put(k, if (k == "terms" && j.optJSONArray(k) != null) cleanTerms(j.optJSONArray(k)!!) else j.get(k))
+                for (k in listOf("title", "summary", "points", "terms", "why", "tags", "pinned")) if (j.has(k)) f.put(k, if (k == "terms" && j.optJSONArray(k) != null) cleanTerms(j.optJSONArray(k)!!) else j.get(k))
                 f.put("ai", 1).put("aiErr", 0).put("edited", 1)
                 store.update(id, f)
             } catch (e: Exception) { }

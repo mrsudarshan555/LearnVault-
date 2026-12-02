@@ -44,6 +44,15 @@ with sync_playwright() as p:
     check(pg.query_selector('[data-a="sample"]') is not None,'home offers first note for a new user')
     load(); pg.evaluate("engSheet('local')"); pg.wait_for_timeout(200)
     check('model' in pg.inner_text('body').lower(),'phone option explains the model')
+    # page 9: pin and tags
+    load(); pg.evaluate("S.notes=[{id:'p1',title:'Tagged note',body:'b',t:Date.now(),tags:['polity','gs2'],pinned:false}];NTAGS=[];render();pg('allnotes')"); pg.wait_for_timeout(200)
+    check(pg.query_selector('[data-a="pin:note:p1"]') is not None,'notes list has a pin button')
+    pg.click('[data-a="pin:note:p1"]'); pg.wait_for_timeout(200)
+    check('Pinned' in pg.inner_text('body'),'pinned note moves to the Pinned section')
+    check(pg.evaluate("S.notes[0].pinned===true"),'pin is saved on the note')
+    check(pg.query_selector('[data-a="ntag:polity"]') is not None,'tag chips appear above the notes list')
+    pg.click('[data-a="ntag:gs2"]'); pg.wait_for_timeout(200)
+    check('Tagged note' in pg.inner_text('body') and pg.evaluate("NTAGS.join(',')")=='gs2','tag chip filters the notes list')
     # every page: click first buttons
     load(); pages=pg.evaluate("Object.keys(PGS)")
     for k in pages:

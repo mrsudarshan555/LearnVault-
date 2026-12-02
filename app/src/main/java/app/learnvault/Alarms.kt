@@ -93,6 +93,8 @@ object Alarms {
             (count - 1) * step
         } else return err("give 'to' (the last alarm time) or 'count' (how many alarms, 1 to $MAX_SERIES)")
         val perDay = span / step + 1
+        val rise = AlarmRamp.jsonRise(j)
+        if (rise == AlarmRamp.INVALID) return err("rise_seconds must be 15, 30 or 60")
 
         val daysIn = j.optJSONArray("days")
         val dset = ArrayList<Int>()
@@ -147,6 +149,7 @@ object Alarms {
                 }
                 o.put("id", id); id++
                 o.put("label", label).put("speak", speak)
+                if (rise > 0) o.put("rise", rise)
                 list.put(o); made++
             }
         }
@@ -170,6 +173,8 @@ object Alarms {
         val m = minutes(time)
         val label = j.optString("label").trim().take(60)
         val speak = j.optString("speak").trim().take(240)
+        val rise = AlarmRamp.jsonRise(j)
+        if (rise == AlarmRamp.INVALID) return err("rise_seconds must be 15, 30 or 60")
         val now = System.currentTimeMillis()
         val a = JSONObject()
         if (j.has("at")) { a.put("at", j.optLong("at")) }
@@ -196,6 +201,7 @@ object Alarms {
         val id = sp(ctx).getInt(NEXT, 1); sp(ctx).edit().putInt(NEXT, id + 1).apply()
         a.put("id", id).put("label", label).put("speak", speak)
         if (j.optBoolean("snooze")) a.put("snooze", true)
+        if (rise > 0) a.put("rise", rise)                         // soft start; no field = full volume at once (also every alarm saved before)
         val list = all(ctx).put(a); put(ctx, list)
         scheduleNext(ctx)
         AlarmVoice.prepareAsync(ctx)
@@ -240,6 +246,11 @@ object Alarms {
         if (j.has("label")) a.put("label", j.optString("label").trim().take(60))
         if (j.has("speak")) a.put("speak", j.optString("speak").trim().take(240))
         if (j.has("paused")) a.put("paused", j.optBoolean("paused"))
+        if (j.has("gentle") || j.has("rise_seconds")) {
+            val r = AlarmRamp.jsonRise(j)
+            if (r == AlarmRamp.INVALID) return err("rise_seconds must be 15, 30 or 60")
+            if (r > 0) a.put("rise", r) else a.remove("rise")
+        }
         if (j.optBoolean("skip_next")) {
             if ((a.optJSONArray("days")?.length() ?: 0) == 0) return err("skip_next works only for a repeating alarm")
             val nt = nextTime(a, now) ?: return err("this alarm has no next ring")
@@ -277,7 +288,8 @@ object Alarms {
             val nextS = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(t))
             out.put(JSONObject().put("id", x.optInt("id")).put("time", x.optString("time").ifBlank { nextS.substring(11) }).put("label", x.optString("label"))
                 .put("kind", if (x.has("at")) "timer" else if ((x.optJSONArray("days")?.length() ?: 0) > 0) "repeating" else "one-time")
-                .put("repeats_days", x.optJSONArray("days") ?: JSONArray()).put("paused", x.optBoolean("paused")).put("next", nextS))
+                .put("repeats_days", x.optJSONArray("days") ?: JSONArray()).put("paused", x.optBoolean("paused")).put("next", nextS)
+                .put("gentle", x.optInt("rise", 0) > 0).put("rise_seconds", x.optInt("rise", 0)))
         }
         return out
     }
@@ -347,14 +359,16 @@ object Alarms {
         if (x == null) return
         val label = x.optString("label")
         val speak = x.optString("speak").ifBlank { AlarmVoice.sentence(ctx, label, "") }
-        AlarmService.start(ctx, label.ifBlank { AlarmVoice.words(ctx).alarm }, x.optString("time"), speak)
+        AlarmService.start(ctx, label.ifBlank { AlarmVoice.words(ctx).alarm }, x.optString("time"), speak, x.optInt("rise", 0))
         // a one-time alarm that just rang is finished
         if (x.has("at") || x.optString("date").isNotBlank()) { val l = all(ctx); val k = JSONArray(); for (i in 0 until l.length()) if (l.getJSONObject(i).optInt("id") != id) k.put(l.getJSONObject(i)); put(ctx, k) }
     }
 
     /** "5 minutes later": a hidden one-time copy. */
-    fun snooze(ctx: Context, label: String, speak: String, minutes: Int = 5) {
-        set(ctx, JSONObject().put("at", System.currentTimeMillis() + minutes * 60_000L).put("label", label).put("speak", speak).put("snooze", true))
+    fun snooze(ctx: Context, label: String, speak: String, minutes: Int = 5, rise: Int = 0) {
+        val j = JSONObject().put("at", System.currentTimeMillis() + minutes * 60_000L).put("label", label).put("speak", speak).put("snooze", true)
+        if (rise > 0) j.put("rise_seconds", rise)               // the same soft start again after "5 minutes later"
+        set(ctx, j)
     }
 }
 

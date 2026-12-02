@@ -65,21 +65,27 @@ object Tracker {
         if (worker?.isAlive == true) return
         worker = Thread {
             val st = Store(app)
-            while (true) {
-                val job = q.poll(60, TimeUnit.SECONDS) ?: if (on) continue else break
-                val pcm = job.first; val mid = job.second
-                try {
-                    val lang = st.speechLang
-                    if (tr == null || trLang != lang) {
-                        tr?.close(); tr = null
-                        Models.existing(app, lang)?.let { tr = VoskTranscriber(it); trLang = lang }
-                    }
-                    val t = tr
-                    if (t == null) { msg = "Download the speech model first"; onChange?.invoke(); java.util.Arrays.fill(pcm, 0); continue }
-                    val seconds = pcm.size / 16000
-                    val text = t.transcribe(pcm, 16000).trim()
-                    if (text.length >= 8 && text.split(Regex("\\s+")).size >= 3) record(app, st, text, seconds, mid)
-                } catch (e: Throwable) { msg = "Could not turn speech into text"; onChange?.invoke() }
+            try {
+                while (true) {
+                    val job = q.poll(60, TimeUnit.SECONDS) ?: if (on) continue else break
+                    val pcm = job.first; val mid = job.second
+                    try {
+                        val lang = st.speechLang
+                        if (tr == null || trLang != lang) {
+                            tr?.close(); tr = null; trLang = ""
+                            Models.existing(app, lang)?.let { tr = VoskTranscriber(it); trLang = lang }
+                        }
+                        val t = tr
+                        if (t == null) { msg = "Download the speech model first"; onChange?.invoke(); java.util.Arrays.fill(pcm, 0); continue }
+                        val seconds = pcm.size / 16000
+                        val text = t.transcribe(pcm, 16000).trim()
+                        if (text.length >= 8 && text.split(Regex("\\s+")).size >= 3) record(app, st, text, seconds, mid)
+                    } catch (e: Throwable) { msg = "Could not turn speech into text"; onChange?.invoke() }
+                }
+            } finally {
+                // only one speech model stays in memory, and it is freed when tracking stops
+                try { tr?.close() } catch (e: Throwable) { }
+                tr = null; trLang = ""
             }
         }.also { it.isDaemon = true; it.start() }
     }

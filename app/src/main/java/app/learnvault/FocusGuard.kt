@@ -83,6 +83,7 @@ object FocusGuard {
         val on = o.optBoolean("on", false) && !due(o, System.currentTimeMillis())
         return JSONObject().put("on", on).put("paused", o.optBoolean("paused", false)).put("until", o.optLong("until", 0L))
             .put("strict", o.optBoolean("strict", false)).put("study", o.optBoolean("study", false)).put("allow", o.optJSONArray("allow") ?: JSONArray())
+            .put("src", o.optString("src", ""))      // "bed" = started by Bedtime
     }
 
     private fun homePkgs(ctx: Context): Set<String> {
@@ -162,7 +163,7 @@ object FocusGuard {
         val strict = n.optBoolean("strict")
         val el = SystemClock.elapsedRealtime()
         val o = JSONObject().put("on", true).put("paused", false).put("until", until).put("el0", el).put("elu", el + (until - now))
-            .put("strict", strict).put("yt", n.optBoolean("yt")).put("uninst", false)
+            .put("strict", strict).put("yt", n.optBoolean("yt")).put("uninst", false).put("src", n.optString("src", ""))
             .put("notif", n.optBoolean("notif")).put("home", n.optBoolean("home")).put("qs", n.optBoolean("qs"))
             .put("study", n.optBoolean("study") && (n.optJSONArray("allow")?.length() ?: 0) > 0).put("allow", n.optJSONArray("allow") ?: JSONArray())
         write(app, o)
@@ -215,7 +216,11 @@ object FocusGuard {
         val o = fresh(app)
         if (!o.optBoolean("on", false)) return
         val now = System.currentTimeMillis()
-        if (due(o, now)) { stop(app); post(app, "Focus session finished", "Well done. Your focus rules are off now.") }
+        if (due(o, now)) {
+            stop(app)
+            if (o.optString("src", "") == "bed") { try { Bedtime.morning(app) } catch (e: Throwable) { } }      // a Bedtime lock ends with the morning note, not "Focus session finished"
+            else post(app, "Focus session finished", "Well done. Your focus rules are off now.")
+        }
         else if (o.optLong("until", 0L) <= now) schedule(app, now + 60_000L)      // strict and the phone clock was moved: look again in a minute
     }
 
@@ -254,6 +259,25 @@ object FocusGuard {
                 .setContentTitle(title).setContentText(text)
                 .setContentIntent(open).setAutoCancel(true).setVibrate(longArrayOf(0, 300, 150, 300)).build()
             nm.notify(4411, n)
+        } catch (e: Throwable) { }
+    }
+
+    /**
+     * Count-up focus (Stopwatch): one quiet ongoing notification. While it runs, the PHONE draws the counting clock (a chronometer that starts at [base]),
+     * so it stays right if the app is closed or killed. [base] = now minus the focused time so far. While paused or on a break there is no clock, only [text].
+     * Pass on = false to remove it.
+     */
+    fun countNote(ctx: Context, on: Boolean, base: Long, text: String, running: Boolean) {
+        try {
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (!on) { nm.cancel(4415); return }
+            if (android.os.Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(android.app.NotificationChannel("lv_focus_count", "Focus count-up", NotificationManager.IMPORTANCE_LOW))
+            val open = PendingIntent.getActivity(ctx, 4415, ctx.packageManager.getLaunchIntentForPackage(ctx.packageName), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val b = androidx.core.app.NotificationCompat.Builder(ctx, "lv_focus_count").setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle("Focus: counting up").setContentText(text.take(80))
+                .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setCategory(androidx.core.app.NotificationCompat.CATEGORY_PROGRESS)
+            if (running && base > 0L) b.setWhen(base).setShowWhen(true).setUsesChronometer(true) else b.setShowWhen(false).setUsesChronometer(false)
+            nm.notify(4415, b.build())
         } catch (e: Throwable) { }
     }
 

@@ -1,3 +1,18 @@
+# Page 1 (Admin custom provider) — COMPLETE
+- Worker `worker_admin_v2.js`: Admin me custom provider ka Base URL + API key seedhe dal sakte ho. Key D1 ke `ai_providers.api_key` me jaati hai (column apne-aap banta hai), browser ko sirf last 4 dikhte hain, purane Cloudflare Secrets fallback chalte hain. SSRF ke liye sirf public `https://` allowed.
+- Save ke baad **Fetch models** se provider ki list aati hai; search + multi-select + ek saath bulk routes (Plans/Order/Used for/pictures), manual model fallback, Test button, demo mock sab hai. Details: `README-PAGE-1-COMPLETE.md`.
+- Ab Page 2 (`page-prompts/02-google-photo-sabko-dikhe-avatar-hatao.md`) shuru karo. Page 1 dobara mat chhedo.
+
+# Page 2 (Google photo sabko dikhe, avatar system hatao) — COMPLETE
+- Google account ki photo ab feed, comments, messages, profile aur admin sab jagah dikhti hai; photo na ho to naam ke pehle akshar ka rangeen circle. Avatar picker aur purana avatar system hata diya. Photo server par sync/delete hoti hai. Note: `PHASE-page2-google-photo.md`.
+- Ab Page 3 (`page-prompts/03-twitter-jaisa-profile.md`) shuru karo.
+
+# Page 3 (Twitter jaisa profile) — COMPLETE (code)
+- Full profile: banner, badi photo, @username, bio, city, joined, followers/following list, Follow/Message, ⋯ me Block/Unblock + Report, Edit profile. Posts/Replies/Media/Saved tabs 20-20 ke pagination ke saath; private/blocked profile par sahi message; back button aur Android back dono chalte hain.
+- Worker: user profile, user posts/replies, followers/following, profile edit, report-user endpoints; privacy/block rules. Admin Users me "View profile" — saari posts/comments ek jagah, hide/delete + delete comment.
+- Checks: `node --check` worker/community2/chaaron index.html scripts OK; `tests/tools_check.py` → "32 टूल जाँचे, 0 समस्या". Playwright tests phone par dependency missing ki wajah se nahi chale. GitHub build aur phone par manual check baaki hai. Note: `PHASE-page3-twitter-profile.md`.
+- Ab Page 4 (`page-prompts/04-mindful-launch.md`) shuru karo.
+
 # LearnVault v4.76
 - अलार्म: फ़ोन की घड़ी या टाइमज़ोन बदलने पर (और Android 12+ में "exact alarms" की अनुमति वापस मिलने पर) सारे अलार्म, कार्यक्रम, लॉक और फ़ोकस दोबारा सेट होते हैं (पहले सिर्फ़ रीबूट पर होता था)। Alarms.kt का समय-लेखन अब Locale.US में (अरबी/फ़ारसी अंकों वाले फ़ोन पर "06:00" बिगड़ सकता था)।
 - ऐप क्रैश: WebView का renderer फ़ोन मार दे (कम RAM) तो ऐप क्रैश होता था; अब स्क्रीन अपने-आप दोबारा बनती है (onRenderProcessGone)।
@@ -162,7 +177,32 @@ Audio से अपने-आप ट्रैकिंग, AI सारांश
 ## v4.68 (also: the model is fetched again quietly at launch if it is missing)
 - Bottom bar order: Home, Library, Community. "Notes" tab is now called Library.
 - Onboarding: goal AND the notes language must be chosen (the screen shakes and shows what is missing); the privacy tick was already required.
-- The speech model (about 40 MB) is no longer packed into the APK. The one for the chosen language downloads quietly in the background right after the language is picked (Wi-Fi/data note added to the Privacy Policy). Expect the APK to be about 40 MB smaller.
+- The speech model (about 42 MB for Hindi, 36 MB for English) is no longer packed into the APK. The one for the chosen language downloads quietly in the background right after the language is picked (Wi-Fi/data note added to the Privacy Policy). Expect the APK to be about 40 MB smaller.
 
 ## v4.69
 - Transcript card: the export button now says "Save as <your format>" (PDF, Article, Markdown or text) and uses the format chosen in Settings.
+
+## v4.70 – Mindful Launch (Page 4)
+- जिन ऐप को "Lock these apps" में चुना है, उन्हें खोलने से पहले पूरी स्क्रीन पर एक pause आता है: साँस लेने वाला गोला, 5/10/15 सेकंड की उल्टी गिनती, "तुम इसे क्यों खोल रहे हो?", आपका goal, और आज खोलने की गिनती।
+- "वापस जाओ" घर भेजता है; "फिर भी खोलो" गिनती पूरी होने पर चालू होता है और 2/5/10 मिनट का free pass देता है। Back से pause बच नहीं सकता।
+- Phone lock, focus session या study lock चलते समय यह pause नहीं आता। गिनती सिर्फ़ फ़ोन पर रहती है।
+- सेटिंग "Lock these apps" पेज के ऊपर Mindful Launch card में है; ऐप सूची वही रहती है, अलग सूची नहीं।
+- Accessibility का विवरण और Privacy Policy में इसके इस्तेमाल की एक पंक्ति जोड़ी गई है। कोड लिखा है, GitHub build और फ़ोन पर जाँचना बाक़ी है।
+
+## Page 5 — Bedtime mode (code written)
+`Bedtime.kt` (naya), `FocusGuard.kt` (`src` field, morning note), `Reminder.kt` (BootReceiver), `MainActivity.kt` (bridge), `AndroidManifest.xml` (`BedtimeReceiver`), `index.html` (Bedtime card + page). Details: `PHASE-page5-bedtime.md`. GitHub build aur phone par jaanch baaki.
+
+## Page 6 — Count-up focus (code written)
+Stopwatch me rest suggestion (25/50/90), notification me chalti ginti (`FocusGuard.countNote`), AI tool `start_countup` (ab 33 tool), `get_progress` me `focus_minutes`. Details: `PHASE-page6-count-up-focus.md`. GitHub build aur phone par jaanch baaki.
+
+## Page 7 — Daily summary (code written)
+Roz tay samay par notification (3 line) + pura saar pannaa (Settings > Reminders > Daily summary): focus mins aur goal %, notes, videos/reels, Revise sahi/total, streak, kal ke sawaal. AI line alag switch (default Off, sirf ginti jaati hai). `DailySummary.kt`, AI tool `get_daily_summary` (ab 34 tool). Details: `PHASE-page7-daily-summary.md`. GitHub build aur phone par jaanch baaki.
+
+## Page 8 — Alarm soft start (code written)
+Alarm ab dheere (10% se 100%, 15/30/60 sec) bajna shuru kar sakta hai: `AlarmRamp.kt`, `AlarmService.kt`, `Alarms.kt` (`rise`), alarm form me chunav, AI tools `set_alarm`/`set_alarm_series`/`update_alarm` me `gentle` + `rise_seconds`. Default foran poori awaaz. Tool ginti 34. Details: `PHASE-page8-alarm-soft-start.md`. GitHub build aur phone par jaanch baaki.
+
+## Page 9 — Notes tag aur pin (code written)
+Har note par pin (5 tak, list me upar "Pinned" section) aur apne tags (chhote akshar, max 8, most-used chips, multi-tag AND filter, `#tag` search, rename/delete sab notes par). Backup/restore/export me tags + pinned. AI: `save_new_note`/`update_note` me `tags`+`pinned`, `search_notes` me `tag`, `read_note` me dono. Tool ginti 34. Details: `PHASE-page9-notes-tag-pin.md`. GitHub build aur phone par jaanch baaki.
+
+## Page 10 — Offline Hindi STT (code written)
+Hindi ke liye official Vosk small model `vosk-model-small-hi-0.22` (42 MB) aur Indian English ke liye `vosk-model-small-en-in-0.4` (36 MB). `Transcriber.kt` me resume (HTTP Range), %+MB progress, file check, delete; `MainActivity.kt` me model info/delete + Wi-Fi-only check; `Tracker.kt` me ek waqt par ek hi model memory me aur tracking band hone par free. Settings me "Offline speech model" row (ready/space/delete), download sheet me MB aur resume. Audio ab bhi sirf memory me rehta hai, save/upload nahi hota. Tool ginti 34. Details: `PHASE-page10-offline-hindi-stt.md`. GitHub build aur phone par jaanch baaki.
