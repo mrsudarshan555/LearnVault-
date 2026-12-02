@@ -38,3 +38,9 @@
 ## Maan liya
 - Hindi small model ka official naam `vosk-model-small-hi-0.22` aur size lagbhag 42 MB hai; English India ke liye `vosk-model-small-en-in-0.4` lagbhag 36 MB.
 - Download background thread me chalta hai jab app process zinda ho. App force-stop hone par adhoora `.part` bacha rehta hai aur agle launch par resume hota hai.
+
+## Audit (v4.80 ke baad)
+- Sab 7 test suite chale: tools_check 34/0, tools_behaviour bad 0, smoke 0, srs_check 0, alarm_ramp_check 0, offline_stt_check 0, secure_assets_check 0. JS (teeno inline + community2 + worker) aur Python syntax OK, Kotlin brackets aur manifest classes mili.
+- Test ki do galtiyan theek ki (tools_behaviour: pin-warning wala test aur setFields ka argument padhna). App ka code nahi badla.
+- Transcriber.unzip me zip-slip jaanch ko saf kiya (folder naam ka prefix dhoka na de).
+- Vosk site par `vosk-model-small-hi-0.22` (42M) aur `vosk-model-small-en-in-0.4` (36M) ke naam/size milaye.

@@ -219,6 +219,7 @@ class AskBubbleService : Service() {
     private fun forwardTool(id: String, name: String, args: JSONObject) {
         try {
             startActivity(Intent(this, MainActivity::class.java).setAction(ACTION_TOOL)
+                .putExtra(MainActivity.EXTRA_TOOL_TOKEN, MainActivity.newToolToken())
                 .putExtra("tid", id).putExtra("tname", name).putExtra("targs", args.toString())
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         } catch (e: Throwable) {

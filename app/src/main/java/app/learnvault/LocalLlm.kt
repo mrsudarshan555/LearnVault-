@@ -17,6 +17,7 @@ import java.net.URL
 object LocalLlm {
     const val MODEL_URL = "https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/resolve/main/Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv1280.task"
     private const val MIN_BYTES = 800L * 1024 * 1024
+    private const val MAX_BYTES = 2_500_000_000L         // a broken server must not fill the phone
     private const val MAX_INPUT_CHARS = 1800            // the model's window is small: a long transcript is cut
 
     @Volatile var progress = -1          // -1 = not downloading, 0..100 while downloading
@@ -48,6 +49,7 @@ object LocalLlm {
             try {
                 val p = part(ctx)
                 var have = if (p.exists()) p.length() else 0L
+                if (have > MAX_BYTES) { p.delete(); have = 0L }
                 val c = URL(MODEL_URL).openConnection() as HttpURLConnection
                 c.connectTimeout = 20000; c.readTimeout = 30000
                 if (have > 0) c.setRequestProperty("Range", "bytes=$have-")
@@ -56,17 +58,20 @@ object LocalLlm {
                 if (code != 200 && code != 206) { error = "download http $code"; return@Thread }
                 if (code == 200) have = 0L
                 val total = have + c.contentLengthLong
+                if (total > MAX_BYTES) { error = "download too large"; p.delete(); return@Thread }
                 FileOutputStream(p, have > 0).use { out ->
                     c.inputStream.use { ins ->
                         val buf = ByteArray(64 * 1024); var got = have
                         while (true) {
                             val n = ins.read(buf); if (n < 0) break
-                            out.write(buf, 0, n); got += n
+                            got += n
+                            if (got > MAX_BYTES) throw java.io.IOException("model download is too large")
+                            out.write(buf, 0, n)
                             if (total > 0) progress = (got * 100 / total).toInt().coerceIn(0, 99)
                         }
                     }
                 }
-                if (p.length() >= MIN_BYTES) { file(ctx).delete(); p.renameTo(file(ctx)); progress = 100 } else error = "download too small"
+                if (p.length() >= MIN_BYTES && p.length() <= MAX_BYTES) { file(ctx).delete(); p.renameTo(file(ctx)); progress = 100 } else error = "download too small"
             } catch (e: Throwable) { error = "download stopped, it will continue next time" }
             finally { running = false; if (!ready(ctx)) progress = -1 }
         }.start()

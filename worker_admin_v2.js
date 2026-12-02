@@ -301,9 +301,26 @@ async function verifyGoogle(env, idToken) {
 }
 
 async function readJson(request, max) {
+  const lim = max || 20000;
   const len = parseInt(request.headers.get("content-length") || "0", 10);
-  if (len > (max || 20000)) return null;
-  try { return await request.json(); } catch (e) { return null; }
+  if (len > lim) return null;
+  try {
+    const reader = request.body && request.body.getReader();
+    if (!reader) return await request.json();
+    let total = 0;
+    const chunks = [];
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > lim) { try { await reader.cancel(); } catch (e) { } return null; }
+      chunks.push(value);
+    }
+    const all = new Uint8Array(total);
+    let off = 0;
+    for (const c of chunks) { all.set(c, off); off += c.byteLength; }
+    return JSON.parse(new TextDecoder().decode(all));
+  } catch (e) { return null; }
 }
 
 // Profile photo links (Google account pictures only). Table user_photo comes from schema-photo.sql; until it is run, everything still works without photos.
@@ -991,7 +1008,7 @@ async function community(request, env, url, path) {
   // Only works when the Worker has the text variable TEST_MODE = 1. Remove that variable when real payments go live.
   if (m === "POST" && path === "/account/plan") {
     if (String(env.TEST_MODE || "") !== "1") return json({ error: "not_allowed" }, 403);
-    let b = {}; try { b = await request.json(); } catch (e) { }
+    let b = await readJson(request, 4000) || {};
     const p = String(b.plan || "free").toLowerCase();
     if (!["free", "monthly", "yearly", "pro"].includes(p)) return json({ error: "bad_plan" }, 400);
     try { await env.DB.prepare("UPDATE users SET plan=?2 WHERE uid=?1").bind(uid, p).run(); }
@@ -1004,7 +1021,7 @@ async function community(request, env, url, path) {
   // Real payments: the app sends the Google Play purchase token; we ask Google if it is a live subscription, then set the plan.
   // Needs the Worker secrets PLAY_SA_JSON (the service-account JSON from Google Cloud) and PLAY_PACKAGE (app.learnvault).
   if (m === "POST" && path === "/account/verify-purchase") {
-    let b = {}; try { b = await request.json(); } catch (e) { }
+    let b = await readJson(request, 4000) || {};
     if (b.none) { try { await env.DB.prepare("UPDATE users SET plan='free' WHERE uid=?1").bind(uid).run(); } catch (e) { } return json({ ok: true, plan: "free" }, 200); }
     const PRODUCT_PLAN = { lv_monthly: "monthly", lv_yearly: "yearly", lv_pro: "pro" };
     const plan = PRODUCT_PLAN[String(b.productId || "")];

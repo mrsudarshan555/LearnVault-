@@ -13,6 +13,13 @@
 - Checks: `node --check` worker/community2/chaaron index.html scripts OK; `tests/tools_check.py` → "32 टूल जाँचे, 0 समस्या". Playwright tests phone par dependency missing ki wajah se nahi chale. GitHub build aur phone par manual check baaki hai. Note: `PHASE-page3-twitter-profile.md`.
 - Ab Page 4 (`page-prompts/04-mindful-launch.md`) shuru karo.
 
+# LearnVault v4.80
+- साथी चैट अब सिर्फ़ नोट्स तक सीमित नहीं: सामान्य सवालों के पूरे, आसान भाषा वाले जवाब देता है। नोट्स हों तो उनसे जवाब + हवाला देता है, न हों तो सामान्य ज्ञान से। पिछली बातें याद रहती हैं (follow-up), जवाब पहले से ज़्यादा विस्तृत, और “New chat” से नई बातचीत। जाँच: `gradle :app:assembleDebug` सफल; फ़ोन पर बातचीत की manual जाँच बाक़ी।
+- Dark mode: फ़ोन के system dark में भी Community, chat preview, mini player, banner और lock screens के रंग अब ठीक; गहरा भूरा-काला palette, pure black नहीं।
+- रफ़्तार: logo/icon अब WebP (कुल ~30 KB, पहले ~318 KB), पूरी स्क्रीन वाला blur हटाया, screen transition हल्का। `tests/secure_assets_check.py` जोड़ा।
+- APK सुरक्षा: `index.html`, `community2.js`, `logo.webp`, `ai_assistant_icon.webp` अब AES-GCM encrypted `.bin` से चलते हैं और originals APK से बाहर रहते हैं (`androidResources.ignoreAssetsPatterns`)। `tools/pack_assets.py` से दोबारा encrypt करें। Caveat: key APK के अंदर है, यह casual extraction रोकता है, तय reverse engineering नहीं।
+- Build: Android SDK 36 के साथ Termux पर debug APK बना (46 MB, `isMinifyEnabled = false`)। GitHub Actions build और फ़ोन पर runtime जाँच बाक़ी।
+
 # LearnVault v4.76
 - अलार्म: फ़ोन की घड़ी या टाइमज़ोन बदलने पर (और Android 12+ में "exact alarms" की अनुमति वापस मिलने पर) सारे अलार्म, कार्यक्रम, लॉक और फ़ोकस दोबारा सेट होते हैं (पहले सिर्फ़ रीबूट पर होता था)। Alarms.kt का समय-लेखन अब Locale.US में (अरबी/फ़ारसी अंकों वाले फ़ोन पर "06:00" बिगड़ सकता था)।
 - ऐप क्रैश: WebView का renderer फ़ोन मार दे (कम RAM) तो ऐप क्रैश होता था; अब स्क्रीन अपने-आप दोबारा बनती है (onRenderProcessGone)।
@@ -152,7 +159,7 @@ Audio से अपने-आप ट्रैकिंग, AI सारांश
 4. APK `app/build/outputs/apk/debug/app-debug.apk` में मिलेगा।
 
 ## ज़रूरी नोट
-यह कोड मैंने यहाँ compile नहीं किया (यहाँ Android SDK और इंटरनेट नहीं है)। HTML का JavaScript मैंने जाँच लिया है। अगर Build में कोई error आए तो उसका टेक्स्ट भेज दो, मैं ठीक कर दूँगा।
+v4.80 को Termux पर Android SDK 36 और Gradle 9.9.3 के साथ `gradle :app:assembleDebug --offline --no-daemon -Dkotlin.compiler.execution.strategy=in-process` से compile किया गया — BUILD SUCCESSFUL। HTML/JavaScript की static जाँच भी होती है। फ़ोन पर पूरा runtime test अभी बाक़ी है; Build में कोई नई error आए तो उसका टेक्स्ट भेज दो।
 
 ## आगे के Phases
 - Phase 2: AI सारांश + Good/Medium/Useless अपने-आप (आपके goal के हिसाब से)
@@ -160,8 +167,9 @@ Audio से अपने-आप ट्रैकिंग, AI सारांश
 - Phase 4: Audio से अपने-आप ट्रैकिंग (Android 10+), Quiz और Revision
 
 # NAMING NOTE (important for any AI/dev reading this)
-- `app/src/main/assets/logo.png` = THE APP LOGO (Notes + orange bag). Used for splash, onboarding, launcher icon.
-- `app/src/main/assets/ai_assistant_icon.png` and `res/drawable-nodpi/ai_assistant_icon.png` = the flower icon of the AI assistant ("Saathi"). It is NOT the app logo. Never use it as the app logo or on the splash screen.
+- `app/src/main/assets/logo.webp` = THE APP LOGO (Notes + orange bag), editing source. App iske encrypted `secure/logo.webp.bin` ko load karta hai. Splash/onboarding/launcher icon ka source `res/` me alag hai.
+- `app/src/main/assets/ai_assistant_icon.webp` = the flower icon of the AI assistant ("Saathi"). It is NOT the app logo. Never use it as the app logo or on the splash screen.
+- `index.html`, `community2.js`, `logo.webp`, `ai_assistant_icon.webp` ke originals APK me नहीं जाते; edit के बाद `python3 tools/pack_assets.py` चलाओ, फिर build करो. Purane `.png` sources bhi APK से बाहर हैं।
 
 ## v4.61 – Focus mode, clearer
 - **Study mode** (Focus sheet → "While you focus"): pick study apps (YouTube, Khan Academy, ...). While a session runs only those apps open, everything else is closed; Shorts / Reels stay closed. The timer screen has an **Open study apps** button.

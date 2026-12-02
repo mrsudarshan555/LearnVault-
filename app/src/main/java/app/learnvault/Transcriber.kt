@@ -39,6 +39,8 @@ object Models {
     const val EN_MB = 36
     private const val MIN_ZIP_BYTES = 10_000_000L
     private const val MIN_FINAL_BYTES = 100_000L
+    private const val MAX_MODEL_BYTES = 300L * 1024 * 1024
+    private const val MAX_ZIP_ENTRIES = 2000
 
     fun url(lang: String) = if (lang == "en") EN else HI
     fun expectedMB(lang: String) = if (lang == "en") EN_MB else HI_MB
@@ -80,12 +82,32 @@ object Models {
     }
 
     private fun unzip(input: java.io.InputStream, root: File) {
+        val rootPath = root.canonicalPath
+        val rootPrefix = rootPath + File.separator
+        var total = 0L
+        var entries = 0
         ZipInputStream(input).use { z ->
             var e = z.nextEntry
             while (e != null) {
+                if (e.name.isBlank()) { e = z.nextEntry; continue }
+                entries++
+                if (entries > MAX_ZIP_ENTRIES) throw SecurityException("too many files in zip")
                 val f = File(root, e.name)
-                if (!f.canonicalPath.startsWith(root.canonicalPath)) throw SecurityException("bad zip")
-                if (e.isDirectory) f.mkdirs() else { f.parentFile?.mkdirs(); f.outputStream().use { z.copyTo(it) } }
+                val dest = f.canonicalPath
+                if (dest != rootPath && !dest.startsWith(rootPrefix)) throw SecurityException("bad zip")
+                if (e.isDirectory) f.mkdirs() else {
+                    f.parentFile?.mkdirs()
+                    f.outputStream().use { out ->
+                        val b = ByteArray(65536)
+                        while (true) {
+                            val n = z.read(b)
+                            if (n < 0) break
+                            total += n
+                            if (total > MAX_MODEL_BYTES) throw java.io.IOException("model zip is too large")
+                            out.write(b, 0, n)
+                        }
+                    }
+                }
                 e = z.nextEntry
             }
         }
@@ -121,7 +143,7 @@ object Models {
         }
         val part = partFile(c, lang)
         // an old half-file (older than 2 days, or absurdly big) is never trusted
-        if (part.exists() && (System.currentTimeMillis() - part.lastModified() > 2L * 86400000L || part.length() > 300L * 1024 * 1024)) part.delete()
+        if (part.exists() && (System.currentTimeMillis() - part.lastModified() > 2L * 86400000L || part.length() > MAX_MODEL_BYTES)) part.delete()
         var tries = 0
         var lastErr: Exception? = null
         while (tries < 4) {
@@ -162,6 +184,7 @@ object Models {
     /** Download that continues where it stopped, if the internet drops. */
     private fun download(url: String, part: File, onProgress: (Int, Long, Long) -> Unit) {
         var have = if (part.exists()) part.length() else 0L
+        if (have > MAX_MODEL_BYTES) { part.delete(); have = 0L }
         val con = URL(url).openConnection() as HttpURLConnection
         con.connectTimeout = 20000; con.readTimeout = 60000
         if (have > 0) con.setRequestProperty("Range", "bytes=$have-")
@@ -171,13 +194,16 @@ object Models {
         if (code == 206 && con.getHeaderField("Content-Range") == null) have = 0L
         if (code == 200) have = 0L                                  // server ignored the range: start again
         val total = if (con.contentLengthLong > 0) have + con.contentLengthLong else -1L
+        if (total > MAX_MODEL_BYTES) { con.disconnect(); part.delete(); throw java.io.IOException("model file is too large") }
         if (total > 0) onProgress((have * 100 / total).toInt(), have, total)
         try {
             java.io.FileOutputStream(part, have > 0).use { o -> con.inputStream.use { i ->
                 val b = ByteArray(65536); var done = have; var last = -1
                 while (true) {
                     val r = i.read(b); if (r < 0) break
-                    o.write(b, 0, r); done += r
+                    done += r
+                    if (done > MAX_MODEL_BYTES) throw java.io.IOException("model file is too large")
+                    o.write(b, 0, r)
                     if (total > 0) { val p = (done * 100 / total).toInt(); if (p != last) { last = p; onProgress(p, done, total) } }
                 }
                 if (total > 0 && done < total) throw java.io.IOException("incomplete download ($done of $total bytes)")

@@ -33,7 +33,9 @@ class Store(ctx: Context) {
             val x = a.getJSONObject(i)
             if (x.optString("url") == o.optString("url") && x.optLong("t") >= day) return false
         }
-        a.put(o); save(a); tell(); return true
+        a.put(o)
+        while (a.length() > MAX_ITEMS) a.remove(0)
+        save(a); tell(); return true
     }
 
     /** The item with this link that was counted today, if any. */
@@ -91,7 +93,18 @@ class Store(ctx: Context) {
         const val PROXY_TAG = "LVPROXY:"
         /** The *Web application* OAuth client ID from Google Cloud (ends with .apps.googleusercontent.com). */
         const val GOOGLE_WEB_CLIENT_ID = "132274309014-m9ncjfnjkdeg611c2g4qubndq4qsn3lj.apps.googleusercontent.com"
+        private const val MAX_ITEMS = 5000
     }
+    /** Unguessable token carried by widget intents, so another app cannot fire them directly. */
+    val actionToken: String
+        get() {
+            var v = sp.getString("action_token", "") ?: ""
+            if (v.length < 32) {
+                v = java.util.UUID.randomUUID().toString() + java.util.UUID.randomUUID().toString()
+                sp.edit().putString("action_token", v).apply()
+            }
+            return v
+        }
     /** A random id for this install (not the phone's identity). The server uses it to count daily use. */
     val installId: String
         get() {

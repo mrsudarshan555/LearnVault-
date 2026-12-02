@@ -48,6 +48,7 @@ class LvWidget : AppWidgetProvider() {
         super.onReceive(ctx, i)
         hook(ctx)
         if (i.action == ACTION_TOGGLE) {
+            if (i.getStringExtra(EXTRA_ACTION_TOKEN) != Store(ctx).actionToken) return
             val st = Store(ctx)
             if (isOn(ctx)) {
                 // stop
@@ -64,6 +65,7 @@ class LvWidget : AppWidgetProvider() {
 
     companion object {
         const val ACTION_TOGGLE = "app.learnvault.WIDGET_TOGGLE"
+        const val EXTRA_ACTION_TOKEN = "app.learnvault.ACTION_TOKEN"
         const val ACT_ASK = "app.learnvault.ASK"
         const val ACT_LINK = "app.learnvault.LINK"
         const val ACT_NOTES = "app.learnvault.NOTES"
@@ -107,7 +109,9 @@ class LvWidget : AppWidgetProvider() {
 
         private fun openApp(ctx: Context, action: String, code: Int): PendingIntent =
             PendingIntent.getActivity(ctx, code,
-                Intent(ctx, MainActivity::class.java).setAction(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), flags())
+                Intent(ctx, MainActivity::class.java).setAction(action)
+                    .putExtra(EXTRA_ACTION_TOKEN, Store(ctx).actionToken)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), flags())
 
         private fun counts(ctx: Context): IntArray {
             val c = IntArray(3)
@@ -166,7 +170,7 @@ class LvWidget : AppWidgetProvider() {
                 rv.setTextColor(R.id.w_trk_t, 0xFFFFFFFF.toInt())
                 rv.setTextViewText(R.id.w_st, if (old) t[9] else t[8])
                 rv.setOnClickPendingIntent(R.id.w_trk, PendingIntent.getBroadcast(ctx, 1,
-                    Intent(ctx, LvWidget::class.java).setAction(ACTION_TOGGLE), flags()))
+                    Intent(ctx, LvWidget::class.java).setAction(ACTION_TOGGLE).putExtra(EXTRA_ACTION_TOKEN, Store(ctx).actionToken), flags()))
             } else {
                 rv.setInt(R.id.w_trk, "setBackgroundResource", R.drawable.w_btn)
                 rv.setImageViewResource(R.id.w_trk_i, R.drawable.w_ic_play)
@@ -179,7 +183,7 @@ class LvWidget : AppWidgetProvider() {
                 } else if (old) {
                     rv.setTextViewText(R.id.w_st, t[6])
                     rv.setOnClickPendingIntent(R.id.w_trk, PendingIntent.getBroadcast(ctx, 1,
-                        Intent(ctx, LvWidget::class.java).setAction(ACTION_TOGGLE), flags()))
+                        Intent(ctx, LvWidget::class.java).setAction(ACTION_TOGGLE).putExtra(EXTRA_ACTION_TOKEN, Store(ctx).actionToken), flags()))
                 } else {
                     rv.setTextViewText(R.id.w_st, t[6])
                     rv.setOnClickPendingIntent(R.id.w_trk, PendingIntent.getActivity(ctx, 3,

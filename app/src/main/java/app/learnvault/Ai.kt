@@ -2,7 +2,10 @@ package app.learnvault
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.InetAddress
 import java.net.URL
 import java.net.URLEncoder
 
@@ -109,7 +112,93 @@ object Ai {
         if (viaProxy(key)) mapOf("authorization" to "Bearer " + SESSION_OF(), "content-type" to "application/json")
         else mapOf("x-goog-api-key" to key, "content-type" to "application/json")
 
-    private fun http(method: String, url: String, headers: Map<String, String>, body: String?, readMs: Int = 45000): Pair<Int, String> {
+    private const val MAX_HTTP_BYTES = 4 * 1024 * 1024
+
+    /** Reads a response with a hard cap, so a broken or hostile server cannot exhaust the phone's memory. */
+    private fun readLimited(stream: InputStream?, max: Int): String {
+        if (stream == null) return ""
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        var total = 0
+        try {
+            while (true) {
+                val n = stream.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > max) { out.write(buf, 0, n - (total - max)); break }
+                out.write(buf, 0, n)
+            }
+        } catch (e: Exception) { }
+        return out.toString(Charsets.UTF_8.name())
+    }
+
+    private fun hostIs(host: String, domain: String): Boolean = host == domain || host.endsWith(".$domain")
+
+    private fun publicV4(b: ByteArray, off: Int): Boolean {
+        val x = b[off].toInt() and 0xff
+        if (x == 0 || x == 10 || x == 127 || x >= 224) return false
+        if (x == 169 && (b[off + 1].toInt() and 0xff) == 254) return false
+        if (x == 172 && (b[off + 1].toInt() and 0xff) in 16..31) return false
+        if (x == 192 && (b[off + 1].toInt() and 0xff) == 168) return false
+        if (x == 100 && (b[off + 1].toInt() and 0xff) in 64..127) return false
+        return true
+    }
+
+    private fun publicAddress(a: InetAddress): Boolean {
+        if (a.isAnyLocalAddress || a.isLoopbackAddress || a.isLinkLocalAddress || a.isSiteLocalAddress || a.isMulticastAddress) return false
+        val b = a.address
+        if (b.size == 4) return publicV4(b, 0)
+        if (b.size == 16) {
+            if ((b[0].toInt() and 0xfe) == 0xfc) return false
+            if ((b[0].toInt() and 0xff) == 0xfe && (b[1].toInt() and 0xc0) == 0x80) return false
+            var zeros = true
+            for (i in 0..11) if (b[i].toInt() != 0) { zeros = false; break }
+            if (zeros) return publicV4(b, 12)                       // ::a.b.c.d
+            val mapped = (0..9).all { b[it].toInt() == 0 } && (b[10].toInt() and 0xff) == 0xff && (b[11].toInt() and 0xff) == 0xff
+            if (mapped) return publicV4(b, 12)                     // ::ffff:a.b.c.d
+        }
+        return true
+    }
+
+    /** Only ordinary public web pages: no localhost, LAN, link-local, metadata addresses or unusual ports. */
+    private fun isPublicHttp(raw: String): Boolean {
+        val u = try { URL(raw) } catch (e: Exception) { return false }
+        if (u.protocol != "http" && u.protocol != "https") return false
+        if (!u.userInfo.isNullOrBlank()) return false
+        if (u.port != -1 && u.port != 80 && u.port != 443) return false
+        val host = u.host ?: return false
+        if (host.isBlank()) return false
+        val addrs = try { InetAddress.getAllByName(host) } catch (e: Exception) { return false }
+        if (addrs.isEmpty()) return false
+        return addrs.all { publicAddress(it) }
+    }
+
+    /** GET for learner-supplied links, following only redirects that stay on public web hosts. */
+    private fun publicGet(url: String, headers: Map<String, String>, readMs: Int = 30000, maxBytes: Int = 1024 * 1024): Pair<Int, String> {
+        var current = url
+        repeat(4) {
+            if (!isPublicHttp(current)) return 403 to ""
+            val c = URL(current).openConnection() as HttpURLConnection
+            try {
+                c.instanceFollowRedirects = false
+                c.requestMethod = "GET"
+                c.connectTimeout = 15000
+                c.readTimeout = readMs
+                headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
+                val code = c.responseCode
+                if (code in 300..399) {
+                    val loc = c.getHeaderField("Location") ?: return code to ""
+                    current = URL(URL(current), loc).toString()
+                    return@repeat
+                }
+                val stream = if (code < 400) c.inputStream else c.errorStream
+                return code to readLimited(stream, maxBytes)
+            } finally { c.disconnect() }
+        }
+        return 508 to ""
+    }
+
+    private fun http(method: String, url: String, headers: Map<String, String>, body: String?, readMs: Int = 45000, maxBytes: Int = MAX_HTTP_BYTES): Pair<Int, String> {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
             c.requestMethod = method
@@ -119,7 +208,7 @@ object Ai {
             if (body != null) { c.doOutput = true; c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) } }
             val code = c.responseCode
             val stream = if (code < 400) c.inputStream else c.errorStream
-            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            val text = readLimited(stream, maxBytes)
             if (code == 401 && url.startsWith(Store.PROXY)) onSignInNeeded()   // session ended or account deleted: back to the sign-in screen
             return code to text
         } finally { c.disconnect() }
@@ -187,7 +276,7 @@ object Ai {
         val path = uri.path ?: ""
         val id = when {
             host == "youtu.be" -> path.trim('/').substringBefore('/')
-            host.endsWith("youtube.com") ->
+            hostIs(host, "youtube.com") ->
                 if (path.startsWith("/shorts/") || path.startsWith("/embed/") || path.startsWith("/live/")) path.split('/').getOrElse(2) { "" }
                 else uri.getQueryParameter("v") ?: ""
             else -> ""
@@ -275,7 +364,7 @@ object Ai {
 
     /** Readable text of any ordinary web page (articles, blogs, docs). Null when the page is empty, needs a login or is built by scripts only. */
     fun pageText(pageUrl: String): String? = try {
-        val (code, html) = http("GET", pageUrl, mapOf("User-Agent" to UA, "Accept-Language" to "en-US,en;q=0.9"), null, 30000)
+        val (code, html) = publicGet(pageUrl, mapOf("User-Agent" to UA, "Accept-Language" to "en-US,en;q=0.9"), 30000, 1024 * 1024)
         if (code != 200) null else {
             var t = html.replace(Regex("(?is)<(script|style|noscript|svg|nav|footer|header|form)[^>]*>.*?</\\1>"), " ")
                 .replace(Regex("(?is)<!--.*?-->"), " ")
@@ -288,7 +377,7 @@ object Ai {
 
     /** Preview image and title of any web page (the same "og:" tags WhatsApp uses for link previews). No key needed. */
     fun ogInfo(pageUrl: String): Pair<String, String>? = try {
-        val (code, html) = http("GET", pageUrl, mapOf("User-Agent" to UA, "Accept-Language" to "en-US,en;q=0.9"), null)
+        val (code, html) = publicGet(pageUrl, mapOf("User-Agent" to UA, "Accept-Language" to "en-US,en;q=0.9"), 30000, 512 * 1024)
         if (code != 200) null else {
             fun meta(p: String): String {
                 val a = Regex("<meta[^>]+(?:property|name)=[\"']" + p + "[\"'][^>]*content=[\"']([^\"']*)[\"']", RegexOption.IGNORE_CASE).find(html)
@@ -423,15 +512,24 @@ object Ai {
         return llmQuick(key, sys, "GOAL: " + goal.take(300), 1200)
     }
 
-    /** Answers a question from the learner's own saved notes. Context is numbered sources. Reply: {"answer","used":[numbers]} */
-    fun ask(key: String, goal: String, mode: String, question: String, context: String): Result {
-        val sys = "You answer a learner's question using ONLY their own saved notes, which are given as numbered sources like [1], [2]. " +
+    /** Chat: helps like a full assistant, uses saved notes when they are relevant, and keeps the thread. Reply: {"answer","used":[numbers]} */
+    fun ask(key: String, goal: String, mode: String, question: String, context: String, history: String = ""): Result {
+        val sys = "You are ${NAME}, the learning partner inside LearnVault, chatting in writing with the learner. " +
+            "Answer like a smart, patient friend: clear, correct and complete. " +
+            "You are NOT limited to the learner's saved notes. When the numbered notes ([1], [2]) contain useful information, use them and put the number after the claim, like [2]; each source starts with its date. " +
+            "When the notes do not contain the answer, say plainly that your saved notes do not cover this, then answer from your own general knowledge and leave used empty. " +
+            "Never invent facts, numbers, dates, quotes or page numbers. If you are unsure, say so. For news, prices, scores or posts that change, say your knowledge may be old. " +
+            "Match the depth to the question. For an explanation or 'samjhao', cover every main part in short paragraphs, define hard words, give a short example or the steps, and end with one useful takeaway. For a simple factual question, answer directly. " +
+            "Use short paragraphs separated by a blank line. No walls of text, filler, hype, emojis or textbook language. " +
+            "For follow-ups, use the earlier conversation to understand words like it, that, isme, usme, aur. " +
+            "When the learner asks WHICH video or note, begin with its exact title, the channel or app, and its date, then one or two sentences on what it said; if several match, give each on its own line. " +
+            "If a source says it is NOT in the time the learner mentioned, tell them plainly that nothing was found for that time and that this is the closest match. " +
             "Reply with ONLY a JSON object, no other text: {\"answer\":\"text\",\"used\":[1,2]}. " +
-            "Write the answer in short paragraphs (blank line between them). After each claim put the number of the source it came from in brackets, like [2]. " +
-            "Each source starts with its date. When the learner asks WHICH video or note, begin with its exact title, the channel or app, and its date, then one or two sentences on what it said; if several match, give each on its own line. If a source says it is NOT in the time the learner mentioned, tell them plainly that nothing was found for that time and that this is the closest match. "+
-            "If the notes do not contain the answer, say so plainly, say what the notes do cover, and leave used empty. Never add facts that are not in the notes. " +
-            "Answer in the same language and script the learner used in the question (any language). ${modeHint(mode)}"
-        val user = "Learner's goal: " + (if (goal.isBlank()) "general learning" else goal) + "\n\nQuestion: " + question.take(500) + "\n\nNotes:\n" + context.take(14000)
+            "Answer in the same language and script the learner used in their latest question (any language). ${modeHint(mode)}"
+        val user = "Learner's goal: " + (if (goal.isBlank()) "general learning" else goal) +
+            (if (history.isBlank()) "" else "\n\nEarlier in this chat:\n" + history.take(6000)) +
+            "\n\nQuestion: " + question.take(1000) +
+            "\n\nSaved notes:\n" + (if (context.isBlank()) "(none found for this question. Answer from general knowledge and leave used empty.)" else context.take(14000))
         return llm(key, sys, user, 6000)
     }
 
@@ -486,7 +584,7 @@ object Ai {
 
     /** Length of a YouTube video in seconds, or 0 when unknown. */
     fun youtubeLength(videoUrl: String): Int = try {
-        val (code, html) = http("GET", videoUrl, mapOf("User-Agent" to UA, "Accept-Language" to "en-US,en;q=0.9", "Cookie" to "CONSENT=YES+1; SOCS=CAI"), null)
+        val (code, html) = publicGet(videoUrl, mapOf("User-Agent" to UA, "Accept-Language" to "en-US,en;q=0.9", "Cookie" to "CONSENT=YES+1; SOCS=CAI"), 30000, 2 * 1024 * 1024)
         if (code != 200) 0 else Regex("\"lengthSeconds\":\"(\\d+)\"").find(html)?.groupValues?.get(1)?.toInt() ?: 0
     } catch (e: Exception) { 0 }
 
@@ -502,13 +600,13 @@ object Ai {
 
     fun youtubeInfo(videoUrl: String): Pair<String, String>? = try {
         val u = "https://www.youtube.com/oembed?format=json&url=" + URLEncoder.encode(videoUrl, "UTF-8")
-        val (code, text) = http("GET", u, emptyMap(), null)
+        val (code, text) = publicGet(u, emptyMap(), 30000, 256 * 1024)
         if (code != 200) null else JSONObject(text).let { it.optString("title") to it.optString("author_name") }
     } catch (e: Exception) { null }
 
     /** Best effort: the real captions (kind "transcript") or else the description (kind "description") of a YouTube video. */
     fun youtubeText(videoUrl: String): Pair<String, String>? = try {
-        val (code, html) = http("GET", videoUrl, mapOf("User-Agent" to UA, "Accept-Language" to "en-US,en;q=0.9"), null)
+        val (code, html) = publicGet(videoUrl, mapOf("User-Agent" to UA, "Accept-Language" to "en-US,en;q=0.9"), 30000, 2 * 1024 * 1024)
         if (code != 200) null else {
             val transcript = try { captions(html) } catch (e: Exception) { null }
             if (!transcript.isNullOrBlank() && transcript.length > 200) "transcript" to transcript.take(14000)
@@ -755,7 +853,7 @@ object Ai {
 {"name":"start_pomodoro","description":"Starts focus rounds with breaks right now ('25 minute focus, 5 minute break, 4 rounds'): sets an alarm at the end of every focus round and every break, each one rings and speaks even with the screen off. The first focus round starts immediately. Tell the learner the plan in one sentence.","parameters":{"type":"OBJECT","properties":{"focus_minutes":{"type":"INTEGER","description":"5 to 120, default 25"},"break_minutes":{"type":"INTEGER","description":"1 to 60, default 5"},"rounds":{"type":"INTEGER","description":"1 to 8, default 4"},"long_break_minutes":{"type":"INTEGER","description":"Optional longer break, 1 to 60, taken after every long_break_every rounds instead of break_minutes"},"long_break_every":{"type":"INTEGER","description":"2 to 8, default 4: a long break after this many rounds"},"label":{"type":"STRING","description":"What they focus on, in the learner's language"},"focus_done_speak":{"type":"STRING","description":"Sentence said when a focus round ends (break time), in the learner's language"},"break_done_speak":{"type":"STRING","description":"Sentence said when a break ends (back to focus)"},"finish_speak":{"type":"STRING","description":"Sentence said when the last round ends"}}}},
 {"name":"remind_about_note","description":"Sets an alarm that rings and says the note's title, to remind the learner to look at that note at a time ('kal shaam 6 baje ye note yaad dilana'). Leave id empty for the note on screen. Same time and date rules as set_alarm.","parameters":{"type":"OBJECT","properties":{"id":{"type":"STRING"},"time":{"type":"STRING","description":"24 hour HH:mm"},"date":{"type":"STRING","description":"yyyy-MM-dd; leave out for the next time this clock time comes"},"days":{"type":"ARRAY","items":{"type":"INTEGER"},"description":"repeat on these weekdays, 1=Monday to 7=Sunday"},"speak":{"type":"STRING","description":"Optional sentence said when it rings"}},"required":["time"]}},
 {"name":"get_revision","description":"Returns how many revision questions are due right now, how many questions and mastered ones there are, the learner recall percent over 30 days and when the next questions come back. Read only.","parameters":{"type":"OBJECT","properties":{}}},
-{"name":"start_countup","description":"Starts a focus session that counts UP from 0 with no end time, on the learner screen, until the learner presses End. Use when the learner wants to study without a fixed time ('start a stopwatch focus', 'I will study, count up', 'count-up focus'). It uses the learner's own focus rules (blocked apps and so on). Pause time and break time are not counted. If a focus session is already running it says so. For a fixed length use set_timer or start_pomodoro.","parameters":{"type":"OBJECT","properties":{"label":{"type":"STRING","description":"What the learner will focus on (optional)"},"milestone_minutes":{"type":"INTEGER","description":"A small rest suggestion every this many minutes: 25, 50 or 90, or 0 for none (optional, the learner's own setting is used when left out)"}}}}, 
+{"name":"start_countup","description":"Starts a focus session that counts UP from 0 with no end time, on the learner screen, until the learner presses End. Use when the learner wants to study without a fixed time ('start a stopwatch focus', 'I will study, count up', 'count-up focus'). It uses the learner's own focus rules (blocked apps and so on). Pause time and break time are not counted. If a focus session is already running it says so. For a fixed length use set_timer or start_pomodoro.","parameters":{"type":"OBJECT","properties":{"label":{"type":"STRING","description":"What the learner will focus on (optional)"},"milestone_minutes":{"type":"INTEGER","description":"A small rest suggestion every this many minutes: 25, 50 or 90, or 0 for none (optional, the learner's own setting is used when left out)"}}}},
 {"name":"start_revision","description":"Opens the revision session (up to 10 due questions, spaced repetition) on the learner screen. Use when the learner asks to revise or to be quizzed on what is due. If nothing is due it says so.","parameters":{"type":"OBJECT","properties":{}}},
 {"name":"get_daily_summary","description":"Returns the learner's day so far: focus minutes and the percent of the daily focus goal, own notes made, videos and reels counted, quiz questions answered and how many were right, the streak of days in a row, and how many quiz questions will be waiting tomorrow. Use for 'aaj ka summary', 'mera din kaisa raha', 'how did I do today'. Read only. For only the videos watched in the last 7 days use get_progress.","parameters":{"type":"OBJECT","properties":{}}},
 {"name":"get_progress","description":"Returns the learner's goal and how many videos they watched today and in the last 7 days (Good, Medium, Useless), plus how many notes are saved.","parameters":{"type":"OBJECT","properties":{}}},

@@ -68,5 +68,16 @@ class ReminderReceiver : BroadcastReceiver() {
 }
 
 class BootReceiver : BroadcastReceiver() {
-    override fun onReceive(c: Context, i: Intent?) { Reminder.schedule(c); StudyPlan.scheduleNext(c); Alarms.scheduleNext(c); LockService.sync(c); try { FocusGuard.onBoot(c) } catch (e: Throwable) { }; try { FocusSched.scheduleNext(c) } catch (e: Throwable) { }; try { Bedtime.fire(c) } catch (e: Throwable) { }; try { DailySummary.fire(c) } catch (e: Throwable) { } }
+    override fun onReceive(c: Context, i: Intent?) {
+        val a = i?.action ?: return
+        // These are protected system broadcasts. A normal app cannot send them, but only these actions may wake this receiver.
+        if (a != Intent.ACTION_BOOT_COMPLETED && a != Intent.ACTION_MY_PACKAGE_REPLACED &&
+            a != Intent.ACTION_TIME_CHANGED && a != Intent.ACTION_TIMEZONE_CHANGED &&
+            a != "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED") return
+        Reminder.schedule(c); StudyPlan.scheduleNext(c); Alarms.scheduleNext(c); LockService.sync(c)
+        try { FocusGuard.onBoot(c) } catch (e: Throwable) { }
+        try { FocusSched.scheduleNext(c) } catch (e: Throwable) { }
+        try { Bedtime.fire(c) } catch (e: Throwable) { }
+        try { DailySummary.fire(c) } catch (e: Throwable) { }
+    }
 }

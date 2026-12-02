@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; connect-src 'self' https: wss:; frame-src 'self' data: blob: about:; object-src 'none'; base-uri 'none'; form-action 'none'"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
 /* titles of videos and notes: plain, easy-to-read font (the decorative one stays for big headings only) */
 .v3res .serif,.ntitle,.itemttl{font-family:var(--sans)!important;font-weight:600;letter-spacing:0}
 .v3res .serif{font-size:16px!important;line-height:1.35}
@@ -10,16 +10,16 @@ html #pg{background:radial-gradient(70% 38% at -5% 48%,rgba(255,196,160,.75),tra
 :root[data-theme="dark"] #pg{background:var(--base)}
 
 /* community: photo avatars come back; dark mode cards */
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .ncard{background:#161616;box-shadow:0 10px 30px rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.08)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .ncard{background:#1C1A17;box-shadow:0 10px 30px rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.08)}
  :root:not([data-theme="light"]) .ncard::after{display:none}
  :root:not([data-theme="light"]) .post{background:none;border:0;box-shadow:none}
- :root:not([data-theme="light"]) .filerow{background:#242424}
- :root:not([data-theme="light"]) .avg .avs{border-color:#161616}}
-:root[data-theme="dark"] .ncard{background:#161616;box-shadow:0 10px 30px rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.08)}
+ :root:not([data-theme="light"]) .filerow{background:#26231F}
+ :root:not([data-theme="light"]) .avg .avs{border-color:#1C1A17}}
+:root[data-theme="dark"] .ncard{background:#1C1A17;box-shadow:0 10px 30px rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.08)}
 :root[data-theme="dark"] .ncard::after{display:none}
 :root[data-theme="dark"] .post{background:none;border:0;box-shadow:none}
-:root[data-theme="dark"] .filerow{background:#242424}
-:root[data-theme="dark"] .avg .avs{border-color:#161616}
+:root[data-theme="dark"] .filerow{background:#26231F}
+:root[data-theme="dark"] .avg .avs{border-color:#1C1A17}
 
 /* edit bar, pencil, talk overlay */
 .circle.on{background:var(--orange);color:#fff}
@@ -163,10 +163,10 @@ svg{vertical-align:middle}
   --good:#2E9E5B;--medium:#F2B705;--useless:#E5484D;--dotline:#d0ccc8;--gs:#86D0A0;--ms:#F5D77A;--us:#F29FA3;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --base:#000;--card:rgba(18,18,18,.96);--ink:#f5f5f5;--grey:#a0a0a0;--soft:#808080;--line:rgba(255,255,255,.1);
-  --ddbg:#1f1f1f;--chip:#1a1a1a;--bar:#2a2a2a;--tool:#1a1a1a;--pill:#f5f5f5;--pilltext:#000;--dotline:#3a3a3a;--gs:#4FA872;--ms:#CDAE4A;--us:#CF6468;color-scheme:dark;}}
-:root[data-theme="dark"]{--base:#000;--card:rgba(18,18,18,.96);--ink:#f5f5f5;--grey:#a0a0a0;--soft:#808080;--line:rgba(255,255,255,.1);
-  --ddbg:#1f1f1f;--chip:#1a1a1a;--bar:#2a2a2a;--tool:#1a1a1a;--pill:#f5f5f5;--pilltext:#000;--dotline:#3a3a3a;--gs:#4FA872;--ms:#CDAE4A;--us:#CF6468;color-scheme:dark}
+  --base:#12110F;--card:rgba(28,26,23,.96);--ink:#F4F1EB;--grey:#ABA49A;--soft:#8E877D;--line:rgba(255,255,255,.12);
+  --ddbg:#24211D;--chip:#211F1C;--bar:#2D2A26;--tool:#211F1C;--pill:#F4F1EB;--pilltext:#12110F;--dotline:#3B3732;--gs:#5EAD7C;--ms:#D4B25C;--us:#D9797D;color-scheme:dark;}}
+:root[data-theme="dark"]{--base:#12110F;--card:rgba(28,26,23,.96);--ink:#F4F1EB;--grey:#ABA49A;--soft:#8E877D;--line:rgba(255,255,255,.12);
+  --ddbg:#24211D;--chip:#211F1C;--bar:#2D2A26;--tool:#211F1C;--pill:#F4F1EB;--pilltext:#12110F;--dotline:#3B3732;--gs:#5EAD7C;--ms:#D4B25C;--us:#D9797D;color-scheme:dark}
 body{background:var(--base);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;overflow-x:hidden}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:60;background:var(--base)}
 #bg{position:fixed;inset:0;z-index:0;background:
@@ -175,8 +175,8 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
   radial-gradient(55% 34% at 108% 66%,rgba(196,226,208,.7),transparent 72%),
   radial-gradient(50% 30% at 45% 62%,rgba(255,236,200,.55),transparent 72%),
   radial-gradient(70% 30% at 0% 104%,rgba(255,222,200,.8),transparent 72%)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #bg,:root:not([data-theme="light"]) .dome{opacity:.1}}
-:root[data-theme="dark"] #bg,:root[data-theme="dark"] .dome{opacity:.1}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #bg,:root:not([data-theme="light"]) .dome{opacity:.16}}
+:root[data-theme="dark"] #bg,:root[data-theme="dark"] .dome{opacity:.16}
 #app{position:relative;z-index:1;max-width:430px;margin:0 auto;min-height:100vh}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
@@ -184,7 +184,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 /* ===== Community, measured from the reference (522 px wide phone). 1 unit q = 1 reference px ===== */
 .screen.cmv{box-sizing:border-box;width:100%;overflow-x:hidden;--q:calc(min(100vw,393px)/522);padding:calc(var(--q)*25) calc(var(--q)*20) 150px calc(var(--q)*18)}
 
-body:has(.cmv) #bg{opacity:0}body:has(.cmv){background:#fff}:root[data-theme="dark"] body:has(.cmv){background:#000}
+body:has(.cmv) #bg{opacity:0}body:has(.cmv){background:#fff}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) body:has(.cmv){background:var(--base)}}:root[data-theme="dark"] body:has(.cmv){background:var(--base)}
 .cmv .cmhd{display:flex;justify-content:space-between;align-items:center;height:calc(var(--q)*64)}
 .cmv h1{font-family:var(--serif);font-weight:400;font-size:calc(var(--q)*35);line-height:1;margin:0}
 .cmv .cmfb{width:calc(var(--q)*64);height:calc(var(--q)*64);border-radius:50%;background:var(--card);display:grid;place-items:center;color:var(--ink);padding:calc(var(--q)*14);box-sizing:border-box;box-shadow:0 2px 12px rgba(0,0,0,.04)}
@@ -225,12 +225,16 @@ body:has(.cmv) #bg{opacity:0}body:has(.cmv){background:#fff}:root[data-theme="da
 .cmv .cmpl{display:flex;align-items:center;justify-content:center;margin-top:calc(var(--q)*14)}.cmv .cmpl .avs{width:calc(var(--q)*24)!important;height:calc(var(--q)*24)!important}
 .cmv .cmempty{color:var(--grey);text-align:center;font-size:14px;padding:30px 20px;background-image:none}
 .cmv .cmcomp{margin-top:calc(var(--q)*34);background-image:none}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .cmv .cmc{background-image:radial-gradient(100% 30% at 98% 0,rgba(214,218,203,.14) 0,transparent 100%),radial-gradient(80% 30% at 52% 0,rgba(248,229,201,.12) 0,transparent 100%)}}
 :root[data-theme="dark"] .cmv .cmc{background-image:radial-gradient(100% 30% at 98% 0,rgba(214,218,203,.14) 0,transparent 100%),radial-gradient(80% 30% at 52% 0,rgba(248,229,201,.12) 0,transparent 100%)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .cmv .cmq{background-image:linear-gradient(100deg,rgba(245,214,200,.16),rgba(212,232,246,.14))}}
 :root[data-theme="dark"] .cmv .cmq{background-image:linear-gradient(100deg,rgba(245,214,200,.16),rgba(212,232,246,.14))}
-:root[data-theme="dark"] .cmv .cmi{background:#222}:root[data-theme="dark"] .cmv .cmft{background:#2a2a2a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .cmv .cmi{background:#24211D}:root:not([data-theme="light"]) .cmv .cmft{background:#2D2A26}}
+:root[data-theme="dark"] .cmv .cmi{background:#24211D}:root[data-theme="dark"] .cmv .cmft{background:#2D2A26}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .cmv .cmplay{background:#fff;color:#000}}
 :root[data-theme="dark"] .cmv .cmplay{background:#fff;color:#000}
-.screen{padding:16px 20px 150px;transition:filter .3s}
-.blur{filter:blur(10px)}
+.screen{padding:16px 20px 150px;transition:opacity .2s}
+.blur{opacity:.45;pointer-events:none}
 .pill{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:56px;padding:0 28px;border-radius:999px;background:var(--pill);color:var(--pilltext);font-weight:500;font-size:16px;box-shadow:0 8px 20px rgba(0,0,0,.18)}
 .pill.sm{height:46px;padding:0 22px;font-size:15px}.pill.full{width:100%}
 .pill svg{width:18px;height:18px}
@@ -245,7 +249,7 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 /* sign-in / welcome: nothing may be wider than the screen, so the page can never be dragged sideways */
 html,body{overflow-x:hidden;max-width:100%;overscroll-behavior-x:none}
 .ob{overflow:hidden;max-width:100vw;touch-action:pan-y;contain:paint}
-.obblob{position:absolute;left:-14%;right:-14%;top:20px;height:520px;background:radial-gradient(45% 50% at 20% 55%,rgba(255,180,140,.75),transparent 70%),radial-gradient(40% 40% at 82% 22%,rgba(206,226,250,.85),transparent 70%),radial-gradient(38% 40% at 86% 72%,rgba(196,230,212,.8),transparent 70%),radial-gradient(38% 35% at 52% 78%,rgba(255,236,190,.7),transparent 70%);filter:blur(22px);pointer-events:none}
+.obblob{position:absolute;left:-14%;right:-14%;top:20px;height:520px;background:radial-gradient(45% 50% at 20% 55%,rgba(255,180,140,.75),transparent 70%),radial-gradient(40% 40% at 82% 22%,rgba(206,226,250,.85),transparent 70%),radial-gradient(38% 40% at 86% 72%,rgba(196,230,212,.8),transparent 70%),radial-gradient(38% 35% at 52% 78%,rgba(255,236,190,.7),transparent 70%);pointer-events:none}
 .logo{display:flex;align-items:center;gap:8px;font-family:var(--serif);font-size:20px}
 .logo b{width:28px;height:28px;border-radius:9px;background:linear-gradient(#FFA45C,#FF7A1A);display:grid;place-items:center}
 .logo svg{width:18px;height:18px;stroke:#fff;fill:none;stroke-width:2}
@@ -289,7 +293,12 @@ input:focus,textarea:focus{border-color:var(--orange)}
 .blue{width:40px;height:40px;border-radius:50%;background:linear-gradient(#9CCBFF,#4F9DE8);display:grid;place-items:center;color:#fff}
 .gauge{position:relative;aspect-ratio:430/248;margin:-6px -20px 0}
 .gauge>svg{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;-webkit-mask-image:linear-gradient(#000 0,#000 58%,rgba(0,0,0,.55) 78%,transparent 100%);mask-image:linear-gradient(#000 0,#000 58%,rgba(0,0,0,.55) 78%,transparent 100%)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .hc.nn{background:var(--card)!important}}
 :root[data-theme="dark"] .hc.nn{background:var(--card)!important}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .mini{background:linear-gradient(#1d2723,#18211e);color:#eee;border-color:#35503f;box-shadow:0 0 0 4px rgba(90,160,120,.22)}
+:root:not([data-theme="light"]) .mini div{color:#eee}
+:root:not([data-theme="light"]) .mini div+div{color:#9aa}
+:root:not([data-theme="light"]) .banner{background:linear-gradient(135deg,#2a2420,#3a2a1c);color:#f2f2f2}}
 :root[data-theme="dark"] .mini{background:linear-gradient(#1d2723,#18211e);color:#eee;border-color:#35503f;box-shadow:0 0 0 4px rgba(90,160,120,.22)}
 :root[data-theme="dark"] .mini div{color:#eee}
 :root[data-theme="dark"] .mini div+div{color:#9aa}
@@ -341,8 +350,8 @@ input:focus,textarea:focus{border-color:var(--orange)}
 #sheet{position:fixed;left:50%;bottom:0;width:min(430px,100%);box-sizing:border-box;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));transform:translate(-50%,110%);transition:transform .35s cubic-bezier(.2,.8,.2,1);z-index:40;display:flex;flex-direction:column;align-items:center;gap:16px}
 #sheet.open{transform:translate(-50%,0)}
 .sheetcard{width:100%;box-sizing:border-box;border-radius:32px;padding:32px 16px 16px;text-align:center;box-shadow:0 16px 40px rgba(0,0,0,.2);background-color:#fff}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .sheetcard{background-color:#0c0c0c}}
-:root[data-theme="dark"] .sheetcard{background-color:#0c0c0c}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .sheetcard{background-color:#1A1815}}
+:root[data-theme="dark"] .sheetcard{background-color:#1A1815}
 .sfull{position:absolute;top:12px;right:12px;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--bar);color:var(--grey);z-index:2}
 .sheetcard{position:relative}
 .omark{width:92px;height:92px;object-fit:contain;display:block;filter:drop-shadow(0 8px 14px rgba(240,100,80,.35))}
@@ -367,9 +376,10 @@ input:focus,textarea:focus{border-color:var(--orange)}
 .chi.on{background:var(--chip)}.chi .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chi .x{color:var(--grey);padding:4px 6px;font-size:17px;line-height:1}
 #sheet.hist .sbar{display:none}
-:root[data-theme="dark"] .chp{background:#121212}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .chp{background:#1A1815}}
+:root[data-theme="dark"] .chp{background:#1A1815}
 .orb{position:relative;width:150px;height:150px;margin:0 auto 8px;display:grid;place-items:center}
-.orb::before{content:"";position:absolute;width:128px;height:128px;border-radius:50%;background:radial-gradient(circle,#FFA08A,#FFD6C6 60%,transparent 72%);filter:blur(14px);animation:pulse 1.8s ease-in-out infinite alternate}
+.orb::before{content:"";position:absolute;width:128px;height:128px;border-radius:50%;background:radial-gradient(circle,#FFA08A,#FFD6C6 60%,transparent 72%);animation:pulse 1.8s ease-in-out infinite alternate}
 @keyframes pulse{from{transform:scale(.9)}to{transform:scale(1.08)}}
 /* Saathi states: listening = calm, thinking = faster soft glow (nothing spins), speaking = strong rings that follow the voice */
 @keyframes lvrip{0%{box-shadow:0 0 0 0 rgba(255,122,26,.5),0 0 0 0 rgba(255,160,80,.35)}100%{box-shadow:0 0 0 38px rgba(255,122,26,0),0 0 0 20px rgba(255,160,80,0)}}
@@ -571,7 +581,9 @@ details{background:var(--card);border:1px solid var(--line);border-radius:18px;p
 .banner .btop{gap:7px;color:var(--grey);font-size:12px;align-items:center}
 .banner .bbody{font-size:13px;line-height:1.4;margin-top:11px;color:#777}
 .banner .bbody b{color:#111;font-weight:600}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .banner .bbody{color:#aaa}:root:not([data-theme="light"]) .banner .bbody b{color:#f2f2f2}}
 :root[data-theme="dark"] .banner .bbody{color:#aaa}:root[data-theme="dark"] .banner .bbody b{color:#f2f2f2}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .mini .mcap{color:#9aa}}
 :root[data-theme="dark"] .mini .mcap{color:#9aa}
 
 /* two boxes: about 160 x 152, corner 28, gap 10.5, soft shadow; the white box inside sits 4.3px from the edges with a blue/green ring around it */
@@ -579,6 +591,7 @@ details{background:var(--card);border:1px solid var(--line);border-radius:18px;p
 .hc{height:auto!important;aspect-ratio:1/1;contain:size;border-radius:42px!important;border:0!important;box-shadow:0 8px 22px rgba(120,90,80,.10),0 1px 4px rgba(0,0,0,.04)!important}
 .hc.nn{position:relative}
 .hc.nn::before{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(100deg,#cde3ee,#cbe1d9 55%,#bcd7c3);-webkit-mask-image:linear-gradient(to bottom,transparent 46%,#000 80%);mask-image:linear-gradient(to bottom,transparent 46%,#000 80%);pointer-events:none}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .hc.nn::before{opacity:.25}}
 :root[data-theme="dark"] .hc.nn::before{opacity:.25}
 .hct{position:relative;padding:18px 17px 0}
 .hc .k{font-size:12.5px;line-height:1.2}
@@ -686,7 +699,7 @@ details{background:var(--card);border:1px solid var(--line);border-radius:18px;p
   <div id="nav" class="hide">
     <div class="navgrp" id="navnotes"></div>
     <div class="navgrp" id="navpill"></div>
-    <button class="fab" data-a="sheet" aria-label="Notes"><img src="ai_assistant_icon.png" alt="" draggable="false"></button>
+    <button class="fab" data-a="sheet" aria-label="Notes"><img src="ai_assistant_icon.webp" alt="" draggable="false"></button>
   </div>
 </div>
 <div id="scrim" data-a="close"></div>
@@ -695,12 +708,12 @@ details{background:var(--card);border:1px solid var(--line);border-radius:18px;p
   <div class="sheetcard">
     <button class="shist" data-a="chlist" aria-label="Chats"><svg class="i" viewBox="0 0 24 24" width="20" height="20"><path d="M4 7h16M4 12h10M4 17h16"/></svg></button>
     <button class="sfull" data-a="sfull" aria-label="Full screen"><svg class="i" id="sfi" viewBox="0 0 24 24" width="18" height="18"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
-    <div class="orb"><div class="ico"><img src="ai_assistant_icon.png" alt="" class="omark"></div><div class="olbl" id="olbl"></div></div>
+    <div class="orb"><div class="ico"><img src="ai_assistant_icon.webp" alt="" class="omark"></div><div class="olbl" id="olbl"></div></div>
     <div class="serif hd" style="font-size:30px;line-height:1.15;color:var(--ink)"><div style="color:#9a9a9a">Instant Notes</div><div>From What You Watch</div></div>
     <div id="sex"><div class="row" style="gap:8px;margin-top:4px;flex-wrap:wrap"><button class="chip dk" data-a="recap">Recap my day</button><button class="chip dk" data-a="revtalk">Revise by talking</button></div></div>
     <div id="schat"><div id="slog"></div><div class="sbar"><input id="stxt" placeholder="Type here, or just talk…" autocomplete="off"><button class="sbtn" data-a="ssend">Send</button></div></div>
     <div class="tool">
-      <button class="wn" id="askb" data-a="asklive" style="color:var(--ink)"><b><img class="fli" src="ai_assistant_icon.png" alt="" draggable="false"></b><span id="askt">Ask Saathi</span></button>
+      <button class="wn" id="askb" data-a="asklive" style="color:var(--ink)"><b><img class="fli" src="ai_assistant_icon.webp" alt="" draggable="false"></b><span id="askt">Ask Saathi</span></button>
       <span style="flex:1"></span>
       <button class="ti" id="trk" data-a="track" aria-label="Start or stop tracking"><svg class="i" viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 3v18M16 8v8M20 11v2"/></svg></button>
       <button class="ti" data-a="paste" aria-label="Add from copied video link"><svg class="i" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button>
@@ -723,7 +736,7 @@ details{background:var(--card);border:1px solid var(--line);border-radius:18px;p
 
 <script>
 /* RELEASE RULE: change versionName in app/build.gradle.kts and the fallback number below on EVERY release. Settings > About is the only place the version is shown. */
-var APPV=(function(){try{var v=Android.appVersion();if(v)return v}catch(e){}return '4.76'})();
+var APPV=(function(){try{var v=Android.appVersion();if(v)return v}catch(e){}return '4.80'})();
 /* Sample counts [good, medium, useless] for the last 7 days (oldest first, today last). */
 var EDIT=false,UNDO=null,EDBUSY=false,EDREQ=null;
 let TMSG='Listening',ITEMS=[],DAYS=[],DAYCLIPS=[],T=[0,0,0],TOT=0,SAVED=0,TOPICS=0,SUMM=0,WEEK=[0,0,0],G=0,GM=0,AIK=false;
@@ -759,7 +772,7 @@ menu2:'<path d="M4 8h16M4 16h10"/>',
  vid:'<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M10.5 9.5v5l4-2.5z"/>',reel:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M4 9h16M9 4l3 5M14 4l3 5"/><path d="M10.5 12.5v4l3.5-2z"/>',short:'<path d="M13 2L5 14h6l-1 8 8-12h-6z"/>',
  trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'
 };
-const ic=(n,s)=>n==='flower'?'<img class="fli" src="ai_assistant_icon.png" alt="" draggable="false"'+(s?' style="width:'+s+'px;height:'+s+'px"':'')+'>':'<svg class="i" viewBox="0 0 24 24"'+(s?' style="width:'+s+'px;height:'+s+'px"':'')+'>'+P[n]+'</svg>';
+const ic=(n,s)=>n==='flower'?'<img class="fli" src="ai_assistant_icon.webp" alt="" draggable="false"'+(s?' style="width:'+s+'px;height:'+s+'px"':'')+'>':'<svg class="i" viewBox="0 0 24 24"'+(s?' style="width:'+s+'px;height:'+s+'px"':'')+'>'+P[n]+'</svg>';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 let S={ob:false,page:0,goal:'',tab:'home',track:false,notes:[],day:6,auth:false,prof:{name:'',user:'',bio:'',city:'',email:'',via:'',photo:'',comm:[],show:true},prem:false,plan:'year',cfg:{notif:true,pdf:true,pdfT:'10 PM',lang:'Auto',wifi:false,theme:'system'}};
@@ -794,7 +807,7 @@ function onboarding(){
    '<div class="hero1 serif">LearnVault</div><div class="hero2 serif">Whatever we saw and learned, count it and save the notes on your phone.</div>';
  else if(p===1) stage='<div style="flex:1;display:flex;flex-direction:column"><div class="serif" style="font-size:30px;padding-top:6px">Your learning goal</div><p class="grey" style="font-size:13.5px;margin:6px 0 12px">We use it to decide which videos are Good, Medium or Useless for you. Write it to continue.</p><input id="goal" placeholder="What are you trying to learn?" value="'+esc(S.goal)+'" autocomplete="off" style="margin-bottom:18px">'+fmtStage()+'</div>';
  else stage=polStage();
- return '<div class="ob"><div class="obblob"></div><div class="row sb"><div class="logo"><img class="lgi" src="logo.png" alt="" draggable="false">LearnVault</div>'+''+'</div>'+
+ return '<div class="ob"><div class="obblob"></div><div class="row sb"><div class="logo"><img class="lgi" src="logo.webp" alt="" draggable="false">LearnVault</div>'+''+'</div>'+
   '<div class="stage">'+stage+'</div><div class="dots">'+[0,1,2].map(i=>'<i class="'+(i===p?'on':'')+'"></i>').join('')+'</div>'+
   '<button class="pill full" data-a="next">'+(p===2?polSH().go:['Get started','Continue'][p])+'</button></div>';
 }
@@ -1100,7 +1113,7 @@ function settings(){const p=S.prof,c=S.cfg;
 
 const TT={appf:'Library',extra:'Extra features',profile:'Profile',premium:'Premium',terms:'Terms',privacy:'Privacy Policy',help:'Help',about:'About'};
 const PGS={
- extra:()=>grp('Phone and focus',rw('doc','Reel limit per day','A gentle notification when you pass this many reels or shorts in a day','cyc:rlimit',val(S.cfg.rlimit||'40'))+rw('lock','Phone lock','Lock the phone again and again until you sit down to what you chose to do','vx:lockpage')+rw('clock','My routine and alarms','See them, stop them. Set your day by talking to your helper','vx:plan'))+grp('Learn',rw('ask','Ask your memory','Ask a question, get an answer from your own notes','askmem')+rw('doc','Open a PDF','Read any PDF here and ask Saathi about it','pdfopen')+rw('img','Photo \u2192 note','Page, slide or board to a note','imgnote'))+grp('Checks',rw('doc','Reel counter check','See what the reel counter read, if a reel is wrong','vx:rlog')),
+ extra:()=>grp('Phone and focus',rw('doc','Reel limit per day','A gentle notification when you pass this many reels or shorts in a day','cyc:rlimit',val(S.cfg.rlimit||'40'))+rw('lock','Phone lock','Lock the phone again and again until you sit down to what you chose to do','vx:lockpage')+rw('clock','My routine and alarms','See them, stop them. Set your day by talking to your helper','vx:plan'))+grp('Learn',rw('ask','Chat with Saathi','Ask anything. Uses your notes when they help, and answers from general knowledge when they do not','askmem')+rw('doc','Open a PDF','Read any PDF here and ask Saathi about it','pdfopen')+rw('img','Photo \u2192 note','Page, slide or board to a note','imgnote'))+grp('Checks',rw('doc','Reel counter check','See what the reel counter read, if a reel is wrong','vx:rlog')),
  profile:()=>{const p=S.prof,L=(t,h)=>'<div class="gl" style="margin-top:18px">'+t+'</div>'+h;
    return '<div style="display:grid;place-items:center;margin-bottom:8px"><div style="position:relative">'+pav(104)+'<button class="circle" data-a="pic" aria-label="Change photo" style="position:absolute;right:-4px;bottom:-4px;width:36px;height:36px;color:var(--orange)">'+ic('camera',18)+'</button></div>'+(p.photo?'<button class="grey sm" style="margin-top:10px" data-a="rmpic">Remove photo</button>':'<div class="grey sm" style="margin-top:10px">Add a photo</div>')+'<input type="file" id="pic" accept="image/*" hidden></div>'+
   L('Name','<input id="pn" maxlength="40" value="'+esc(p.name)+'" placeholder="Your name" autocomplete="off">')+L('Username','<input id="pu" maxlength="20" value="'+esc(p.user)+'" placeholder="@username" autocomplete="off">')+
@@ -1291,7 +1304,7 @@ window.lvIntroStart=function(o){
  o=o||{};
  var st=document.createElement('style');st.textContent=CSS;document.head.appendChild(st);
  var ov=document.createElement('div');ov.className='ivl';
- ov.innerHTML='<canvas class="cl"></canvas><img class="ivg" src="logo.png" alt="" draggable="false"><div class="ivk"></div><div class="ivw"><span>A new era of</span><span>learning is here.</span></div><div class="ivh">Swipe up to enter</div>';
+ ov.innerHTML='<canvas class="cl"></canvas><img class="ivg" src="logo.webp" alt="" draggable="false"><div class="ivk"></div><div class="ivw"><span>A new era of</span><span>learning is here.</span></div><div class="ivh">Swipe up to enter</div>';
  document.body.appendChild(ov);
  var cv=ov.querySelector('.cl'),hint=ov.querySelector('.ivh'),wel=ov.querySelector('.ivw'),lg=ov.querySelector('.ivg'),hk=ov.querySelector('.ivk');
  var g=cv.getContext('webgl',{premultipliedAlpha:false,alpha:true,antialias:true});
@@ -1877,7 +1890,7 @@ function docView(x){const H=dx().H,f=(FM.find(z=>z[0]===(S.cfg.fmt||'PDF'))||FM[
  pars=String(x.summary||'').split(/\n{2,}/).map(q=>q.trim()).filter(Boolean),pts=Array.isArray(x.points)?x.points:[],tm=Array.isArray(x.terms)?x.terms:[],sc=Array.isArray(x.sections)?x.sections.filter(z=>z&&z.p):[],td=Array.isArray(x.todo)?x.todo:[],
  meta=['LearnVault',H.r[x.cls||0],x.platform,x.channel||''].filter(Boolean).join(' · '),
  lnk=x.url?'<div class="v3m" style="margin-top:12px;word-break:break-all">'+H.src+': '+esc(x.url)+'</div>':'';
- const body=(h)=>(pars.length?h(H.sum)+pars.map(q=>'<p>'+esc(q)+'</p>').join(''):'')+(pts.length?h(H.pts)+'<ul>'+pts.map(q=>'<li>'+esc(q)+'</li>').join('')+'</ul>':'')+(sc.length?h(x.sh||H.sum)+sc.map(z=>(z.h?'<p><b>'+esc(z.h)+'</b></p>':'')+String(z.p).split(/\n{2,}/).map(q=>'<p>'+esc(q.trim())+'</p>').join('')).join(''):'')+(tm.length?h(H.terms)+tm.map(z=>'<p><b>'+esc(z.w)+'</b> — '+esc(z.m)+'</p>').join(''):'')+(td.length?h(x.th||H.pts)+'<ul>'+td.map(q=>'<li>'+esc(q)+'</li>').join('')+'</ul>':'');
+ const body=(h)=>(pars.length?h(H.sum)+pars.map(q=>'<p>'+esc(q)+'</p>').join(''):'')+(pts.length?h(H.pts)+'<ul>'+pts.map(q=>'<li>'+esc(q)+'</li>').join('')+'</ul>':'')+(sc.length?h(esc(x.sh||H.sum))+sc.map(z=>(z.h?'<p><b>'+esc(z.h)+'</b></p>':'')+String(z.p).split(/\n{2,}/).map(q=>'<p>'+esc(q.trim())+'</p>').join('')).join(''):'')+(tm.length?h(H.terms)+tm.map(z=>'<p><b>'+esc(z.w)+'</b> — '+esc(z.m)+'</p>').join(''):'')+(td.length?h(esc(x.th||H.pts))+'<ul>'+td.map(q=>'<li>'+esc(q)+'</li>').join('')+'</ul>':'');
  if(f==='pdf')return BGTG()+BGW('<div class="v3paper"><div class="v3bar"></div><div class="serif" style="font-size:16px;font-weight:600;margin-top:4px">'+esc(T)+'</div><div class="v3m">'+esc(meta)+'</div><hr class="v3r">'+body(t=>'<div class="v3h">'+t+'</div>')+lnk+'<div class="v3ft">LearnVault · '+H.page+' 1 '+H.of+' 1</div></div>');
  if(f==='html')return '<div class="v3web"><div class="v3tb"><i></i><i></i><i></i><span>notes.html</span></div><div class="v3pg"><h1 class="serif">'+esc(T)+'</h1><div class="v3m">'+esc(meta)+'</div>'+body(t=>'<h2>'+t+'</h2>')+lnk+'</div></div>';
  const nl='\n';
@@ -2152,7 +2165,7 @@ P.shield=P.shield||'<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d=
 P.pencil='<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>';
 P.img='<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="11" r="2"/><path d="M21 16l-5-5-8 8"/>';
 P.cam='<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>';
-TT.prog='Progress';TT.rep='Reports';TT.ask='Ask your memory';
+TT.prog='Progress';TT.rep='Reports';TT.ask='Ask Saathi';
 const MODES=['Auto','Student','Developer','Editor','Research','General'],RTIMES=['Off','8 AM','1 PM','6 PM','9 PM'];
 CY.mode=MODES;CY.rtime=RTIMES;
 if(!S.cfg.mode||typeof S.cfg.mode!=='string')S.cfg.mode='Auto';if(RTIMES.indexOf(S.cfg.rtime)<0&&!/^\d{1,2}(:\d{2})? (AM|PM)$/.test(S.cfg.rtime||''))S.cfg.rtime='Off';
@@ -2247,12 +2260,12 @@ function retrieve(q){const tr=timeRange(q),toks=tok(q);let c=docs();if(tr)c=c.fi
 function ctxFor(d){const f=(s,n)=>String(s||'').slice(0,n);
  if(d.k==='item'){const x=itemById(d.id);if(!x)return '';return f(x.title,120)+' ('+(x.platform||'')+', '+dlabel(x.t)+(x.channel?', '+x.channel:'')+')\n'+f(x.summary,900)+((x.points||[]).length?'\nKey points: '+x.points.join('; ').slice(0,500):'')+((x.terms||[]).length?'\nTerms: '+x.terms.map(z=>z.w+' = '+z.m).join('; ').slice(0,300):'')}
  const n=S.notes.find(z=>z.id===d.id);return n?f(n.title,120)+' (own note, '+dlabel(n.t)+')\n'+f(n.body,1100):''}
-let AQ={q:'',busy:false,a:null,srcs:[],err:'',id:0,t:0};
-const askSug=()=>{const out=['What did I learn this week?'],f=topLabels().filter(x=>x[0]!=='#')[0];if(f)out.push('What do my notes say about '+f+'?');out.push('Mere notes se kya yaad rakhna chahiye?');return out};
+let AQ={q:'',busy:false,a:null,srcs:[],err:'',id:0,t:0,hist:[],curQ:''};
+const askSug=()=>{const out=['Explain photosynthesis in simple words','How can I focus better while studying?'],f=topLabels().filter(x=>x[0]!=='#')[0];if(f)out.push('What do my notes say about '+f+'?');out.push('What did I learn this week?');return out};
 PGS.ask=()=>{if(AQ.busy&&Date.now()-AQ.t>150000)AQ.busy=false;
  const sug=AQ.a||AQ.busy?'':'<div class="v3lbl">Try asking</div><div class="chips" style="margin-top:0">'+askSug().map(x=>'<button class="chip" data-a="asug:'+esc(x)+'">'+esc(x)+'</button>').join('')+'</div>';
- let h='<p class="grey" style="font-size:13.5px;line-height:1.5;margin:0 0 12px">Ask in any language. Answers come only from your own saved notes, with the notes they came from.</p>'+
-  '<textarea id="qa" rows="3" maxlength="300" placeholder="e.g. पिछले हफ्ते मैंने editing के बारे में क्या सीखा?" style="resize:none">'+esc(AQ.q)+'</textarea>'+
+ let h='<div class="row sb" style="margin:0 0 8px"><p class="grey" style="font-size:13.5px;line-height:1.5;margin:0;flex:1">Ask anything in any language. Saathi uses your saved notes when they help and shows the source; otherwise it answers from general knowledge.</p>'+(AQ.hist.length?'<button class="chip dk" data-a="anew" style="flex:none;margin-left:10px">New chat</button>':'')+'</div>'+
+  '<textarea id="qa" rows="3" maxlength="300" placeholder="e.g. Explain this topic, or ask what I learned last week" style="resize:none">'+esc(AQ.q)+'</textarea>'+
   '<div class="row" style="gap:10px;margin-top:10px"><button class="chip dk" data-a="amic" aria-label="Speak your question">'+ic('mic',16)+' Speak</button><span style="flex:1"></span><button class="pill" data-a="aq" style="height:48px;padding:0 26px"'+(AQ.busy?' disabled':'')+'>'+(AQ.busy?'Thinking…':'Ask')+'</button></div>'+sug;
  if(!AIK)h+='<div class="grey" style="font-size:13px;margin-top:14px">Add your Gemini key in Settings first.</div>';
  if(AQ.err)h+='<div id="aerr" class="card" style="padding:14px;margin-top:16px;color:#E5484D;font-size:14px">'+esc(AQ.err)+'</div>';
@@ -2261,9 +2274,9 @@ PGS.ask=()=>{if(AQ.busy&&Date.now()-AQ.t>150000)AQ.busy=false;
  return h};
 function askNow(){const el=$('#qa');if(el){AQ.q=el.value;try{el.blur()}catch(e){}}const q=AQ.q.trim();if(!q){toast('Type or speak a question first');return}
  if(AQ.busy&&Date.now()-AQ.t<150000)return;if(!AIK){toast('Add your Gemini key in Settings first');return}
- const r=retrieve(q);if(!r.length){AQ.a='Your saved notes have nothing for this yet. Count a few videos or write a note, then ask again.';AQ.srcs=[];AQ.err='';pg('ask');return}
- const ctx=r.map((d,i)=>'['+(i+1)+'] '+ctxFor(d)).join('\n\n');AQ.id++;const id='q'+AQ.id;AQ.cur=id;AQ.ref=r;AQ.busy=true;AQ.t=Date.now();AQ.a=null;AQ.err='';AQ.srcs=[];
- let st='';try{st=Android.askMemory(id,q,ctx)}catch(e){st='na'}
+ const r=retrieve(q);const ctx=r.map((d,i)=>'['+(i+1)+'] '+ctxFor(d)).join('\n\n');AQ.id++;const id='q'+AQ.id;AQ.cur=id;AQ.curQ=q;AQ.ref=r;AQ.busy=true;AQ.t=Date.now();AQ.a=null;AQ.err='';AQ.srcs=[];
+ const hist=AQ.hist.slice(-8).map(x=>'Learner: '+x.q+'\nSaathi: '+x.a).join('\n\n');
+ let st='';try{st=Android.askMemory(id,q,ctx,hist)}catch(e){st='na'}
  setTimeout(()=>{if(AQ.busy&&AQ.cur===id){AQ.busy=false;AQ.err='Taking too long. Check your internet and try again.';if(PG==='ask')pg('ask')}},150000);
  if(st!=='ok'){AQ.busy=false;AQ.err=st==='nokey'?'Add your Gemini key in Settings first.':st==='wifi'?'Wi-Fi only is on. Connect to Wi-Fi first.':'Asking works in the Android app.'}
  pg('ask')}
@@ -2271,6 +2284,7 @@ window.lvAskDone=function(id,j,err){if(id!==AQ.cur)return;AQ.busy=false;
  if(err||!j){AQ.err=err==='key'?'Could not reach the server. Try again.':err==='network'?'No internet. Try again.':'Could not answer. Try again.'}
  else{try{const d=JSON.parse(j);AQ.a=String(d.answer||'').trim()||'No answer came back.';const used=(Array.isArray(d.used)?d.used:[]).map(Number).filter(n=>n>=1&&n<=AQ.ref.length);
   AQ.srcs=Array.from(new Set(used)).map(n=>{const x=AQ.ref[n-1];return {n:n,k:x.k,id:x.id,sub:x.sub,t:x.t,title:x.title}})}catch(e){AQ.err='Could not read the answer. Try again.'}}
+ if(!AQ.err&&AQ.curQ){AQ.hist.push({q:AQ.curQ,a:AQ.a});if(AQ.hist.length>12)AQ.hist=AQ.hist.slice(-12);AQ.curQ=''}
  if(PG==='ask'){pg('ask');setTimeout(()=>{const e=$('#aans')||$('#aerr');try{e&&e.scrollIntoView({behavior:'smooth',block:'start'})}catch(x){}},80)}};
 window.lvVoice=function(t){AQ.q=t;pg('ask');setTimeout(askNow,150)};
 
@@ -2279,8 +2293,9 @@ window.lvVoice=function(t){AQ.q=t;pg('ask');setTimeout(askNow,150)};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const m=b.dataset.a.split(/:(.*)/s),a=m[0],arg=m[1];
  switch(a){
   case 'askmem':AQ.err='';pg('ask');break;
+  case 'anew':AQ.q='';AQ.a=null;AQ.srcs=[];AQ.err='';AQ.hist=[];AQ.curQ='';pg('ask');break;
   case 'aq':askNow();break;
-  case 'asug':AQ.q=arg;AQ.a=null;AQ.err='';pg('ask');break;
+  case 'asug':AQ.q=arg;AQ.a=null;AQ.srcs=[];AQ.err='';AQ.curQ='';pg('ask');break;
   case 'amic':{const el=$('#qa');if(el)AQ.q=el.value;try{Android.listen(lc(S.cfg.lang)==='en'?'en':'hi');voxDraw('starting')}catch(er){toast('Voice works in the Android app')}break}
   case 'prog':pg('prog');break;
   case 'prng':if(arg==='own'){lvWheel('How many days back?','num',[1,365,30],n=>{PR=n;pg('prog')});break}else PR=+arg;pg('prog');break;
@@ -2374,7 +2389,7 @@ window.lvImgFail=function(m){if(m)toast(m)};
 
 /* ===== Talk (live voice with Gemini) ===== */
 var LV={on:false,st:'off',err:'',muted:false,dock:false,sheet:false,greet:false,greeted:false,cur:null,msgs:[],lu:null,lm:null};
-const LVICON='<img class="fli" src="ai_assistant_icon.png" alt="" draggable="false">';
+const LVICON='<img class="fli" src="ai_assistant_icon.webp" alt="" draggable="false">';
 const lvDigest=()=>docs().slice(0,40).map(d=>d.id+' | '+dlabel(d.t)+' | '+(d.k==='item'?'video':'note')+' | '+String(d.title||'').slice(0,70)+' | '+(d.folder||'')).join('\n');
 function lvCurrent(){if(!LV.cur)return '';const d=LV.cur.k==='item'?ITEMS.find(i=>i.id===LV.cur.id):S.notes.find(n=>n.id===LV.cur.id);return d?LV.cur.id+' | '+(d.title||''):''}
 function liveOpen(o,keep){o=o||{};if(!AIK){toast('Add your Gemini key in Settings first');return}
@@ -2491,12 +2506,12 @@ function lvRunTool(name,a){
   case 'remind_about_note':{const f=lvFull(String(a.id||(LV.cur&&LV.cur.id)||(CUR&&CUR.id)||''));if(!f)return {ok:false,error:'no such note (give the id, or open the note first)'};if(!a.time)return {ok:false,error:'at what time?'};
    const o={time:a.time,label:String(f.title||'Note').slice(0,50)};if(a.date)o.date=a.date;if(a.days)o.days=a.days;if(a.speak)o.speak=a.speak;const r=lvRunTool('set_alarm',o);if(r&&r.ok)r.note_title=f.title;return r}
   case 'list_alarms':{let l=[];try{l=JSON.parse(Android.listAlarms())}catch(e){}l.sort((p,q)=>String(p.next).localeCompare(String(q.next)));const tot=l.length;return {total:tot,alarms:l.slice(0,40),more:Math.max(0,tot-40),today:new Date().toLocaleDateString('en-CA')}}
-  case 'cancel_alarm':{const id=String(a.id||'');if(!id)return {ok:false,error:'which alarm? give the id or all'};let n=0;try{n=Android.cancelAlarm(id)}catch(e){return {ok:false,error:'could not remove it'}}return n?{ok:true,removed:n}:{ok:false,error:'no such alarm'}}
+  case 'cancel_alarm':{const id=String(a.id||'');if(!id)return {ok:false,error:'which alarm? give the id or all'};let ok=false;try{ok=confirm(id==='all'?'Remove all alarms? This cannot be undone.':'Remove this alarm? This cannot be undone.')}catch(e){};if(!ok)return {ok:false,error:'The learner did not confirm on the screen. Nothing was removed.'};let n=0;try{n=Android.cancelAlarm(id)}catch(e){return {ok:false,error:'could not remove it'}}return n?{ok:true,removed:n}:{ok:false,error:'no such alarm'}}
   case 'get_routine':case 'get_study_plan':{let p={has_plan:false};try{p=JSON.parse(Android.getPlan())}catch(e){}p.today=new Date().toLocaleDateString('en-CA');return p}
-  case 'cancel_routine':case 'cancel_study_plan':{try{Android.cancelPlan()}catch(e){return {ok:false,error:'could not stop it'}}return {ok:true}}
+  case 'cancel_routine':case 'cancel_study_plan':{let ok=false;try{ok=confirm('Stop this routine and remove its alarms? This cannot be undone.')}catch(e){};if(!ok)return {ok:false,error:'The learner did not confirm on the screen. Nothing was changed.'};try{Android.cancelPlan()}catch(e){return {ok:false,error:'could not stop it'}}return {ok:true}}
   case 'set_lock':{const t=String(a.type||'duration').toLowerCase();let r='na';
    {const q=t==='daily'?('every unlock between '+String(a.from||'?')+' and '+String(a.to||'?')+' will lock the phone again'):(t==='reels'||t==='reel')?('after '+(parseInt(a.limit)||'?')+' reels in a day the phone will lock for '+(parseInt(a.minutes)||parseInt(a.lock_minutes)||'?')+' minutes'):('the phone will lock every time you unlock it for '+(parseInt(a.minutes)||'?')+' minutes');
-    let ok=true;if(t==='duration'||t==='now'||t==='timer')ok=lkHours((parseInt(a.minutes)||0)*60);   /* v4.76: a lock of 12 hours or more asks on the screen first, like the manual Phone lock screen does */
+    let ok=false;try{ok=confirm(q+' Continue?')}catch(e){}
     if(!ok)return {ok:false,error:'The learner did not confirm on the screen. Nothing was turned on.'}}
    try{
     if(t==='duration'||t==='now'||t==='timer')r=Android.setLockDuration(parseInt(a.minutes)||0);
@@ -2505,7 +2520,7 @@ function lvRunTool(name,a){
     else return {ok:false,error:'type must be duration, daily or reels'}}catch(e){return {ok:false,error:'phone lock works in the Android app'}}
    if(r!=='ok')return {ok:false,error:r};return {ok:true,message:'Phone lock is on.'}}
   case 'get_lock':{let p={ok:false};try{p=JSON.parse(Android.getLock())}catch(e){}p.today=new Date().toLocaleDateString('en-CA');return p}
-  case 'stop_lock':{let d={};try{d=JSON.parse(Android.getLock())}catch(e){};let r='na';try{r=Android.clearLock('all')}catch(e){return {ok:false,error:'phone lock works in the Android app'}};if(r!=='ok')return {ok:false,error:r};return {ok:true,message:'Phone lock is off.'}}
+  case 'stop_lock':{let ok=false;try{ok=confirm('Turn the phone lock off? A running strict lock may still block this. Continue?')}catch(e){};if(!ok)return {ok:false,error:'The learner did not confirm on the screen. Nothing was changed.'};let r='na';try{r=Android.clearLock('all')}catch(e){return {ok:false,error:'phone lock works in the Android app'}};if(r!=='ok')return {ok:false,error:r};return {ok:true,message:'Phone lock is off.'}}
   case 'set_lock_strict':{return {ok:true,message:'Strict mode is always on in this app and cannot be changed. A running lock cannot be changed until it ends; the learner can tap "I need to stop this lock" in the notification or Settings > Phone lock, wait 2 minutes and confirm.'}}
   case 'delete_note':{const id=String(a.id||'');const it=ITEMS.find(i=>i.id===id),nt=S.notes.find(z=>z.id===id);if(!it&&!nt)return {ok:false,error:'no such note'};
    let ok=false;try{ok=confirm('Delete "'+String((it||nt).title||'this note').slice(0,60)+'"? This cannot be undone.')}catch(x){}

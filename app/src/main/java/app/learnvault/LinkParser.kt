@@ -7,6 +7,7 @@ object LinkParser {
     data class Parsed(val url: String, val platform: String, val kind: Int, val title: String, val thumb: String)
 
     private val urlRe = Regex("""https?://\S+""")
+    private fun hostIs(host: String, domain: String) = host == domain || host.endsWith(".$domain")
 
     /** Every different link found in a pasted text (the learner may paste several at once). */
     fun parseAll(text: String): List<Parsed> =
@@ -20,11 +21,11 @@ object LinkParser {
         val path = uri.path ?: ""
         val pair: Pair<String, Int> = when {
             host == "youtu.be" -> "YouTube" to 0
-            host.endsWith("youtube.com") -> "YouTube" to (if (path.startsWith("/shorts")) 2 else 0)
-            host.endsWith("instagram.com") -> "Instagram" to (if (path.startsWith("/p/") || path.startsWith("/tv/")) 0 else 1)
+            hostIs(host, "youtube.com") -> "YouTube" to (if (path.startsWith("/shorts")) 2 else 0)
+            hostIs(host, "instagram.com") -> "Instagram" to (if (path.startsWith("/p/") || path.startsWith("/tv/")) 0 else 1)
             host == "fb.watch" -> "Facebook" to 0
-            host.endsWith("facebook.com") -> "Facebook" to (if (path.contains("/reel")) 1 else 0)
-            host.endsWith("tiktok.com") -> "TikTok" to 2
+            hostIs(host, "facebook.com") -> "Facebook" to (if (path.contains("/reel")) 1 else 0)
+            hostIs(host, "tiktok.com") -> "TikTok" to 2
             else -> (if (host.isEmpty()) "Web" else host) to 0
         }
         var title = text.replace(url, "").replace(Regex("\\s+"), " ").trim()
@@ -33,7 +34,7 @@ object LinkParser {
         // YouTube thumbnails follow a fixed address, so they show up at once (other sites are looked up later)
         val ytId = when {
             host == "youtu.be" -> path.trim('/').substringBefore('/')
-            host.endsWith("youtube.com") ->
+            hostIs(host, "youtube.com") ->
                 if (path.startsWith("/shorts/") || path.startsWith("/embed/") || path.startsWith("/live/")) path.split('/').getOrElse(2) { "" }
                 else uri.getQueryParameter("v") ?: ""
             else -> ""

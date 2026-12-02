@@ -13,12 +13,12 @@ android {
         targetSdk = 36
         // versionCode goes up by itself on every GitHub build (run number), so every new APK installs over the old one as an update.
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
-        versionName = "4.76"
+        versionName = "4.81"
         // Vosk and JNA ship native libraries for 4 processor types. Phones need only these two: this cuts the app by about half.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
         // Your own signature: GitHub Actions passes the keystore details through environment variables (from GitHub Secrets).
-    // If they are missing (for example a local build) it falls back to the debug key so the build still works.
+    // Never fall back to the debug key for a release: a release must be signed with the real upload key.
     val ksPath = System.getenv("KEYSTORE_PATH")
     signingConfigs {
         if (ksPath != null && File(ksPath).exists()) {
@@ -30,10 +30,38 @@ android {
             }
         }
     }
+    val releaseSigning = signingConfigs.findByName("release")
+    if (releaseSigning == null && gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }) {
+        throw IllegalStateException("Release build needs KEYSTORE_PATH, KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD.")
+    }
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            signingConfig = releaseSigning
+        }
+    }
+    // These files are only editing sources and runtime copies live encrypted in
+    // assets/secure. The filename filter keeps the originals out of the APK.
+    androidResources {
+        ignoreAssetsPatterns += listOf(
+            "index.html",
+            "community2.js",
+            "logo.png",
+            "logo.webp",
+            "ai_assistant_icon.png",
+            "ai_assistant_icon.webp"
+        )
+    }
+    packaging {
+        resources {
+            excludes += setOf(
+                "assets/index.html",
+                "assets/community2.js",
+                "assets/logo.png",
+                "assets/logo.webp",
+                "assets/ai_assistant_icon.png",
+                "assets/ai_assistant_icon.webp"
+            )
         }
     }
     compileOptions {

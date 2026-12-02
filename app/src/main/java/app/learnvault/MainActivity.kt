@@ -18,6 +18,7 @@ import androidx.core.content.FileProvider
 import org.json.JSONArray
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -52,6 +53,32 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
+    companion object {
+        /** Extra carried by the floating Saathi's tool intent; only the app itself can create a valid token. */
+        const val EXTRA_TOOL_TOKEN = "app.learnvault.TOOL_TOKEN"
+        @Volatile private var toolToken = ""
+
+        /** A one-time, unguessable token for the next tool call coming from AskBubbleService. */
+        fun newToolToken(): String {
+            val t = java.util.UUID.randomUUID().toString() + java.util.UUID.randomUUID().toString()
+            toolToken = t
+            return t
+        }
+
+        private fun takeToolToken(t: String?): Boolean {
+            val ok = t != null && t.isNotEmpty() && t == toolToken
+            if (ok) toolToken = ""
+            return ok
+        }
+
+        private const val MAX_BACKUP_BYTES = 20L * 1024 * 1024
+        private const val MAX_BACKUP_ITEMS = 5000
+        private const val MAX_BACKUP_SHOTS = 250
+        private const val MAX_SHOT_BYTES = 2L * 1024 * 1024
+        private const val MAX_PDF_BYTES = 18L * 1024 * 1024
+        private const val MAX_COMMUNITY_FILE_BYTES = 5 * 1024 * 1024
+    }
+
     private lateinit var web: WebView
     private lateinit var store: Store
     private var pageReady = false
@@ -107,21 +134,49 @@ class MainActivity : AppCompatActivity() {
     private val pdfPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) loadPdf(uri) }
     private val restorePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) restoreFrom(uri) else js("toast('No file chosen')") }
 
+    /** Reads at most [max] bytes; throws instead of filling memory with an unexpected huge file. */
+    private fun readAtMost(input: InputStream, max: Long): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > max) throw java.io.IOException("too big")
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+
     /** Puts a LearnVault backup file back: the counted items and their small pictures here, everything else through the page (lvRestore). */
     private fun restoreFrom(uri: Uri) {
         io.execute {
             try {
-                val txt = contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) }
+                val txt = contentResolver.openInputStream(uri)!!.use { readAtMost(it, MAX_BACKUP_BYTES).toString(Charsets.UTF_8) }
                 val o = JSONObject(txt)
                 if (o.optString("app") != "learnvault") throw Exception("not a backup")
                 val have = HashSet<String>(); val cur = store.all()
                 for (i in 0 until cur.length()) have.add(cur.getJSONObject(i).optString("id"))
                 val items = o.optJSONArray("items") ?: org.json.JSONArray()
+                if (items.length() > MAX_BACKUP_ITEMS) throw Exception("too many items")
                 var n = 0
                 for (i in 0 until items.length()) { val x = items.getJSONObject(i); if (x.optString("id") !in have) { cur.put(x); n++ } }
                 if (n > 0) store.replaceAll(cur)
                 val sh = o.optJSONObject("shots")
-                if (sh != null) { val d = Shots.dir(applicationContext); val ks = sh.keys(); while (ks.hasNext()) { val k = ks.next(); if (k.matches(Regex("[A-Za-z0-9_-]{1,64}"))) File(d, "$k.jpg").writeBytes(android.util.Base64.decode(sh.getString(k), android.util.Base64.DEFAULT)) } }
+                if (sh != null) {
+                    if (sh.length() > MAX_BACKUP_SHOTS) throw Exception("too many pictures")
+                    val d = Shots.dir(applicationContext); val ks = sh.keys()
+                    while (ks.hasNext()) {
+                        val k = ks.next()
+                        if (!k.matches(Regex("[A-Za-z0-9_-]{1,64}"))) continue
+                        val s = sh.optString(k, "")
+                        if (s.length.toLong() > (MAX_SHOT_BYTES * 4 / 3 + 8)) throw Exception("picture too big")
+                        val b = android.util.Base64.decode(s, android.util.Base64.DEFAULT)
+                        if (b.size > MAX_SHOT_BYTES) throw Exception("picture too big")
+                        File(d, "$k.jpg").writeBytes(b)
+                    }
+                }
                 val st = o.optJSONObject("settings")
                 if (st != null) { if (store.goal.isBlank()) store.goal = st.optString("goal"); if (store.lang == "Auto") store.lang = st.optString("lang", "Auto"); store.mode = st.optString("mode", store.mode); store.voice = st.optString("voice", store.voice) }
                 val page = o.optJSONObject("page") ?: JSONObject()
@@ -138,8 +193,8 @@ class MainActivity : AppCompatActivity() {
             try {
                 val f = File(cacheDir, "open.pdf")
                 val ins = contentResolver.openInputStream(uri) ?: throw Exception("no stream")
-                ins.use { inp -> f.outputStream().use { out -> inp.copyTo(out) } }
-                if (f.length() > 18L * 1024 * 1024) { js("window.lvPdfFail&&lvPdfFail('This PDF is too big (limit 18 MB)')"); return@execute }
+                val bytes = ins.use { readAtMost(it, MAX_PDF_BYTES) }
+                f.writeBytes(bytes)
                 var name = "PDF"
                 try {
                     contentResolver.query(uri, null, null, null, null)?.use { c ->
@@ -148,9 +203,13 @@ class MainActivity : AppCompatActivity() {
                     }
                 } catch (e: Exception) { }
                 pdfFile = f
-                pdfB64 = Base64.encodeToString(f.readBytes(), Base64.NO_WRAP)
+                pdfB64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
                 js("window.lvPdfIn&&lvPdfIn(" + JSONObject.quote(name.removeSuffix(".pdf").removeSuffix(".PDF")) + ")")
-            } catch (e: Exception) { js("window.lvPdfFail&&lvPdfFail('Could not open this PDF')") }
+            } catch (e: Exception) {
+                try { File(cacheDir, "open.pdf").delete() } catch (_: Exception) { }
+                val msg = if (e.message == "too big") "This PDF is too big (limit 18 MB)" else "Could not open this PDF"
+                js("window.lvPdfFail&&lvPdfFail(" + JSONObject.quote(msg) + ")")
+            }
         }
     }
 
@@ -396,8 +455,12 @@ class MainActivity : AppCompatActivity() {
             .addPathHandler("/shots/", WebViewAssetLoader.InternalStoragePathHandler(this, Shots.dir(this)))
             .build()
         web.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                loader.shouldInterceptRequest(request.url)
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                if (request.url.host == "appassets.androidplatform.net") {
+                    SecureAssets.response(this@MainActivity, request.url.path ?: "")?.let { return it }
+                }
+                return loader.shouldInterceptRequest(request.url)
+            }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val u = request.url
@@ -424,7 +487,7 @@ class MainActivity : AppCompatActivity() {
                 pageReady = true
                 handleIntent(pending ?: intent)
                 pending = null
-                web.postDelayed({ askAllPermissions() }, 1200)   // every normal permission, the phone's own prompts, as soon as the app opens (Accessibility is asked on the Get started screen, never auto-clicked)
+                web.postDelayed({ askAllPermissions() }, 1200)   // only notifications at start; other permissions are asked when the learner uses that feature (Accessibility is asked on the Get started screen, never auto-clicked)
             }
         }
         web.webChromeClient = object : WebChromeClient() {
@@ -496,23 +559,25 @@ class MainActivity : AppCompatActivity() {
             .putExtra(":settings:fragment_args_key", cn).putExtra(":settings:show_fragment_args", b)
     }
 
-    /** Asks for every normal permission at the start (notifications, microphone, phone calls, contacts, old-phone storage).
-     *  Accessibility and the other special screens are not asked here. Asks at most on two app starts, so it never nags. */
+    /** At app start only notifications are asked; microphone, calls, contacts and storage are asked when the learner uses that feature. */
     private fun askAllPermissions() {
         if (permAskedThisRun) return
         permAskedThisRun = true
-        val sp = getSharedPreferences("lv_native", MODE_PRIVATE)
-        val n = sp.getInt("perm_up_front", 0)
-        if (n >= 3) return
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    /** The Permissions page can still ask for every normal permission, but only after the learner taps it. */
+    private fun requestAllPermissionsFromPage() {
         val need = ArrayList<String>()
         fun add(p: String) { if (ContextCompat.checkSelfPermission(this, p) != PackageManager.PERMISSION_GRANTED) need.add(p) }
-        if (Build.VERSION.SDK_INT >= 33) add("android.permission.POST_NOTIFICATIONS")
+        if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         add(Manifest.permission.RECORD_AUDIO)
         add(Manifest.permission.CALL_PHONE)
         add(Manifest.permission.READ_CONTACTS)
         if (Build.VERSION.SDK_INT <= 28) add("android.permission.WRITE_EXTERNAL_STORAGE")
         if (need.isEmpty()) return
-        sp.edit().putInt("perm_up_front", n + 1).apply()
         try { androidx.core.app.ActivityCompat.requestPermissions(this, need.toTypedArray(), 91) } catch (e: Throwable) { }
     }
 
@@ -641,14 +706,14 @@ class MainActivity : AppCompatActivity() {
         }
         store.findToday(p.url)?.let { return JSONObject().put("r", "dup").put("id", it.optString("id")) }
         val now = System.currentTimeMillis()
+        val id = "i" + now + "_" + java.util.UUID.randomUUID().toString().take(8)
         val o = JSONObject()
-            .put("id", "i$now").put("t", now).put("url", p.url)
+            .put("id", id).put("t", now).put("url", p.url)
             .put("platform", p.platform).put("kind", p.kind)
             .put("title", p.title).put("cls", 1)
         if (p.thumb.isNotBlank()) o.put("thumb", p.thumb)
         if (olang.isNotBlank()) o.put("olang", olang)
         if (!store.add(o)) return JSONObject().put("r", "dup")
-        val id = o.getString("id")
         io.execute { thumbFor(id); enrich(id) }
         return JSONObject().put("r", "ok").put("id", id)
     }
@@ -660,11 +725,11 @@ class MainActivity : AppCompatActivity() {
         val body = text.trim()
         if (body.length < 20) return "bad"
         val now = System.currentTimeMillis()
+        val id = "i" + now + "_" + java.util.UUID.randomUUID().toString().take(8)
         val ttl = (subject?.trim().orEmpty().ifEmpty { body.lineSequence().first { it.isNotBlank() }.trim() }).take(80)
-        val o = JSONObject().put("id", "i$now").put("t", now).put("url", "").put("platform", "Text").put("kind", 0)
+        val o = JSONObject().put("id", id).put("t", now).put("url", "").put("platform", "Text").put("kind", 0)
             .put("title", ttl).put("cls", 1).put("txt", body.take(30000))
         if (!store.add(o)) return "dup"
-        val id = o.getString("id")
         io.execute { enrich(id) }
         return "ok"
     }
@@ -699,7 +764,9 @@ class MainActivity : AppCompatActivity() {
             val tid = i.getStringExtra("tid") ?: ""
             val tn = i.getStringExtra("tname") ?: ""
             val ta = i.getStringExtra("targs") ?: "{}"
+            val trusted = takeToolToken(i.getStringExtra(EXTRA_TOOL_TOKEN))
             i.action = null
+            if (!trusted) return
             bubbleToolId = tid
             js("window.lvLiveTool&&lvLiveTool(" + JSONObject.quote(tid) + "," + JSONObject.quote(tn) + "," + JSONObject.quote(ta) + ")")
             return
@@ -713,7 +780,9 @@ class MainActivity : AppCompatActivity() {
         // taps on the home-screen widget
         val wa = i?.action
         if (i != null && wa != null && (wa == LvWidget.ACT_ASK || wa == LvWidget.ACT_LINK || wa == LvWidget.ACT_NOTES || wa == LvWidget.ACT_PDF || wa == LvWidget.ACT_TRACK)) {
+            val trusted = i.getStringExtra(LvWidget.EXTRA_ACTION_TOKEN) == store.actionToken
             i.action = null
+            if (!trusted) return
             if (wa == LvWidget.ACT_TRACK) store.watch = true
             js("window.lvWidget&&lvWidget(" + JSONObject.quote(wa.substringAfterLast('.').lowercase()) + ")")
             return
@@ -1007,6 +1076,7 @@ class MainActivity : AppCompatActivity() {
             if (!(path.startsWith("/community/") || path == "/account") || method !in listOf("GET", "POST", "DELETE")) {
                 js("window.lvApiDone&&lvApiDone($id,400,\"\")"); return
             }
+            if (body.length > 2 * 1024 * 1024) { js("window.lvApiDone&&lvApiDone($id,413,\"\")"); return }
             val sess = store.session
             Thread {
                 val r = Account.call(sess, method, path, body)
@@ -1016,12 +1086,19 @@ class MainActivity : AppCompatActivity() {
         /** Community: a downloaded file (base64) is written to a private cache folder; returns its path ("" = failed). */
         @JavascriptInterface fun saveCommunityFile(name: String, b64: String): String {
             return try {
-                val dir = File(applicationContext.cacheDir, "community"); dir.mkdirs()
-                dir.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 3600000L) it.delete() }
-                val safe = name.replace(Regex("[^\\p{L}\\p{M}\\p{N}._ -]"), "").trim().replace(Regex("\\s+"), "_").take(60).ifEmpty { "file" }
-                val f = File(dir, safe)
-                f.writeBytes(Base64.decode(b64, Base64.DEFAULT))
-                f.absolutePath
+                if (b64.length.toLong() > (MAX_COMMUNITY_FILE_BYTES.toLong() * 4 / 3 + 8)) ""
+                else {
+                    val data = Base64.decode(b64, Base64.DEFAULT)
+                    if (data.size > MAX_COMMUNITY_FILE_BYTES) ""
+                    else {
+                        val dir = File(applicationContext.cacheDir, "community"); dir.mkdirs()
+                        dir.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 3600000L) it.delete() }
+                        val safe = name.replace(Regex("[^\\p{L}\\p{M}\\p{N}._ -]"), "").trim().replace(Regex("\\s+"), "_").take(60).ifEmpty { "file" }
+                        val f = File(dir, safe)
+                        f.writeBytes(data)
+                        f.absolutePath
+                    }
+                }
             } catch (e: Throwable) { "" }
         }
         @JavascriptInterface fun getItems(): String = store.all().toString()
@@ -1138,12 +1215,12 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun cancelListen() { runOnUiThread { try { recognizer?.cancel() } catch (e: Exception) { } } }
 
         /** Asks Gemini a question about the learner's saved notes. Gives "ok" now, the answer later through lvAskDone(qid, json, err). */
-        @JavascriptInterface fun askMemory(qid: String, question: String, context: String): String {
+        @JavascriptInterface fun askMemory(qid: String, question: String, context: String, history: String): String {
             if (store.key.isBlank()) return "nokey"
             if (!networkOk()) return "wifi"
             Thread {
                 try {
-                    val r = Ai.ask(store.key, store.goal, store.mode, question, context)
+                    val r = Ai.ask(store.key, store.goal, store.mode, question, context, history)
                     val d = r.data
                     if (d != null) js("window.lvAskDone&&lvAskDone(" + JSONObject.quote(qid) + "," + JSONObject.quote(d.toString()) + ",'')")
                     else js("window.lvAskDone&&lvAskDone(" + JSONObject.quote(qid) + ",''," + JSONObject.quote(r.error ?: "error") + ")")
@@ -1486,7 +1563,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun trackState(): String = Tracker.stateJson()
         /** Reel counter (Accessibility Service): is it switched on in the phone settings, and open that screen. */
         /** Called by "Get started": all the normal permissions at once, the phone's own prompts one after the other. Accessibility is never touched here. */
-        @JavascriptInterface fun askPerms() { runOnUiThread { permAskedThisRun = false; try { askAllPermissions() } catch (e: Throwable) { } } }
+        @JavascriptInterface fun askPerms() { runOnUiThread { try { requestAllPermissionsFromPage() } catch (e: Throwable) { } } }
         @JavascriptInterface fun reelWatchOn(): Boolean = StudyLock.isAccessibilityOn(applicationContext)
         @JavascriptInterface fun openAccessibility() { runOnUiThread { askAccessibility() } }
         @JavascriptInterface fun hasModel(): Boolean = Models.ready(applicationContext, store.speechLang)
