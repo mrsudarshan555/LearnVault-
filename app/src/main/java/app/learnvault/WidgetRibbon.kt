@@ -47,7 +47,7 @@ object WidgetRibbon {
         }
     }
 
-    fun make(ctx: Context, text: String, color: Int = 0): Bitmap {
+    fun make(ctx: Context, text: String, bandColor: Int = 0): Bitmap {
         val d = ctx.resources.displayMetrics.density
         val s = (SIZE_DP * d).toInt().coerceAtLeast(8)
         val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
@@ -55,7 +55,8 @@ object WidgetRibbon {
         val a = A_DP * d
         val b = B_DP * d
         val band = Path().apply { moveTo(a, 0f); lineTo(b, 0f); lineTo(0f, b); lineTo(0f, a); close() }
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (color != 0) color else ctx.resources.getColor(R.color.w_orange); style = Paint.Style.FILL }
+        val bandFill = if (bandColor != 0) bandColor else ctx.resources.getColor(R.color.w_orange)
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bandFill; style = Paint.Style.FILL }
         c.drawPath(band, fill)
         val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFFFFFFFF.toInt(); typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER; textSize = 9f * d

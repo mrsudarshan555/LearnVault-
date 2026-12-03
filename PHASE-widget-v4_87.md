@@ -56,3 +56,5 @@
 - Dasvi baar: Focus chalte waqt "| |" patla kiya (har patti 8 -> 6 pixel chauda, 48x48 icon me; ooncha 28 -> 26). Preview nayi.
 
 - Gyarvi baar: "| |" ki do patti ek jaisi (pehle ek moti ek patli dikh rahi thi, PNG chhota hone par). Ab `w_ic_pause` PNG nahi, **vector** (`drawable/` safed, `drawable-night/` kaala): do barabar patti 8 chaudi, 28 oonchi, bilkul sheesh me barabar (13-21 aur 27-35). Moti wali chaudai wapas.
+
+- Build galti thik: `WidgetRibbon.kt` line 58 "Val cannot be reassigned" (function ka `color` parameter `Paint.apply { color = ... }` ke andar Paint ke `color` ko dhak raha tha). Parameter ka naam `bandColor` kiya; baaki Kotlin dobara padha, doosri aisi galti nahi mili. Pichhla build (GitHub) isi ek galti par ruka tha.
