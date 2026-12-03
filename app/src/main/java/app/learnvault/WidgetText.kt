@@ -16,8 +16,7 @@ object WidgetText {
 
     private val T: Map<String, Array<String>> = mapOf(
         "English" to EN,
-        "Hindi" to arrayOf("आज", "वीडियो", "रील्स", "शॉर्ट्स", "सीखना शुरू करें", "रोकें", "सीखना शुरू करें और अपने नोट्स पाएँ",
-            "शुरू करने के लिए Accessibility में LearnVault चालू करें", "● सुन रहा है · नोट्स बन रहे हैं", "● रील्स और शॉर्ट्स गिन रहा है", "अपनी मेमोरी से पूछो", "लिंक", "PDF", "फोकस", "अच्छा", "मध्यम", "बेकार"),
+        "Hindi" to EN,   // Hindi learners see the short English words on the widget (Good / Medium / Useless, Start learning ...): they look cleaner and fit the small card
         "Hinglish" to arrayOf("Aaj", "Videos", "Reels", "Shorts", "Seekhna shuru karo", "Roko", "Seekhna shuru karo aur apne notes paao",
             "Shuru karne ke liye Accessibility mein LearnVault on karo", "● Sun raha hai · notes ban rahe hain", "● Reels aur shorts gin raha hai", "Apni memory se pucho", "Link", "PDF", "Focus", "Accha", "Medium", "Bekaar"),
         "Marathi" to arrayOf("आज", "व्हिडिओ", "रील्स", "शॉर्ट्स", "शिकणे सुरू करा", "थांबवा", "शिकणे सुरू करा आणि तुमचे नोट्स मिळवा",

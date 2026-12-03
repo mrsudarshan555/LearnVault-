@@ -21,30 +21,37 @@ object WidgetRibbon {
     const val GREEN = 0xFF2FA866.toInt()
     const val YELLOW = 0xFFE0A100.toInt()
     const val RED = 0xFFE5484D.toInt()
+    const val BLUE = 0xFF2B7FE0.toInt()
+    const val PURPLE = 0xFF8A55D6.toInt()
 
     /**
-     * What the two ribbon pictures say (they fade into each other). The first hours of the day stay as they were: "Today" and the date, orange.
-     * After that the ribbon changes every hour so it never gets boring: the word of the day (Good / Medium / Useless, whichever count is the
-     * highest today, in its colour: green / yellow / red), the date, the weekday, "Today". [c] = today's Good, Medium, Useless counts, [t] = widget words.
+     * What the two ribbon pictures say (they fade into each other slowly, every 2 minutes). The first hours of the day stay as they were: "Today" and the date, orange.
+     * After that the ribbon changes every hour, so it never gets boring, and only shows what matters in LearnVault:
+     * the word of the day (Good / Medium / Useless, whichever count is the highest today, in its colour: green / yellow / red),
+     * minutes of Focus today (blue), notes made today (purple), the learning streak in days (orange), the date, the time, "Today".
+     * Things that are zero are left out. [c] = today's Good, Medium, Useless counts, [t] = widget words, [focus] = Focus minutes, [notes] = notes today, [streak] = days in a row.
+     * The date and time are always in English, like the rest of the widget words.
      */
-    fun frames(ctx: Context, t: Array<String>, c: IntArray, hour: Int): List<Pair<String, Int>> {
-        val loc = java.util.Locale.getDefault()
+    fun frames(ctx: Context, t: Array<String>, c: IntArray, hour: Int, focus: Int = 0, notes: Int = 0, streak: Int = 0): List<Pair<String, Int>> {
+        val loc = java.util.Locale.ENGLISH
         val now = java.util.Date()
         val today = Pair(t[0], ORANGE)
         val date = Pair(java.text.SimpleDateFormat("d MMM", loc).format(now), ORANGE)
-        val day = Pair(java.text.SimpleDateFormat("EEE", loc).format(now), ORANGE)
+        if (hour < 9) return listOf(today, date)      // start of the day: as before
+        val items = ArrayList<Pair<String, Int>>()
+        items.add(today)
         val total = c[0] + c[1] + c[2]
-        var top: Pair<String, Int>? = null
         if (total > 0) {
             val k = if (c[0] >= c[1] && c[0] >= c[2]) 0 else if (c[1] >= c[2]) 1 else 2      // a tie goes to the better word
-            top = Pair(t[14 + k], intArrayOf(GREEN, YELLOW, RED)[k])
+            items.add(Pair(t[14 + k], intArrayOf(GREEN, YELLOW, RED)[k]))
         }
-        if (hour < 9 || top == null) return listOf(today, date)      // start of the day (or nothing counted yet): as before
-        return when (hour % 3) {
-            0 -> listOf(top, today)
-            1 -> listOf(date, top)
-            else -> listOf(day, top)
-        }
+        items.add(date)
+        if (focus > 0) items.add(Pair("Focus " + (if (focus >= 60) (focus / 60).toString() + "h" + (if (focus % 60 > 0) (focus % 60).toString() else "") else focus.toString() + "m"), BLUE))
+        items.add(Pair(java.text.SimpleDateFormat("h a", loc).format(now), ORANGE))
+        if (notes > 0) items.add(Pair(notes.toString() + (if (notes == 1) " Note" else " Notes"), PURPLE))
+        if (streak >= 2) items.add(Pair("Streak " + streak, ORANGE))
+        val n = items.size
+        return listOf(items[hour % n], items[(hour + 1) % n])
     }
 
     fun make(ctx: Context, text: String, bandColor: Int = 0): Bitmap {

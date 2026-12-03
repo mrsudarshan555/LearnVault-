@@ -58,3 +58,23 @@
 - Gyarvi baar: "| |" ki do patti ek jaisi (pehle ek moti ek patli dikh rahi thi, PNG chhota hone par). Ab `w_ic_pause` PNG nahi, **vector** (`drawable/` safed, `drawable-night/` kaala): do barabar patti 8 chaudi, 28 oonchi, bilkul sheesh me barabar (13-21 aur 27-35). Moti wali chaudai wapas.
 
 - Build galti thik: `WidgetRibbon.kt` line 58 "Val cannot be reassigned" (function ka `color` parameter `Paint.apply { color = ... }` ke andar Paint ke `color` ko dhak raha tha). Parameter ka naam `bandColor` kiya; baaki Kotlin dobara padha, doosri aisi galti nahi mili. Pichhla build (GitHub) isi ek galti par ruka tha.
+
+## Barahvi baar: neeche ki line phone par kat rahi thi
+- Phone (Oppo A21, Hindi) par line "Accessi-/bility LearnVault chalu..." kat rahi thi: maine `w_st` ki chaudai 94dp kar di thi, lambi Hindi / "Accessibility chalu karo" line me shabd beech se toot gaya. Ab `maxWidth` 150dp aur `LvWidget.twoLines()` lambi line ko beech ke khali sthan par **do barabar lines** me baant deti hai (koi akela aakhri shabd nahi, koi shabd adha nahi). Chhoti line aur bina-space wali bhasha (Japani/Chini) jaisi hain waisi.
+- `widget-preview.png` ab phone ke **asli naap (380 x 184dp)** me, **Hindi** me, aur "Accessibility chalu karo" wali halat samet, taaki jo dikhaya jaye wahi phone par dikhe.
+- Compile yahan nahi hua; GitHub build ke baad phone par dekho.
+
+## Terahvi baar: phone par card chhota, preview jaisa (asli wajah mili)
+- Asli wajah: card ki ooncha 88% weight thi, to 2-row widget (184dp) par card ~162dp ooncha khinch jata tha; preview me ~110dp dikhta tha. Isliye phone par bada aur bhadda dikhta tha.
+- Ab `widget_lv.xml` me card **hamesha 118dp ooncha**, widget ke beech me; upar-neeche ki bachi jagah transparent (weights 1 / 118dp / 1). `lv_widget_info.xml`: `minHeight` / `minResizeHeight` 118dp.
+- Preview ab isi taraha: 380dp chaudi, 118dp ooncha card, 184dp widget ke beech. Launcher ka `widget_preview.png` bhi 330 x 118.
+- Pichhli (12vi) baat bhi shaamil: neeche ki line 150dp, do barabar lines me.
+- Compile yahan nahi hua; GitHub build ke baad phone par dekho.
+
+- Chaudahvi baar: ribbon ke do roop ke beech badalne ka samay 3.5 sec se **1 minute** (`ViewFlipper flipInterval` 60000 ms). Har ghante ka badlav pehle jaisa.
+
+## Pandrahvi baar: ribbon dheere badalta hai, kaam ki cheezein, widget English
+- Ribbon ke do roop ke beech badalna ab **2 minute** (`flipInterval` 120000). Jab bhi widget refresh hota hai (ghante par, Focus shuru/band) ribbon pehle roop se shuru hota hai.
+- **Hafte ka din hata diya.** Ab ribbon (9 baje ke baad, har ghante ek khiska hua) ye dikhata hai, jo zero ho wo chhod kar: `Today`, aaj sabse zyada (Good hara / Medium peela / Useless laal), tareekh (`3 Dec`), **Focus ke minute aaj** (`Focus 25m`, neela), **time** (`5 PM`), **aaj ke notes** (`3 Notes`, baingni), **lagatar din** (`Streak 4`, narangi, 2 din ya zyada). Date / time hamesha English me. Data `DailySummary.counts()` se (focus, notes, streak), sirf 9 baje ke baad padha jata hai.
+- **Hindi chunne par widget ke shabd ab English** (`Good / Medium / Useless`, `Start learning`, `Ask your memory`, `Link`, `Focus` aur neeche ki lines): `WidgetText` me "Hindi" ab `EN` hai. Baaki bhashayein (Hinglish, Marathi...) jaisi thi waisi.
+- Compile yahan nahi hua; GitHub build ke baad phone par dekho.

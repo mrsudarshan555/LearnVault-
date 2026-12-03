@@ -151,6 +151,18 @@ class LvWidget : AppWidgetProvider() {
             }
         }
 
+        /**
+         * The small line under the Start button: split a long sentence at the space nearest the middle so it sits on two even lines
+         * (no lonely last word, no word cut in half like "Accessi-bility"). Short lines and languages without spaces stay as they are.
+         */
+        fun twoLines(s: String): String {
+            if (s.length < 18 || s.indexOf('\n') >= 0) return s
+            val mid = s.length / 2
+            var best = -1
+            for (i in s.indices) if (s[i] == ' ' && (best < 0 || Math.abs(i - mid) < Math.abs(best - mid))) best = i
+            return if (best < 0) s else s.substring(0, best) + "\n" + s.substring(best + 1)
+        }
+
         fun build(ctx: Context): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_lv)
             // what the learner watched today, with the same three words as the app: Good / Medium / Useless
@@ -167,7 +179,13 @@ class LvWidget : AppWidgetProvider() {
                 val fr: List<Pair<String, Int>> = if (fw != null) {
                     val rc = if (fw.paused || fw.brk) WidgetRibbon.YELLOW else WidgetRibbon.GREEN
                     listOf(Pair(t[13], rc), Pair(t[13], rc))
-                } else WidgetRibbon.frames(ctx, t, c, Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
+                } else {
+                    val hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+                    var fm = 0; var nt = 0; var sk = 0
+                    // today's Focus minutes, notes and the streak are only needed after the first hours of the day
+                    if (hr >= 9) try { val dc = DailySummary.counts(ctx); fm = dc.optInt("focus", 0); nt = dc.optInt("notes", 0); sk = dc.optInt("streak", 0) } catch (e: Throwable) { }
+                    WidgetRibbon.frames(ctx, t, c, hr, fm, nt, sk)
+                }
                 rv.setImageViewBitmap(R.id.w_rib1, WidgetRibbon.make(ctx, fr[0].first, fr[0].second))
                 rv.setImageViewBitmap(R.id.w_rib2, WidgetRibbon.make(ctx, fr[1].first, fr[1].second))
             } catch (e: Throwable) { RLog.add("widget: ribbon failed: " + e.javaClass.simpleName + ": " + e.message) }
@@ -208,7 +226,7 @@ class LvWidget : AppWidgetProvider() {
                 rv.setImageViewResource(R.id.w_trk_i, R.drawable.w_ic_stop)
                 rv.setTextViewText(R.id.w_trk_t, t[5])
                 rv.setTextColor(R.id.w_trk_t, 0xFFFFFFFF.toInt())
-                rv.setTextViewText(R.id.w_st, if (old) t[9] else t[8])
+                rv.setTextViewText(R.id.w_st, twoLines(if (old) t[9] else t[8]))
                 rv.setOnClickPendingIntent(R.id.w_trk, PendingIntent.getBroadcast(ctx, 1,
                     Intent(ctx, LvWidget::class.java).setAction(ACTION_TOGGLE).putExtra(EXTRA_ACTION_TOKEN, Store(ctx).actionToken), flags()))
             } else {
@@ -217,15 +235,15 @@ class LvWidget : AppWidgetProvider() {
                 rv.setTextViewText(R.id.w_trk_t, t[4])
                 rv.setTextColor(R.id.w_trk_t, ctx.resources.getColor(R.color.w_btn_fg))
                 if (old && !accessibilityOn(ctx)) {
-                    rv.setTextViewText(R.id.w_st, t[7])
+                    rv.setTextViewText(R.id.w_st, twoLines(t[7]))
                     rv.setOnClickPendingIntent(R.id.w_trk, PendingIntent.getActivity(ctx, 2,
                         Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags()))
                 } else if (old) {
-                    rv.setTextViewText(R.id.w_st, t[6])
+                    rv.setTextViewText(R.id.w_st, twoLines(t[6]))
                     rv.setOnClickPendingIntent(R.id.w_trk, PendingIntent.getBroadcast(ctx, 1,
                         Intent(ctx, LvWidget::class.java).setAction(ACTION_TOGGLE).putExtra(EXTRA_ACTION_TOKEN, Store(ctx).actionToken), flags()))
                 } else {
-                    rv.setTextViewText(R.id.w_st, t[6])
+                    rv.setTextViewText(R.id.w_st, twoLines(t[6]))
                     rv.setOnClickPendingIntent(R.id.w_trk, PendingIntent.getActivity(ctx, 3,
                         Intent(ctx, QuickStartActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION), flags()))
                 }

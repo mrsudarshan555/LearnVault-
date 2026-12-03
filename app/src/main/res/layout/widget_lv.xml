@@ -2,16 +2,16 @@
 <!--
   Widget card (4 x 2). Top left: orange corner ribbon (Today / date, flips) + what you watched, as in the app: Good / Medium / Useless (plain ink colour, big numbers). Top right: Start learning / Stop and its line.
   Bottom: Ask your memory (smaller), Link, one pill with "Focus" (opens Focus) and the round play button inside it (starts Focus at once). No bar, no PDF button.
-  The card takes 88 % of the height in the middle and the rest is see-through space above and below (weights 6 / 88 / 6).
+  The card is always 118dp high (a neat compact card, the same as the preview picture) and sits in the middle; any extra height of the widget is see-through space above and below (weights 1 / 118dp / 1). It used to stretch to 88 % of the height, which made it tall and ugly on a 2-row widget.
   Text sizes: counts 27sp bold, labels 12sp, Start button 11.5sp bold (28dp high), line under it 9.5sp in the lighter w_hint colour, bottom row 13sp.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical">
 
-    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="6" />
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
 
-    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="88">
+    <FrameLayout android:layout_width="match_parent" android:layout_height="118dp">
 
         <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
             android:src="@drawable/widget_bg" android:scaleType="fitXY" android:contentDescription="@null" />
@@ -62,7 +62,7 @@
                             android:layout_marginStart="5dp" android:text="Start learning" android:textSize="11.5sp"
                             android:textStyle="bold" android:textColor="@color/w_btn_fg" android:maxLines="1" android:includeFontPadding="false" />
                     </LinearLayout>
-                    <TextView android:id="@+id/w_st" android:layout_width="wrap_content" android:maxWidth="94dp" android:layout_height="wrap_content"
+                    <TextView android:id="@+id/w_st" android:layout_width="wrap_content" android:maxWidth="150dp" android:layout_height="wrap_content"
                         android:layout_marginTop="3dp" android:gravity="end" android:maxLines="2" android:ellipsize="end"
                         android:text="Start learning and get your notes" android:textSize="9.5sp" android:textColor="@color/w_hint" />
                 </LinearLayout>
@@ -112,12 +112,12 @@
 
         <!-- corner ribbon, top-left: flips softly between "Today" and the date -->
         <ViewFlipper android:id="@+id/w_rib" android:layout_width="56dp" android:layout_height="56dp"
-            android:layout_gravity="top|start" android:autoStart="true" android:flipInterval="3500"
+            android:layout_gravity="top|start" android:autoStart="true" android:flipInterval="120000"
             android:inAnimation="@android:anim/fade_in" android:outAnimation="@android:anim/fade_out">
             <ImageView android:id="@+id/w_rib1" android:layout_width="56dp" android:layout_height="56dp" android:contentDescription="@null" />
             <ImageView android:id="@+id/w_rib2" android:layout_width="56dp" android:layout_height="56dp" android:contentDescription="@null" />
         </ViewFlipper>
     </FrameLayout>
 
-    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="6" />
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
 </LinearLayout>
