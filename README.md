@@ -1,3 +1,16 @@
+# LearnVault v4.82 (समीक्षा के बाद के सुधार)
+- Worker `httpsBaseOk` (SSRF गार्ड): `[::ffff:127.0.0.1]`, `[::ffff:10.x]`, `64:ff9b::`, `2002::` और `nip.io`/`sslip.io`/`localtest.me` जैसे wildcard-DNS नाम पहले पास हो जाते थे, अब रुकते हैं। सीमा: साधारण DNS नाम जो निजी पते पर जाए, यहाँ दिखता नहीं (नाम resolve नहीं होते)। जाँच: `tests/worker_ssrf_check.py` (45 पते)।
+- `tools_behaviour.py` का लाल टेस्ट ठीक: `cancel_alarm` की पुष्टि अब टेस्ट में दोनों तरफ़ (OK/Cancel) जाँची जाती है। `onJsConfirm` अब बंद Activity पर "नहीं" देकर लौटता है।
+- `LocalLlm.kt`: HTTP 416 (फ़ाइल पूरी थी, rename से पहले ऐप रुका) और `Content-Range` बिना 206 अब सँभले; `MODEL_SHA256` भरने पर चेकसम जाँच होगी (अभी ख़ाली = जाँच नहीं)।
+- `.format(...)` बिना Locale: Bedtime, DailySummary, FocusGuard, AlarmVoice में `Locale.US` (नेपाली/अरबी फ़ोन पर समय के अंक बिगड़ते थे)।
+- `Mindful.kt`: पढ़ो-बदलो-लिखो अब एक ही ताले में (दो कॉल साथ चलें तो एक का बदलाव खोता था)। `BootReceiver` अब exported=false।
+- `DailySummary.kt`: (1) अलार्म और ऐप खुलना एक ही पल में आएँ तो सार दो बार जा सकता था, अब "जाँचो और निशान लगाओ" एक ताले में; सेटिंग लिखने और AI पंक्ति लिखने की टक्कर भी रुकी। (2) अलार्म का receiver AI पंक्ति के इंतज़ार में 10 सेकंड की सीमा पार कर सकता था (ANR का ख़तरा); अब सादा सार पहले जाता है और receiver 8 सेकंड में छूट जाता है, AI पंक्ति बाद में आए तो आए।
+- पढ़ा और ठीक पाया: `AlarmRamp`/`AlarmService` (पुराने timer साफ़ होते हैं), विजेट के PendingIntent (IMMUTABLE), zip-slip की रोक, Range वाला resume (Transcriber)।
+- RELEASE RULE टूटा मिला: v4.81 में gradle का versionName बदला पर `index.html` का APPV fallback `4.80` रह गया। अब दोनों 4.82।
+- CI (`build.yml`): build से पहले tools_check, secure_assets_check, worker_ssrf_check, srs_check, tools_behaviour, smoke चलते हैं; लाल हो तो build रुकता है। `index.html.bin` दोबारा बनी (`tools/pack_assets.py`)।
+- टूल अभी कुल 34। `LOCAL-MODEL-PLAN.md` आज की हालत पर।
+- नहीं हुआ: Kotlin compile और फ़ोन पर जाँच (GitHub build देखो); `MODEL_SHA256` की असली क़ीमत; "APK सुरक्षा" की सीमा (चाबी APK में है) जस की तस।
+
 # Page 1 (Admin custom provider) — COMPLETE
 - Worker `worker_admin_v2.js`: Admin me custom provider ka Base URL + API key seedhe dal sakte ho. Key D1 ke `ai_providers.api_key` me jaati hai (column apne-aap banta hai), browser ko sirf last 4 dikhte hain, purane Cloudflare Secrets fallback chalte hain. SSRF ke liye sirf public `https://` allowed.
 - Save ke baad **Fetch models** se provider ki list aati hai; search + multi-select + ek saath bulk routes (Plans/Order/Used for/pictures), manual model fallback, Test button, demo mock sab hai. Details: `README-PAGE-1-COMPLETE.md`.
@@ -214,3 +227,6 @@ Har note par pin (5 tak, list me upar "Pinned" section) aur apne tags (chhote ak
 
 ## Page 10 — Offline Hindi STT (code written)
 Hindi ke liye official Vosk small model `vosk-model-small-hi-0.22` (42 MB) aur Indian English ke liye `vosk-model-small-en-in-0.4` (36 MB). `Transcriber.kt` me resume (HTTP Range), %+MB progress, file check, delete; `MainActivity.kt` me model info/delete + Wi-Fi-only check; `Tracker.kt` me ek waqt par ek hi model memory me aur tracking band hone par free. Settings me "Offline speech model" row (ready/space/delete), download sheet me MB aur resume. Audio ab bhi sirf memory me rehta hai, save/upload nahi hota. Tool ginti 34. Details: `PHASE-page10-offline-hindi-stt.md`. GitHub build aur phone par jaanch baaki.
+
+# Widget (v4.87)
+Teen ginti Good/Medium/Useless, "Start tracking" -> "Start learning", Ask ka dabba chhota, "Focus" pill + gol play (Focus turant shuru). Details: `PHASE-widget-v4_87.md`. GitHub build aur phone par jaanch baaki.

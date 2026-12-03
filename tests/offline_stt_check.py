@@ -51,6 +51,6 @@ ok('about 40 MB' not in js, 'purana 40 MB text abhi bhi UI/policy me hai')
 has(mf, 'android.permission.ACCESS_NETWORK_STATE', 'network state permission nahi')
 has(mf, 'android.permission.INTERNET', 'internet permission nahi')
 has(bg, 'com.alphacephei:vosk-android', 'Vosk dependency nahi')
-has(lm, 'not built yet', 'LOCAL-MODEL-PLAN.md ko galti se badal diya?')
+has(lm, 'LocalLlm.kt', 'LOCAL-MODEL-PLAN.md me LocalLlm.kt ki sthiti nahi (doc purana ho gaya?)')   # v4.82: pehle yeh 'not built yet' maangta tha, jabki LocalLlm.kt ban chuka hai
 print('%d jaanch, %d samasya' % (37, len(bad)))
 sys.exit(1 if bad else 0)

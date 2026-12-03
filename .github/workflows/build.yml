@@ -10,6 +10,23 @@ jobs:
       - uses: gradle/actions/setup-gradle@v3
         with: { gradle-version: 8.11.1 }
 
+      # v4.82: the checks that used to run only on a laptop now run on every build. A red check stops the build.
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Install check tools
+        run: |
+          pip install playwright cryptography
+          playwright install --with-deps chromium
+      - name: Run checks
+        run: |
+          python3 tests/tools_check.py
+          python3 tests/secure_assets_check.py   # fails when index.html.bin is older than index.html (run tools/pack_assets.py)
+          python3 tests/worker_ssrf_check.py
+          node --check worker_admin_v2.js
+          python3 tests/srs_check.py
+          python3 tests/tools_behaviour.py
+          python3 tests/smoke.py
+
       - name: Decode keystore (optional)
         env:
           KS: ${{ secrets.KEYSTORE_BASE64 }}

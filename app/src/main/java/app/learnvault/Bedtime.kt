@@ -114,7 +114,7 @@ object Bedtime {
         if (a != null) for (i in 0 until a.length()) { val d = a.optInt(i, 0); if (d in 1..7) days.put(d) }
         val old = get(app)
         val o = JSONObject(old.toString())
-            .put("on", n.optBoolean("on")).put("bed", "%02d:%02d".format(b / 60, b % 60)).put("wake", "%02d:%02d".format(w / 60, w % 60))
+            .put("on", n.optBoolean("on")).put("bed", String.format(java.util.Locale.US, "%02d:%02d", b / 60, b % 60)).put("wake", String.format(java.util.Locale.US, "%02d:%02d", w / 60, w % 60))
             .put("days", days).put("remind", remind).put("lock", n.optBoolean("lock", true)).put("alarm", n.optBoolean("alarm"))
         put(app, o)
         var err: String? = null

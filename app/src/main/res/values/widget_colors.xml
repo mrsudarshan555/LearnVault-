@@ -5,4 +5,5 @@
     <color name="w_btn_bg">#111111</color>
     <color name="w_btn_fg">#FFFFFF</color>
     <color name="w_orange">#FF7A1A</color>
+    <color name="w_hint">#A59F97</color>
 </resources>

@@ -4,4 +4,5 @@
     <color name="w_chip">#26FFFFFF</color>
     <color name="w_btn_bg">#F5F5F5</color>
     <color name="w_btn_fg">#000000</color>
+    <color name="w_hint">#8F8A84</color>
 </resources>

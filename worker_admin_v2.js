@@ -1022,19 +1022,34 @@ async function community(request, env, url, path) {
   // Needs the Worker secrets PLAY_SA_JSON (the service-account JSON from Google Cloud) and PLAY_PACKAGE (app.learnvault).
   if (m === "POST" && path === "/account/verify-purchase") {
     let b = await readJson(request, 4000) || {};
-    if (b.none) { try { await env.DB.prepare("UPDATE users SET plan='free' WHERE uid=?1").bind(uid).run(); } catch (e) { } return json({ ok: true, plan: "free" }, 200); }
+    if (b.none) {
+      // The phone says "I own nothing". Do not take that on its word if we hold a purchase that is still running.
+      const live = await livePurchaseUntil(env, uid);
+      if (live > Date.now()) return json({ ok: true, plan: await userPlan(env, uid) }, 200);
+      try { await env.DB.prepare("UPDATE users SET plan='free' WHERE uid=?1").bind(uid).run(); } catch (e) { }
+      return json({ ok: true, plan: "free" }, 200);
+    }
     const PRODUCT_PLAN = { lv_monthly: "monthly", lv_yearly: "yearly", lv_pro: "pro" };
     const plan = PRODUCT_PLAN[String(b.productId || "")];
     if (!plan || !b.token) return json({ error: "bad_request" }, 400);
     if (!env.PLAY_SA_JSON || !env.PLAY_PACKAGE) return json({ error: "billing_not_configured" }, 503);
     try {
       const at = await playAccessToken(env);
+      if (!at) return json({ error: "verify_failed" }, 502);   // our own Google login failed: not the buyer's fault
       const r = await fetch("https://androidpublisher.googleapis.com/androidpublisher/v3/applications/" + encodeURIComponent(env.PLAY_PACKAGE) + "/purchases/subscriptionsv2/tokens/" + encodeURIComponent(String(b.token)), { headers: { authorization: "Bearer " + at } });
-      if (!r.ok) return json({ error: "play_rejected" }, 402);
+      if (!r.ok) return json({ error: [400, 404, 410].includes(r.status) ? "play_rejected" : "verify_failed" }, [400, 404, 410].includes(r.status) ? 402 : 502);
       const d = await r.json();
       const live = ["SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_IN_GRACE_PERIOD"].includes(d.subscriptionState);
       const item = (d.lineItems || []).find((x) => x.productId === b.productId);
       if (!live || !item) return json({ error: "not_active" }, 402);
+      // One purchase token belongs to one account. Without this, one paid subscription could unlock every account that sends the same token.
+      const expiry = Date.parse(item.expiryTime || "") || 0;
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS purchases(token TEXT PRIMARY KEY, uid TEXT NOT NULL, product TEXT, expiry INTEGER, at INTEGER)").run();
+      const tk = String(b.token).slice(0, 400);
+      await env.DB.prepare("INSERT OR IGNORE INTO purchases(token,uid,product,expiry,at) VALUES(?1,?2,?3,?4,?5)").bind(tk, uid, b.productId, expiry, Date.now()).run();
+      const own = await env.DB.prepare("SELECT uid FROM purchases WHERE token=?1").bind(tk).first();
+      if (!own || own.uid !== uid) return json({ error: "token_in_use" }, 409);
+      await env.DB.prepare("UPDATE purchases SET expiry=?2, product=?3 WHERE token=?1 AND uid=?4").bind(tk, expiry, b.productId, uid).run();
       await env.DB.prepare("UPDATE users SET plan=?2 WHERE uid=?1").bind(uid, plan).run();
       const l = planLimits(env, plan);
       return json({ ok: true, plan, calls: l.calls, liveSec: l.liveSec }, 200);
@@ -1071,7 +1086,8 @@ async function playAccessToken(env) {
   const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(head + "." + claim)));
   const jwt = head + "." + claim + "." + btoa(String.fromCharCode(...sig)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=" + jwt });
-  return (await r.json()).access_token;
+  if (!r.ok) return null;
+  return (await r.json()).access_token || null;
 }
 
 function deletePage(env) {
@@ -1087,11 +1103,25 @@ function deletePage(env) {
 // When one is out of quota / busy / failing, the next one answers. The phone is never told which one answered:
 // every reply is turned back into the Gemini format the app already reads.
 
+// latest end time (ms) of this account's recorded purchases; null = none on record (or the table does not exist yet)
+async function livePurchaseUntil(env, uid) {
+  try {
+    const r = await env.DB.prepare("SELECT COUNT(*) AS n, MAX(expiry) AS e FROM purchases WHERE uid=?1").bind(uid).first();
+    return r && r.n > 0 ? Number(r.e) || 0 : null;
+  } catch (e) { return null; }
+}
+
 async function userPlan(env, uid) {
   try {
     const r = await env.DB.prepare("SELECT plan FROM users WHERE uid=?1").bind(uid).first();
-    const p = String((r && r.plan) || "free").toLowerCase().trim();
-    return p || "free";
+    const p = String((r && r.plan) || "free").toLowerCase().trim() || "free";
+    if (p !== "free") {
+      // A plan that came from a real purchase ends when that purchase ends (3 days of slack for a renewal the app has not reported yet).
+      // Accounts with no purchase on record (test mode) are left as they are.
+      const until = await livePurchaseUntil(env, uid);
+      if (until !== null && until + 3 * 86400000 < Date.now()) return "free";
+    }
+    return p;
   } catch (e) { return "free"; }   // the plan column is not added yet: everybody is "free"
 }
 
@@ -1126,6 +1156,54 @@ function autoKeyEnv(id) {
 }
 
 // only public https addresses: no localhost / private ranges / link-local addresses (SSRF protection)
+// Limit: names are not resolved here, so a normal DNS name that points to a private address cannot be seen. Wildcard-IP services are refused below.
+function privateV4(p) {
+  if (p.some((n) => !(n >= 0 && n <= 255))) return true;
+  if (p[0] === 0 || p[0] === 10 || p[0] === 127) return true;
+  if (p[0] === 169 && p[1] === 254) return true;
+  if (p[0] === 172 && p[1] >= 16 && p[1] <= 31) return true;
+  if (p[0] === 192 && p[1] === 168) return true;
+  if (p[0] === 192 && p[1] === 0 && p[2] === 0) return true;
+  if (p[0] === 100 && p[1] >= 64 && p[1] <= 127) return true;
+  if (p[0] === 198 && (p[1] === 18 || p[1] === 19)) return true;
+  if (p[0] >= 224) return true;
+  return false;
+}
+
+// "::ffff:7f00:1" style text -> 8 numbers, or null when it is not an IPv6 address
+function v6Groups(host) {
+  let h = host;
+  const dotted = h.match(/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (dotted) {
+    const a = dotted.slice(1).map(Number);
+    if (a.some((n) => n > 255)) return null;
+    h = h.slice(0, dotted.index) + ((a[0] << 8) | a[1]).toString(16) + ":" + ((a[2] << 8) | a[3]).toString(16);
+  }
+  const parts = h.split("::");
+  if (parts.length > 2) return null;
+  const left = parts[0] ? parts[0].split(":") : [];
+  const right = parts.length === 2 && parts[1] ? parts[1].split(":") : [];
+  const fill = 8 - left.length - right.length;
+  if (parts.length === 1 ? left.length !== 8 : fill < 0) return null;
+  const all = left.concat(new Array(parts.length === 2 ? fill : 0).fill("0"), right);
+  const g = all.map((x) => (/^[0-9a-f]{1,4}$/.test(x) ? parseInt(x, 16) : NaN));
+  return g.length === 8 && g.every((n) => n >= 0) ? g : null;
+}
+
+function privateV6(g) {
+  if (g.every((n) => n === 0)) return true;                                   // ::
+  if (g.slice(0, 7).every((n) => n === 0) && g[7] === 1) return true;        // ::1
+  const v4 = (a, b) => [a >> 8, a & 255, b >> 8, b & 255];
+  if (g.slice(0, 5).every((n) => n === 0) && g[5] === 0xffff) return privateV4(v4(g[6], g[7]));   // ::ffff:a.b.c.d
+  if (g.slice(0, 6).every((n) => n === 0)) return true;                       // ::a.b.c.d (old IPv4-compatible)
+  if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((n) => n === 0)) return privateV4(v4(g[6], g[7]));   // 64:ff9b::/96
+  if (g[0] === 0x2002) return privateV4(v4(g[1], g[2]));                      // 6to4
+  if ((g[0] & 0xfe00) === 0xfc00) return true;                                // fc00::/7
+  if ((g[0] & 0xffc0) === 0xfe80) return true;                                // fe80::/10
+  if ((g[0] & 0xff00) === 0xff00) return true;                                // multicast
+  return false;
+}
+
 function httpsBaseOk(raw) {
   const s = String(raw || "").trim();
   if (!/^https:\/\/[^\s]+$/.test(s)) return false;
@@ -1135,23 +1213,16 @@ function httpsBaseOk(raw) {
   const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (!host || host === "localhost" || host.endsWith(".localhost")) return false;
   if (host.includes(":")) {
-    if (host === "::1" || host === "::" || host.startsWith("fe80:") || /^f[cd][0-9a-f]{0,2}:/.test(host)) return false;
-    if (/(^|:)(::ffff:)?(127\.|10\.|192\.168\.|169\.254\.)/.test(host)) return false;
+    const g = v6Groups(host);
+    return !!g && !privateV6(g);
   }
   const m = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (m) {
-    const p = m.slice(1).map(Number);
-    if (p.some((n) => n > 255)) return false;
-    if (p[0] === 0 || p[0] === 10 || p[0] === 127) return false;
-    if (p[0] === 169 && p[1] === 254) return false;
-    if (p[0] === 172 && p[1] >= 16 && p[1] <= 31) return false;
-    if (p[0] === 192 && p[1] === 168) return false;
-    if (p[0] === 100 && p[1] >= 64 && p[1] <= 127) return false;
-    if (p[0] === 198 && (p[1] === 18 || p[1] === 19)) return false;
-    if (p[0] >= 224) return false;
-  }
+  if (m && privateV4(m.slice(1).map(Number))) return false;
   if (/^(0x[0-9a-f]+|\d+)$/.test(host)) return false;
-  if (/\.(internal|local|lan|home|corp)$/.test(host)) return false;
+  if (/\.(internal|local|lan|home|corp|localdomain|intranet)$/.test(host)) return false;
+  // wildcard-DNS services turn any address into a name (127.0.0.1.nip.io): refuse them
+  if (/(^|\.)(nip\.io|sslip\.io|xip\.io|localtest\.me|lvh\.me|vcap\.me|lacolhost\.com|traefik\.me|localhost\.run)$/.test(host)) return false;
+  if (/(^|\.)\d{1,3}[.-]\d{1,3}[.-]\d{1,3}[.-]\d{1,3}\.[a-z]/.test(host)) return false;   // a name that carries an IPv4 address inside it
   return true;
 }
 

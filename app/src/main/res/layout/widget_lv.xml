@@ -1,109 +1,123 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Widget card, built from the design picture (A . full logo / tracking on / dark).
-  The card is a wide, short rounded rectangle (about 2.57 : 1). The launcher may give the widget a taller box (4 x 2 cells),
-  so the card takes 70 % of the height in the middle and the rest is see-through space above and below (weights 15 / 70 / 15).
-  Text sizes: numbers 31sp bold, Today and labels 15sp, button 16sp bold, status 13sp, bottom row 16sp. Bottom row 47dp tall.
+  Widget card (4 x 2). Top left: orange corner ribbon (Today / date, flips) + what you watched, as in the app: Good / Medium / Useless (plain ink colour, big numbers). Top right: Start learning / Stop and its line.
+  Bottom: Ask your memory (smaller), Link, one pill with "Focus" (opens Focus) and the round play button inside it (starts Focus at once). No bar, no PDF button.
+  The card takes 88 % of the height in the middle and the rest is see-through space above and below (weights 6 / 88 / 6).
+  Text sizes: counts 27sp bold, labels 12sp, Start button 11.5sp bold (28dp high), line under it 9.5sp in the lighter w_hint colour, bottom row 13sp.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical">
 
-    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="15" />
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="6" />
 
-    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="70">
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="88">
 
         <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
             android:src="@drawable/widget_bg" android:scaleType="fitXY" android:contentDescription="@null" />
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
-            android:orientation="vertical" android:paddingStart="17dp" android:paddingEnd="17dp"
-            android:paddingTop="10dp" android:paddingBottom="12dp">
+            android:orientation="vertical" android:paddingStart="14dp" android:paddingEnd="14dp"
+            android:paddingTop="7dp" android:paddingBottom="8dp">
 
-            <!-- top: Today + the three counts on the left, Start / Stop and its line on the right -->
             <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
                 android:orientation="horizontal">
 
                 <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-                    android:orientation="vertical" android:gravity="center_vertical">
-                    <TextView android:id="@+id/w_today" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:text="Today" android:textSize="15sp" android:textColor="@color/w_grey" android:maxLines="1" />
-                    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:orientation="horizontal" android:layout_marginTop="1dp">
-                        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
-                            android:orientation="vertical" android:layout_marginEnd="19dp">
+                    android:orientation="vertical" android:gravity="center_vertical" android:paddingStart="22dp" android:paddingTop="6dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+                        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                            android:orientation="vertical">
                             <TextView android:id="@+id/w_nv" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                                android:text="0" android:textSize="31sp" android:textStyle="bold" android:textColor="@color/w_ink" />
+                                android:text="0" android:textSize="27sp" android:textStyle="bold" android:textColor="@color/w_ink" android:maxLines="1" android:includeFontPadding="false" />
                             <TextView android:id="@+id/w_lv" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                                android:text="Videos" android:textSize="15sp" android:textColor="@color/w_grey" android:maxLines="1" />
+                                android:text="Good" android:textSize="12sp" android:textColor="@color/w_grey" android:maxLines="1" android:includeFontPadding="false" />
                         </LinearLayout>
-                        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
-                            android:orientation="vertical" android:layout_marginEnd="19dp">
+                        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                            android:orientation="vertical">
                             <TextView android:id="@+id/w_nr" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                                android:text="0" android:textSize="31sp" android:textStyle="bold" android:textColor="@color/w_ink" />
+                                android:text="0" android:textSize="27sp" android:textStyle="bold" android:textColor="@color/w_ink" android:maxLines="1" android:includeFontPadding="false" />
                             <TextView android:id="@+id/w_lr" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                                android:text="Reels" android:textSize="15sp" android:textColor="@color/w_grey" android:maxLines="1" />
+                                android:text="Medium" android:textSize="12sp" android:textColor="@color/w_grey" android:maxLines="1" android:includeFontPadding="false" />
                         </LinearLayout>
-                        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
                             android:orientation="vertical">
                             <TextView android:id="@+id/w_ns" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                                android:text="0" android:textSize="31sp" android:textStyle="bold" android:textColor="@color/w_ink" />
+                                android:text="0" android:textSize="27sp" android:textStyle="bold" android:textColor="@color/w_ink" android:maxLines="1" android:includeFontPadding="false" />
                             <TextView android:id="@+id/w_ls" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                                android:text="Shorts" android:textSize="15sp" android:textColor="@color/w_grey" android:maxLines="1" />
+                                android:text="Useless" android:textSize="12sp" android:textColor="@color/w_grey" android:maxLines="1" android:includeFontPadding="false" />
                         </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
 
                 <LinearLayout android:layout_width="wrap_content" android:layout_height="match_parent"
                     android:orientation="vertical" android:gravity="end|center_vertical">
-                    <LinearLayout android:id="@+id/w_trk" android:layout_width="wrap_content" android:layout_height="37dp"
+                    <LinearLayout android:id="@+id/w_trk" android:layout_width="wrap_content" android:layout_height="28dp"
                         android:orientation="horizontal" android:gravity="center_vertical"
-                        android:background="@drawable/w_btn" android:paddingStart="17dp" android:paddingEnd="18dp">
-                        <ImageView android:id="@+id/w_trk_i" android:layout_width="15dp" android:layout_height="15dp"
+                        android:background="@drawable/w_btn" android:paddingStart="9dp" android:paddingEnd="11dp">
+                        <ImageView android:id="@+id/w_trk_i" android:layout_width="10dp" android:layout_height="10dp"
                             android:src="@drawable/w_ic_play" android:contentDescription="@null" />
                         <TextView android:id="@+id/w_trk_t" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp" android:text="Start tracking" android:textSize="16sp"
-                            android:textStyle="bold" android:textColor="@color/w_btn_fg" android:maxLines="1" />
+                            android:layout_marginStart="5dp" android:text="Start learning" android:textSize="11.5sp"
+                            android:textStyle="bold" android:textColor="@color/w_btn_fg" android:maxLines="1" android:includeFontPadding="false" />
                     </LinearLayout>
-                    <TextView android:id="@+id/w_st" android:layout_width="150dp" android:layout_height="wrap_content"
-                        android:layout_marginTop="7dp" android:gravity="end" android:maxLines="2"
-                        android:text="Start tracking to get your notes" android:textSize="13sp" android:textColor="@color/w_grey" />
+                    <TextView android:id="@+id/w_st" android:layout_width="wrap_content" android:maxWidth="94dp" android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp" android:gravity="end" android:maxLines="2" android:ellipsize="end"
+                        android:text="Start learning and get your notes" android:textSize="9.5sp" android:textColor="@color/w_hint" />
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- bottom: the logo pill (widest), Link and PDF (same width) -->
-            <LinearLayout android:layout_width="match_parent" android:layout_height="44dp"
+            <!-- bottom: Ask (widest), Link, and ONE pill: "Focus" + the round play button inside it -->
+            <LinearLayout android:layout_width="match_parent" android:layout_height="34dp"
                 android:orientation="horizontal" android:layout_marginTop="4dp">
-                <LinearLayout android:id="@+id/w_ask" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="2.1"
+                <LinearLayout android:id="@+id/w_ask" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.8"
                     android:background="@drawable/w_pill" android:gravity="center_vertical"
-                    android:orientation="horizontal" android:paddingStart="12dp" android:paddingEnd="10dp">
-                    <ImageView android:layout_width="31dp" android:layout_height="31dp"
+                    android:orientation="horizontal" android:paddingStart="6dp" android:paddingEnd="8dp">
+                    <ImageView android:layout_width="20dp" android:layout_height="20dp"
                         android:src="@drawable/ai_assistant_icon" android:contentDescription="@null" />
                     <TextView android:id="@+id/w_ask_t" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-                        android:layout_marginStart="9dp" android:text="Ask your memory"
-                        android:textSize="16sp" android:textColor="@color/w_ink" android:maxLines="1" android:ellipsize="end" />
+                        android:layout_marginStart="4dp" android:text="Ask your memory"
+                        android:textSize="11.5sp" android:textColor="@color/w_ink" android:maxLines="1" android:ellipsize="end" />
                 </LinearLayout>
-                <LinearLayout android:id="@+id/w_link" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-                    android:layout_marginStart="10dp" android:background="@drawable/w_pill" android:gravity="center"
-                    android:orientation="horizontal" android:paddingStart="6dp" android:paddingEnd="6dp">
-                    <ImageView android:layout_width="19dp" android:layout_height="19dp"
+                <LinearLayout android:id="@+id/w_link" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.95"
+                    android:layout_marginStart="6dp" android:background="@drawable/w_pill" android:gravity="center"
+                    android:orientation="horizontal" android:paddingStart="4dp" android:paddingEnd="4dp">
+                    <ImageView android:layout_width="15dp" android:layout_height="15dp"
                         android:src="@drawable/w_ic_link" android:contentDescription="@null" />
                     <TextView android:id="@+id/w_link_t" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp" android:text="Link" android:textSize="16sp" android:textColor="@color/w_ink"
+                        android:layout_marginStart="4dp" android:text="Link" android:textSize="13sp" android:textColor="@color/w_ink"
                         android:maxLines="1" android:ellipsize="end" />
                 </LinearLayout>
-                <LinearLayout android:id="@+id/w_notes" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-                    android:layout_marginStart="10dp" android:background="@drawable/w_pill" android:gravity="center"
-                    android:orientation="horizontal" android:paddingStart="6dp" android:paddingEnd="6dp">
-                    <ImageView android:layout_width="19dp" android:layout_height="19dp"
-                        android:src="@drawable/w_ic_doc" android:contentDescription="@null" />
-                    <TextView android:id="@+id/w_notes_t" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp" android:text="PDF" android:textSize="16sp" android:textColor="@color/w_ink"
-                        android:maxLines="1" android:ellipsize="end" />
+                <LinearLayout android:id="@+id/w_focpill" android:layout_width="0dp" android:layout_weight="1.55" android:layout_height="match_parent"
+                    android:layout_marginStart="6dp" android:background="@drawable/w_pill" android:orientation="horizontal"
+                    android:gravity="center_vertical">
+                    <LinearLayout android:id="@+id/w_foc" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
+                        android:gravity="center" android:orientation="horizontal">
+                        <TextView android:id="@+id/w_foc_t" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:text="Focus" android:textSize="13sp" android:textStyle="bold" android:textColor="@color/w_ink" android:maxLines="1" android:ellipsize="end" />
+                        <!-- while Focus runs: a live clock instead of the word (the pill turns orange, see LvWidget) -->
+                        <Chronometer android:id="@+id/w_foc_c" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:visibility="gone" android:textSize="14sp" android:textStyle="bold" android:textColor="#FFFFFF" android:maxLines="1" android:includeFontPadding="false" />
+                    </LinearLayout>
+                    <LinearLayout android:id="@+id/w_focgo" android:layout_width="30dp" android:layout_height="30dp"
+                        android:layout_marginEnd="2dp" android:background="@drawable/w_btn_round" android:gravity="center"
+                        android:orientation="horizontal">
+                        <ImageView android:id="@+id/w_focgo_i" android:layout_width="12dp" android:layout_height="12dp"
+                            android:src="@drawable/w_ic_play" android:contentDescription="@null" />
+                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>
+
+        <!-- corner ribbon, top-left: flips softly between "Today" and the date -->
+        <ViewFlipper android:id="@+id/w_rib" android:layout_width="56dp" android:layout_height="56dp"
+            android:layout_gravity="top|start" android:autoStart="true" android:flipInterval="3500"
+            android:inAnimation="@android:anim/fade_in" android:outAnimation="@android:anim/fade_out">
+            <ImageView android:id="@+id/w_rib1" android:layout_width="56dp" android:layout_height="56dp" android:contentDescription="@null" />
+            <ImageView android:id="@+id/w_rib2" android:layout_width="56dp" android:layout_height="56dp" android:contentDescription="@null" />
+        </ViewFlipper>
     </FrameLayout>
 
-    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="15" />
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="6" />
 </LinearLayout>

@@ -321,7 +321,7 @@ object FocusSched {
         val days = JSONArray()
         val a = n.optJSONArray("days")
         if (a != null) for (i in 0 until a.length()) { val d = a.optInt(i, 0); if (d in 1..7) days.put(d) }
-        val o = JSONObject().put("on", n.optBoolean("on")).put("time", "%02d:%02d".format(h, m)).put("days", days).put("mins", mins)
+        val o = JSONObject().put("on", n.optBoolean("on")).put("time", String.format(java.util.Locale.US, "%02d:%02d", h, m)).put("days", days).put("mins", mins)
             .put("strict", n.optBoolean("strict")).put("yt", n.optBoolean("yt")).put("uninst", false)
             .put("notif", n.optBoolean("notif")).put("home", n.optBoolean("home")).put("qs", n.optBoolean("qs"))
             .put("study", n.optBoolean("study")).put("allow", n.optJSONArray("allow") ?: JSONArray())

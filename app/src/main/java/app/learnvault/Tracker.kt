@@ -44,7 +44,7 @@ object Tracker {
     fun set(isOn: Boolean, m: String) { on = isOn; msg = m; onChange?.invoke(); onOverlay?.invoke(); onWidget?.invoke() }
     fun stateJson(): String = JSONObject().put("on", on).put("msg", msg).put("skipped", skipped).toString()
 
-    private val q = ArrayBlockingQueue<Pair<ShortArray, Long>>(3)
+    private val q = ArrayBlockingQueue<Triple<ShortArray, Long, Boolean>>(3)   // audio, middle time, "this piece filled the 60 s cap"
     private var worker: Thread? = null
     private var tr: VoskTranscriber? = null
     private var trLang = ""
@@ -53,13 +53,12 @@ object Tracker {
     private var skipEnd = 0L; private var skipCapped = false
 
     fun submit(app: Context, pcm: ShortArray, capped: Boolean) {
-        capFlag = capped
         // middle of the piece in time (it ended about 0.75 s before it was handed over), to match it to the reel on screen
         val mid = System.currentTimeMillis() - 750 - pcm.size / 32
-        if (!q.offer(pcm to mid)) { q.poll()?.first?.let { java.util.Arrays.fill(it, 0) }; skipped++; q.offer(pcm to mid) }
+        val job = Triple(pcm, mid, capped)   // the flag travels with its own audio; a shared field was overwritten by the next piece while this one was still being turned into text
+        if (!q.offer(job)) { q.poll()?.first?.let { java.util.Arrays.fill(it, 0) }; skipped++; q.offer(job) }
         ensureWorker(app.applicationContext)
     }
-    @Volatile private var capFlag = false
 
     @Synchronized private fun ensureWorker(app: Context) {
         if (worker?.isAlive == true) return
@@ -68,7 +67,7 @@ object Tracker {
             try {
                 while (true) {
                     val job = q.poll(60, TimeUnit.SECONDS) ?: if (on) continue else break
-                    val pcm = job.first; val mid = job.second
+                    val pcm = job.first; val mid = job.second; val capped = job.third
                     try {
                         val lang = st.speechLang
                         if (tr == null || trLang != lang) {
@@ -79,8 +78,9 @@ object Tracker {
                         if (t == null) { msg = "Download the speech model first"; onChange?.invoke(); java.util.Arrays.fill(pcm, 0); continue }
                         val seconds = pcm.size / 16000
                         val text = t.transcribe(pcm, 16000).trim()
-                        if (text.length >= 8 && text.split(Regex("\\s+")).size >= 3) record(app, st, text, seconds, mid)
+                        if (text.length >= 8 && text.split(Regex("\\s+")).size >= 3) record(app, st, text, seconds, mid, capped)
                     } catch (e: Throwable) { msg = "Could not turn speech into text"; onChange?.invoke() }
+                    finally { java.util.Arrays.fill(pcm, 0) }   // the audio is never kept: zeroed whatever happened
                 }
             } finally {
                 // only one speech model stays in memory, and it is freed when tracking stops
@@ -91,16 +91,16 @@ object Tracker {
     }
 
     /** A piece that follows a capped (60 s) piece within a few seconds is the same video, so it is added to it. */
-    private fun record(app: Context, st: Store, text: String, seconds: Int, mid: Long) {
+    private fun record(app: Context, st: Store, text: String, seconds: Int, mid: Long, capped: Boolean) {
         if (ReelSessions.attachAudio(app, text, mid)) return      // a reel was on screen: the words belong to that one reel
         val now = System.currentTimeMillis()
         val prev = if (lastId.isNotEmpty() && lastCapped && now - lastEnd < 100_000L) st.get(lastId) else null
         // Tracking hears sound only, so "video or reel" is a guess by length: a piece that fills the 60 s cap
         // (or continues one) is a video, a short piece on its own is a reel / short.
         val skipping = skipCapped && now - skipEnd < 100_000L
-        val isVideo = capFlag || prev != null || skipping
+        val isVideo = capped || prev != null || skipping
         if ((isVideo && !st.trkVideos) || (!isVideo && !st.trkReels)) {
-            skipCapped = capFlag; skipEnd = now
+            skipCapped = capped; skipEnd = now
             if (!skipping) lastId = ""      // a skipped piece must not be glued onto an older counted one
             lastCapped = false
             return
@@ -116,7 +116,7 @@ object Tracker {
             st.add(JSONObject().put("id", id).put("t", now).put("url", "").put("platform", "Phone audio").put("kind", 2)
                 .put("title", "").put("cls", 1).put("aud", 1).put("tx", text).put("dur", seconds))
         }
-        lastId = id; lastEnd = now; lastCapped = capFlag
+        lastId = id; lastEnd = now; lastCapped = capped
         val total = (prev?.optInt("dur") ?: 0) + seconds
         NoteProgress.heard(id, if (isVideo) 0 else 1, total)
         onChange?.invoke(); onItem?.invoke(id)
@@ -187,14 +187,17 @@ class CaptureService : Service() {
     private fun startCapture() {
         val cb = AudioPlaybackCaptureConfiguration.Builder(proj!!).addMatchingUsage(AudioAttributes.USAGE_MEDIA)
         // the learner can choose which apps are heard; none chosen = every app that plays media
+        var chosenButGone = false
         try {
             val arr = org.json.JSONArray(Store(applicationContext).trkApps)
             var n = 0
             for (i in 0 until arr.length()) {
                 try { cb.addMatchingUid(packageManager.getApplicationInfo(arr.getString(i), 0).uid); n++ } catch (e: Throwable) { }
             }
-            if (n == 0 && arr.length() > 0) Tracker.set(true, "Listening")
+            chosenButGone = n == 0 && arr.length() > 0
         } catch (e: Throwable) { }
+        // The learner chose which apps may be heard. If none of them can be found (uninstalled), do NOT fall back to hearing every app.
+        if (chosenButGone) throw IllegalStateException("the apps you chose are not installed")
         val cfg = cb.build()
         val fmt = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(16000).setChannelMask(AudioFormat.CHANNEL_IN_MONO).build()
         val min = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)

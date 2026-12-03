@@ -69,6 +69,8 @@ object Account {
 
     /** One call to your server. Returns (http code, body). code 0 = no connection. */
     fun call(session: String, method: String, path: String, body: String): Pair<Int, String> {
+        // the sign-in session is a password: it only ever goes to our own https address
+        if (!Store.PROXY.startsWith("https://") || !path.startsWith("/")) return Pair(0, "")
         return try {
             val c = URL(Store.PROXY + path).openConnection() as HttpURLConnection
             c.requestMethod = method

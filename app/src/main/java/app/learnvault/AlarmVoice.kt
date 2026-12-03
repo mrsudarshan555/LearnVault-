@@ -73,7 +73,7 @@ object AlarmVoice {
     private fun dir(ctx: Context) = File(ctx.filesDir, "alarm_audio").also { it.mkdirs() }
 
     private fun hash(s: String): String =
-        MessageDigest.getInstance("SHA-1").digest(s.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }.take(20)
+        MessageDigest.getInstance("SHA-1").digest(s.toByteArray(Charsets.UTF_8)).joinToString("") { String.format(java.util.Locale.US, "%02x", it) }.take(20)
 
     fun fileFor(ctx: Context, sentence: String): File {
         val voice = try { Store(ctx).voice } catch (e: Throwable) { "Aoede" }

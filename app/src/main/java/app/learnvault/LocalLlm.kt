@@ -28,6 +28,22 @@ object LocalLlm {
     fun file(ctx: Context) = File(File(ctx.filesDir, "models").apply { mkdirs() }, "local-llm.task")
     private fun part(ctx: Context) = File(file(ctx).path + ".part")
 
+    /** Real SHA-256 (hex) of the model file. Empty = not checked yet: fill it in, then a changed or broken file is refused. */
+    const val MODEL_SHA256 = ""
+
+    private fun sha256(f: File): String {
+        val d = java.security.MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { i -> val b = ByteArray(64 * 1024); while (true) { val n = i.read(b); if (n < 0) break; d.update(b, 0, n) } }
+        return d.digest().joinToString("") { String.format(java.util.Locale.US, "%02x", it) }
+    }
+
+    /** Moves the finished part into place, after the checksum when one is set. */
+    private fun install(ctx: Context, p: File) {
+        if (MODEL_SHA256.isNotEmpty() && !sha256(p).equals(MODEL_SHA256, ignoreCase = true)) { p.delete(); error = "the model file did not match, download it again"; return }
+        file(ctx).delete()
+        if (p.renameTo(file(ctx))) progress = 100 else error = "could not save the model"
+    }
+
     fun ramGb(ctx: Context): Double = try {
         val mi = ActivityManager.MemoryInfo()
         (ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(mi)
@@ -55,8 +71,14 @@ object LocalLlm {
                 if (have > 0) c.setRequestProperty("Range", "bytes=$have-")
                 c.connect()
                 val code = c.responseCode
+                if (code == 416) {   // the saved part is already the whole file (the app stopped just before the last step)
+                    c.disconnect()
+                    if (p.length() in MIN_BYTES..MAX_BYTES) install(ctx, p) else { p.delete(); error = "download restarted, try again" }
+                    return@Thread
+                }
                 if (code != 200 && code != 206) { error = "download http $code"; return@Thread }
                 if (code == 200) have = 0L
+                if (code == 206 && c.getHeaderField("Content-Range") == null) have = 0L
                 val total = have + c.contentLengthLong
                 if (total > MAX_BYTES) { error = "download too large"; p.delete(); return@Thread }
                 FileOutputStream(p, have > 0).use { out ->
@@ -71,7 +93,7 @@ object LocalLlm {
                         }
                     }
                 }
-                if (p.length() >= MIN_BYTES && p.length() <= MAX_BYTES) { file(ctx).delete(); p.renameTo(file(ctx)); progress = 100 } else error = "download too small"
+                if (p.length() >= MIN_BYTES && p.length() <= MAX_BYTES) install(ctx, p) else error = "download too small"
             } catch (e: Throwable) { error = "download stopped, it will continue next time" }
             finally { running = false; if (!ready(ctx)) progress = -1 }
         }.start()

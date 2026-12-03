@@ -8,6 +8,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import org.json.JSONArray
 import org.json.JSONObject
@@ -39,6 +41,7 @@ object DailySummary {
     private const val NID = 4421
     private const val CH = "lv_dsum"
     private const val DAY = 86_400_000L
+    private val LOCK = Any()   // v4.82: the alarm, the app opening and the settings page can all reach the same saved text at once
 
     private fun sp(ctx: Context) = ctx.applicationContext.getSharedPreferences("lv_native", Context.MODE_PRIVATE)
     private fun get(ctx: Context): JSONObject = try { JSONObject(sp(ctx).getString(K, "{}") ?: "{}") } catch (e: Throwable) { JSONObject() }
@@ -83,7 +86,9 @@ object DailySummary {
     }
 
     /** json: {on, time:"HH:MM", empty:b, ai:b, target:10..600}. Null when saved, else the text to show. */
-    fun save(ctx: Context, json: String): String? {
+    fun save(ctx: Context, json: String): String? = synchronized(LOCK) { saveLocked(ctx, json) }
+
+    private fun saveLocked(ctx: Context, json: String): String? {
         val app = ctx.applicationContext
         val n = try { JSONObject(json) } catch (e: Throwable) { return "bad data" }
         val t = mins(n.optString("time"))
@@ -91,7 +96,7 @@ object DailySummary {
         val target = n.optInt("target", 60)
         if (target < 10 || target > 600) return "Choose a daily focus goal between 10 and 600 minutes."
         val old = get(app)
-        val time = "%02d:%02d".format(t / 60, t % 60)
+        val time = String.format(java.util.Locale.US, "%02d:%02d", t / 60, t % 60)
         val o = JSONObject(old.toString())
             .put("on", n.optBoolean("on")).put("time", time).put("empty", n.optBoolean("empty"))
             .put("ai", n.optBoolean("ai")).put("target", target)
@@ -163,12 +168,15 @@ object DailySummary {
     /** Looks at "now": sends today's summary once, if it is time. [done] is called when everything (including the optional AI line) is finished. */
     fun sync(ctx: Context, done: (() -> Unit)? = null) {
         val app = ctx.applicationContext
-        val o = get(app)
-        if (!o.optBoolean("on", false)) { done?.invoke(); return }
         val now = System.currentTimeMillis()
         val today = dayKey(now)
-        if (o.optString("sent_day") == today || now < timeToday(o, now)) { done?.invoke(); return }
-        put(app, o.put("sent_day", today))                  // marked first, so a second call in the same minute never sends it twice
+        // check and mark in one step: two calls at the same moment (alarm + app opening) can no longer both send it
+        val o = synchronized(LOCK) {
+            val x = get(app)
+            if (!x.optBoolean("on", false) || x.optString("sent_day") == today || now < timeToday(x, now)) null
+            else { put(app, x.put("sent_day", today)); x }
+        }
+        if (o == null) { done?.invoke(); return }
         val c = counts(app, now)
         if (!c.optBoolean("active") && !o.optBoolean("empty", false)) { RLog.add("daily summary: nothing done today, not sent"); done?.invoke(); return }
         send(app, c, o.optBoolean("ai", false) && c.optBoolean("active"), done)
@@ -191,7 +199,7 @@ object DailySummary {
             try {
                 val line = Ai.dayLine(Store(app).key, l, c)
                 if (line.isNotBlank()) {
-                    put(app, get(app).put("ai_day", c.optString("day")).put("ai_text", line))
+                    synchronized(LOCK) { put(app, get(app).put("ai_day", c.optString("day")).put("ai_text", line)) }
                     post(app, c, l, line)
                 }
             } catch (e: Throwable) { }
@@ -288,6 +296,11 @@ object DailySummary {
 class DailySummaryReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val pr = goAsync()
-        DailySummary.fire(context) { try { pr.finish() } catch (e: Throwable) { } }
+        // v4.82: a receiver may hold the phone for about 10 seconds at most. The plain summary is already shown by then;
+        // the optional AI line can take longer, so the receiver is released after 8 seconds whatever the network does.
+        val finished = java.util.concurrent.atomic.AtomicBoolean(false)
+        val finish: () -> Unit = { if (finished.compareAndSet(false, true)) { try { pr.finish() } catch (e: Throwable) { } } }
+        Handler(Looper.getMainLooper()).postDelayed({ finish() }, 8000L)
+        DailySummary.fire(context) { finish() }
     }
 }

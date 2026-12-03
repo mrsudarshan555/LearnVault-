@@ -65,7 +65,9 @@ object Mindful {
     }
 
     /** json: {"on":true,"delay":10,"pass":5}. Returns null when saved, else the text to show. */
-    fun save(ctx: Context, json: String): String? {
+    fun save(ctx: Context, json: String): String? = synchronized(LOCK) { saveLocked(ctx, json) }
+
+    private fun saveLocked(ctx: Context, json: String): String? {
         val n = try { JSONObject(json) } catch (e: Throwable) { return "bad data" }
         val on = n.optBoolean("on", false)
         if (on && AppLock.chosen(ctx).isEmpty()) return "Choose the apps first in Lock these apps."
@@ -102,7 +104,7 @@ object Mindful {
     @Volatile private var allowedAt = 0L
 
     /** Counts one open for today and returns the new number. */
-    fun markShown(ctx: Context, pkg: String): Int {
+    fun markShown(ctx: Context, pkg: String): Int = synchronized(LOCK) {
         val o = read(ctx)
         val day = today()
         val c = if (o.optString("day", "") == day) (o.optJSONObject("counts") ?: JSONObject()) else JSONObject()
@@ -110,11 +112,11 @@ object Mindful {
         c.put(pkg, n)
         o.put("day", day).put("counts", c)
         write(ctx, o)
-        return n
+        n
     }
 
     /** "Open anyway": lets this app stay open for the chosen minutes, then the pause comes again. */
-    fun allow(ctx: Context, pkg: String): Int {
+    fun allow(ctx: Context, pkg: String): Int = synchronized(LOCK) {
         val o = read(ctx)
         val min = passOf(o)
         val now = System.currentTimeMillis()
@@ -122,7 +124,7 @@ object Mindful {
         write(ctx, o)
         allowedPkg = pkg
         allowedAt = now
-        return min
+        min
     }
 
     fun goal(ctx: Context): String = try { Store(ctx).goal.trim() } catch (e: Throwable) { "" }

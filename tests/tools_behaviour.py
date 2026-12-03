@@ -27,7 +27,7 @@ def chk(c,m):
     print('ok  ' if c else 'FAIL',m)
     if not c: bad+=1
 with sync_playwright() as p:
-    b=p.chromium.launch();pg=b.new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)))
+    b=p.chromium.launch();pg=b.new_page();errs=[];pg.on('pageerror',lambda e:errs.append(str(e)));ANS={'ok':True};pg.on('dialog',lambda d:(d.accept() if ANS['ok'] else d.dismiss()))
     pg.add_init_script(STUB+SEED);pg.goto(URL);pg.wait_for_timeout(400)
     # stop detection
     for t,exp in [('ruko',1),('रुको',1),('bas karo ab',1),('ruk jao',1),('bas 6 baje ka alarm laga do',0),('ek note bana do aur bas usme likh do paani',0),('alarm lagana ruko aur band karo ise abhi ke abhi please',1),('6 baje alarm laga do ruko mat',0),('stop',1),('hello how are you',0)]:
@@ -40,7 +40,8 @@ with sync_playwright() as p:
     r=tool('a2','set_alarm_series',{'from':'12:00','to':'12:44','every_minutes':2});chk(r and r['ok']==False,'series refused after ruko')
     r=tool('b1','save_new_note',{'title':'T','body':'hello body'});chk(r and r.get('ok')==False and 'stop' in r['error'].lower(),'save_new_note ALSO refused after ruko')
     r=tool('b0','set_lock',{'type':'duration','minutes':30});chk(r and r.get('ok')==False,'set_lock refused after ruko')
-    r=tool('b00','cancel_alarm',{'id':'all'});chk(r and r.get('ok')==True,'cancel_alarm (undo) still works after ruko')
+    ANS['ok']=False;r=tool('b000','cancel_alarm',{'id':'all'});chk(r and r.get('ok')==False and 'confirm' in r.get('error','').lower(),'cancel_alarm: learner says Cancel on the screen -> nothing removed')
+    ANS['ok']=True;r=tool('b00','cancel_alarm',{'id':'all','again':1});chk(r and r.get('ok')==True,'cancel_alarm (undo) still works after ruko when the learner confirms')
     r=tool('b2','search_notes',{'query':'polity'});chk(r and r.get('count')>=1,'search_notes works after ruko')
     r=tool('b3','get_time',{});chk(r and r.get('weekday_number') in range(1,8),'get_time')
     r=tool('b4','get_progress',{});chk(r and 'today' in r,'get_progress')

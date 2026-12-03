@@ -736,7 +736,7 @@ details{background:var(--card);border:1px solid var(--line);border-radius:18px;p
 
 <script>
 /* RELEASE RULE: change versionName in app/build.gradle.kts and the fallback number below on EVERY release. Settings > About is the only place the version is shown. */
-var APPV=(function(){try{var v=Android.appVersion();if(v)return v}catch(e){}return '4.80'})();
+var APPV=(function(){try{var v=Android.appVersion();if(v)return v}catch(e){}return '4.82'})();
 /* Sample counts [good, medium, useless] for the last 7 days (oldest first, today last). */
 var EDIT=false,UNDO=null,EDBUSY=false,EDREQ=null;
 let TMSG='Listening',ITEMS=[],DAYS=[],DAYCLIPS=[],T=[0,0,0],TOT=0,SAVED=0,TOPICS=0,SUMM=0,WEEK=[0,0,0],G=0,GM=0,AIK=false;
@@ -1796,7 +1796,9 @@ window.lvWidget=function(w){
  else if(w==='link'){sheet(false);setTab('home');setTimeout(()=>peekOpen('add'),250)}
  else if(w==='notes'){pg(null);setTab('library')}
  else if(w==='pdf'){pg(null);setTab('library');setTimeout(()=>{S.day=6;doExport('day')},350)}
- else if(w==='track'){sheet(false);setTab('home');setTimeout(()=>trackGate(),250)}};
+ else if(w==='track'){sheet(false);setTab('home');setTimeout(()=>trackGate(),250)}
+ else if(w==='focus'){sheet(false);pg(null);setTimeout(()=>{if(window.fsOpen)window.fsOpen();else pg('focus')},250)}
+  else if(w==='focusgo'){sheet(false);pg(null);setTimeout(()=>{if(window.lvFocusGo)window.lvFocusGo();else if(window.fsOpen)window.fsOpen()},250)}};
 function lvBack(){if(window.lvProfileBack&&window.lvProfileBack())return true;if(window.fsBusy&&fsBusy())return true;if(window.PDFV&&PDFV.on){pdfClose();return true}if(window.LV&&LV.on){liveClose();return true}
  if(typeof VOX!=='undefined'&&VOX){try{Android.cancelListen()}catch(e){}voxDraw(null);return true}if(PK||(typeof LKM!=='undefined'&&LKM&&$('#peek').classList.contains('open'))){PK=null;LKM=null;peekDraw();return true}if($('#dlg').classList.contains('open')){$('#dlg').classList.remove('open');return true}
  if($('#sheet').classList.contains('open')){sheet(false);return true}
@@ -3463,7 +3465,7 @@ window.gtApply=run;run();
 const LD=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
 const F=Object.assign({mode:'timer',focus:35,brk:4,sbk:1,bd:5,pf:25,pb:5,pr:4,strict:false,awake:true,vib:true,yt:false,uninst:false,notif:false,home:false,qs:false,study:false,allow:[],label:'',ms:25},LD('lvfs')||{});if(!Array.isArray(F.allow))F.allow=[];
 let RUN=LD('lvfsrun'),TK=null,WL=null;
-const sv=()=>{try{localStorage.setItem('lvfs',JSON.stringify(F))}catch(e){}},sr=()=>{try{RUN?localStorage.setItem('lvfsrun',JSON.stringify(RUN)):localStorage.removeItem('lvfsrun')}catch(e){}try{cnote()}catch(e){}};
+const sv=()=>{try{localStorage.setItem('lvfs',JSON.stringify(F))}catch(e){}},sr=()=>{try{RUN?localStorage.setItem('lvfsrun',JSON.stringify(RUN)):localStorage.removeItem('lvfsrun')}catch(e){}try{cnote()}catch(e){}try{wnote()}catch(e){}};
 const ST=()=>LD('lvfst')||{days:{},tot:0,n:0};
 const dk=o=>{const d=new Date(Date.now()-o*864e5);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 /* ---- Count-up (Stopwatch): running count in the notification, rest suggestions ---- */
@@ -3476,6 +3478,15 @@ function cnote(){let on=false,base=0,txt='',run=false;
  const key=on?(run?'r'+Math.round(base/1000)+txt:'p'+txt):'';
  if(key===CN)return;CN=key;if(!on)fmsOff();
  try{Android.focusCountNote(on,base,txt,run)}catch(e){}}
+/* Home-screen widget: tell the phone what Focus is doing (running / break / paused, and the clock). FocusWidget.kt turns it into the live clock on the widget. */
+let WN='x';
+function wnote(){let o={on:0};
+ try{const R=RUN;if(R&&!R.done){const now=Date.now(),pa=R.pa!=null;
+  if(R.m==='sw'){const el=focMs(R);
+   if(R.ph==='f')o={on:1,up:1,st:pa?'p':'f',v:pa?Math.round(el):Math.round((now-el)/1000)*1000};
+   else{const left=pa?R.pa:R.end-now;o={on:1,up:0,st:pa?'p':'b',v:pa?Math.round(left):R.end}}}
+  else{const b=((R.P[R.i]||[])[0]==='b'),left=pa?R.pa:R.end-now;o={on:1,up:0,st:pa?'p':(b?'b':'f'),v:pa?Math.round(left):R.end}}}}catch(e){o={on:0}}
+ const k=JSON.stringify(o);if(k===WN)return;WN=k;try{Android.focusWidget(k)}catch(e){}}
 function fmsOff(){const o=document.getElementById('fms');if(o)o.remove()}
 function fmsCheck(R,el){const m=(R.ms|0)*60000;if(!(m>0)||R.pa!=null)return;const n=Math.floor(el/m);if(n>(R.mn|0)){R.mn=n;sr();milestone(n*R.ms)}}
 function milestone(min){fmsOff();sfx('break');buzz();
@@ -3623,12 +3634,14 @@ fr.addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(!b||!RUN
  else if(a==='end'&&!R.done&&R.strict){quiz()}
  else if(a==='end'&&!R.done){waitGo(b,'end','End the session now',()=>{if(!RUN.done)stAdd(Math.round(focMs(RUN)/60000));gstop();RUN=null;SPO=false;sr();clearInterval(TK);wake(false);fr.classList.remove('open')})}
  else if(a==='close'){if(!RUN.done)stAdd(Math.round(focMs(RUN)/60000));gstop();RUN=null;sr();clearInterval(TK);wake(false);fr.classList.remove('open')}});
-if(RUN&&!RUN.done){wake(true);show();cnote()}else if(RUN){RUN=null;sr()}else cnote();
+if(RUN&&!RUN.done){wake(true);show();cnote();try{wnote()}catch(e){}}else if(RUN){RUN=null;sr()}else{cnote();try{wnote()}catch(e){}}
 window.fsBusy=()=>!!RUN&&!RUN.done&&!!RUN.strict;
 /* A session the phone started by itself (daily schedule), or one whose screen was lost: rebuild the screen from the phone's own record. */
 window.lvFocusSync=function(){if(RUN&&!RUN.done)return;try{const st=JSON.parse(Android.focusStatus());if(st&&st.on&&st.until>Date.now()+1000){RUN={m:'timer',P:[['f',st.until-Date.now()]],i:0,end:st.until,pa:null,strict:!!st.strict,vib:true,g:1,lb:'Focus session',study:!!st.study,allow:Array.isArray(st.allow)?st.allow:[]};sr();wake(true);show()}}catch(e){}};
 lvFocusSync();
 window.lvCountUp=function(label,ms){if(RUN&&!RUN.done)return 'busy';F.mode='stopwatch';F.strict=false;if(label)F.label=String(label).slice(0,60);if([0,25,50,90].indexOf(ms)>=0)F.ms=ms;sv();start();return RUN?'ok':'needs'};
+/* widget play button: start Focus at once with the last settings (permission sheet shows first if a rule needs it); a running session is just shown */
+window.lvFocusGo=function(){if(RUN&&!RUN.done){show();return 'running'}start();return RUN?'ok':'needs'};
 window.lvFocusMins=function(){const s=ST();return{today:s.days[dk(0)]||0,running:(RUN&&!RUN.done)?Math.round(focMs(RUN)/60000):0}};
 /* Daily summary numbers (same meaning as DailySummary.counts in Kotlin). Used by the summary page, the get_daily_summary tool and the counts-only snapshot sent to the phone. */
 window.lvSumData=function(){

@@ -499,6 +499,7 @@ class MainActivity : AppCompatActivity() {
                 return try { picker.launch(mime); true } catch (e: Exception) { fileCb = null; cb.onReceiveValue(null); false }
             }
             override fun onJsConfirm(view: WebView, url: String, message: String, result: android.webkit.JsResult): Boolean {
+                if (isFinishing || isDestroyed) { result.cancel(); return true }   // no screen to ask on: the answer is "no" (never leave the page waiting)
                 try {
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle("LearnVault").setMessage(message)
@@ -779,7 +780,7 @@ class MainActivity : AppCompatActivity() {
         }
         // taps on the home-screen widget
         val wa = i?.action
-        if (i != null && wa != null && (wa == LvWidget.ACT_ASK || wa == LvWidget.ACT_LINK || wa == LvWidget.ACT_NOTES || wa == LvWidget.ACT_PDF || wa == LvWidget.ACT_TRACK)) {
+        if (i != null && wa != null && (wa == LvWidget.ACT_ASK || wa == LvWidget.ACT_LINK || wa == LvWidget.ACT_NOTES || wa == LvWidget.ACT_PDF || wa == LvWidget.ACT_TRACK || wa == LvWidget.ACT_FOCUS || wa == LvWidget.ACT_FOCUSGO)) {
             val trusted = i.getStringExtra(LvWidget.EXTRA_ACTION_TOKEN) == store.actionToken
             i.action = null
             if (!trusted) return
@@ -1073,7 +1074,10 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun myUid(): String = store.uid
         @JavascriptInterface fun clearSession() { store.session = ""; store.uid = "" }
         @JavascriptInterface fun apiCall(id: Int, method: String, path: String, body: String) {
-            if (!(path.startsWith("/community/") || path == "/account") || method !in listOf("GET", "POST", "DELETE")) {
+            // ".." or an encoded dot could walk out of /community/ to any other server route
+            val low = path.substringBefore('?').lowercase()   // only the route part; a query string may hold anything
+            if (low.contains("..") || low.contains("%2e") || low.contains("%2f") || low.contains("\\") || low.contains("//") || low.contains("@") ||
+                !(path.startsWith("/community/") || path == "/account") || method !in listOf("GET", "POST", "DELETE")) {
                 js("window.lvApiDone&&lvApiDone($id,400,\"\")"); return
             }
             if (body.length > 2 * 1024 * 1024) { js("window.lvApiDone&&lvApiDone($id,413,\"\")"); return }
@@ -1419,6 +1423,8 @@ class MainActivity : AppCompatActivity() {
         }
         /** Count-up focus: the ongoing notification with the running clock (the phone itself counts). */
         @JavascriptInterface fun focusCountNote(on: Boolean, base: Double, text: String, running: Boolean) { FocusGuard.countNote(applicationContext, on, base.toLong(), text, running) }
+        /** The page tells the home-screen widget what the Focus session is doing (see FocusWidget). */
+        @JavascriptInterface fun focusWidget(json: String) { FocusWidget.set(applicationContext, json) }
         @JavascriptInterface fun focusStatus(): String = FocusGuard.status(applicationContext).toString()
         @JavascriptInterface fun focusSchedSet(json: String): String = FocusSched.set(applicationContext, json) ?: "ok"
         /** WebView's own wake lock does not work here: keep the screen on with the window flag. */
@@ -1505,7 +1511,7 @@ class MainActivity : AppCompatActivity() {
             ) runOnUiThread { notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS) }
             return r ?: "ok"
         }
-        @JavascriptInterface fun setSummaryData(json: String) { DailySummary.setData(applicationContext, json) }
+        @JavascriptInterface fun setSummaryData(json: String) { DailySummary.setData(applicationContext, json); try { LvWidget.refresh(applicationContext) } catch (e: Throwable) { } }   // the widget shows today's focus minutes
         @JavascriptInterface fun dailySummaryNow(): String = DailySummary.preview(applicationContext) ?: "ok"
         @JavascriptInterface fun appLockStopAsk(): String = AppLock.requestStop(applicationContext) ?: "ok"
         @JavascriptInterface fun appLockStopConfirm(): String = AppLock.confirmStop(applicationContext) ?: "ok"
