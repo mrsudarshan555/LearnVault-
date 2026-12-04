@@ -67,6 +67,12 @@ class ReelWatcher : AccessibilityService() {
     private var lastBlockAt = 0L
     private var gMode = 0
     private var gModeAt = 0L
+    // ---- focus gate (channel allowlist, websites, feeds) ----
+    private var gateSig = ""
+    private var gateAt = 0L
+    private var gateScanAt = 0L
+    private var gateView: View? = null
+    private val gateHide = Runnable { gateClose() }
     // ---- mindful launch ----
     private var mView: View? = null
     private var mPkg = ""
@@ -136,6 +142,7 @@ class ReelWatcher : AccessibilityService() {
         if (instance === this) instance = null
         leave()
         mindfulClose()
+        gateClose()
         h.removeCallbacks(lockTick)
         if (rxOn) {
             try { unregisterReceiver(screenRx) } catch (e: Exception) { }
@@ -180,6 +187,7 @@ class ReelWatcher : AccessibilityService() {
     }
 
     private fun leave() {
+        gateClose(); BrowserGuard.forget()
         holdEnd(false)
         inReel = false; inVideo = false; curKey = ""; candKey = ""; inAd = false
         curItem = ""; curV = null; lastTickAt = 0L
@@ -217,11 +225,11 @@ class ReelWatcher : AccessibilityService() {
 
     private fun gotVerdict(key: String, v: GoalGuard.V, countIt: Boolean) {
         RLog.add("goal check: " + v.name + " | " + key.take(30))
-        if (key == heldKey) holdEnd(!(guardMode() >= 2 && GoalGuard.isBad(this, v)))
+        if (key == heldKey) holdEnd(!(guardMode() >= 2 && GoalGuard.isBlocked(this, v)))
         if (key == curItem) curV = v
         // a reel / short that is not known to be for the goal counts toward the limit (also when Gemini could not be asked)
         if (countIt && v != GoalGuard.V.GOOD && v != GoalGuard.V.MID) { if (StudyLock.reelSeen(this)) burst(200, 1200) }
-        if (key == curItem && guardMode() >= 2 && GoalGuard.isBad(this, v)) blockNow(key, inVideo)
+        if (key == curItem && guardMode() >= 2 && GoalGuard.isBlocked(this, v)) blockNow(key, inVideo)
     }
 
     // ---- keep the video paused (and covered) until Gemini has answered ----
@@ -236,6 +244,105 @@ class ReelWatcher : AccessibilityService() {
             am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
             am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
         } catch (e: Throwable) { }
+    }
+
+    /**
+     * Focus के कड़े नियम: चुने हुए YouTube channels के अलावा कुछ नहीं, चुनी हुई websites के अलावा कुछ नहीं,
+     * Shorts / Reels / feeds बंद. true लौटे तो स्क्रीन रोक दी गई है और आगे की जाँच की ज़रूरत नहीं.
+     * हर event पर नहीं चलता: एक ही वजह 900 ms तक दोबारा नहीं गिनी जाती (वरना scroll पर झिलमिलाहट होती है).
+     * root को कॉल करने वाली जगह सिर्फ़ तब निकालती है जब Focus session चालू हो (FocusGuard.active).
+     */
+    private fun focusGate(p: String, root: AccessibilityNodeInfo?): Boolean {
+        if (p.isEmpty() || p == packageName || p == "com.android.systemui") return false
+        if (!FocusGuard.active(this)) { gateClose(); return false }
+        val web = FocusGuard.webList(this) && BrowserGuard.isBrowser(p)
+        val soc = FocusGuard.social(this) && SocialGuard.isSocial(p)
+        val yt = FocusGuard.ytList(this) && p == SocialGuard.YT
+        if (!web && !soc && !yt) { gateClose(); return false }
+
+        val tNow = android.os.SystemClock.elapsedRealtime()
+        if (tNow - gateScanAt < 250L) return false
+        gateScanAt = tNow
+
+        if (root == null) return false
+        if (root.packageName?.toString() != p) return false
+
+        var why: String? = null
+        try {
+            if (web) why = BrowserGuard.blockedReason(this, p, root)
+            if (why == null && soc) why = SocialGuard.reason(this, p, root)
+            if (why == null && yt) why = ytGate(root)
+        } catch (e: Throwable) { return false }
+
+        if (why == null) { gateClose(); return false }
+
+        val sig = "$p|$why"
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (sig == gateSig && now - gateAt < 900L) return true
+        gateSig = sig; gateAt = now
+        gateBlock(why)
+        return true
+    }
+
+    /** YouTube: सूची में न हो तो बंद. घर का feed भी बंद, खोज खुली रहती है (पढ़ने के लिए खोज चाहिए). */
+    private fun ytGate(root: AccessibilityNodeInfo): String? {
+        if (!StudyAllow.hasChannels(this)) return null
+        if (SocialGuard.ytIsSearch(root)) return null
+        val ch = SocialGuard.ytChannel(root)
+        if (ch.isNullOrBlank()) return "Open one of your study channels"
+        if (StudyAllow.channelAllowed(this, ch)) return null
+        return "$ch is not on your study list"
+    }
+
+    /** काली परत + वजह, फिर पीछे. परत 1.6 s बाद अपने आप हट जाती है, कभी अटकती नहीं. */
+    private fun gateBlock(why: String) {
+        RLog.add("focus gate: $why")
+        h.post {
+            try {
+                if (gateView == null) {
+                    val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+                    val box = LinearLayout(this)
+                    box.orientation = LinearLayout.VERTICAL
+                    box.gravity = Gravity.CENTER
+                    box.setBackgroundColor(0xF2101010.toInt())
+                    box.setPadding(48, 48, 48, 48)
+                    val t1 = TextView(this)
+                    t1.text = "Focus is on"
+                    t1.setTextColor(0xFFF5A623.toInt())
+                    t1.textSize = 20f
+                    t1.typeface = Typeface.DEFAULT_BOLD
+                    t1.gravity = Gravity.CENTER
+                    val t2 = TextView(this)
+                    t2.setTextColor(Color.WHITE)
+                    t2.textSize = 15f
+                    t2.gravity = Gravity.CENTER
+                    t2.setPadding(0, 18, 0, 0)
+                    t2.tag = "why"
+                    box.addView(t1); box.addView(t2)
+                    val lp = WindowManager.LayoutParams(
+                        WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                        PixelFormat.TRANSLUCENT)
+                    wm.addView(box, lp)
+                    gateView = box
+                }
+                (gateView as? LinearLayout)?.findViewWithTag<TextView>("why")?.text = why
+            } catch (e: Throwable) { gateView = null }
+            h.removeCallbacks(gateHide)
+            h.postDelayed(gateHide, 1600L)
+            try { performGlobalAction(GLOBAL_ACTION_BACK) } catch (e: Throwable) { }
+        }
+    }
+
+    private fun gateClose() {
+        h.removeCallbacks(gateHide)
+        val v = gateView ?: return
+        gateView = null
+        gateSig = ""
+        try { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(v) } catch (e: Throwable) { }
     }
 
     private fun holdStart(key: String) {
@@ -656,6 +763,7 @@ class ReelWatcher : AccessibilityService() {
             if (why != null) { focusBack(why); return }
         }
         if (screenOn) studyGuards(e, p)
+        if (screenOn && FocusGuard.active(this) && (BrowserGuard.isBrowser(p) || SocialGuard.isSocial(p)) && focusGate(p, rootInActiveWindow)) return
         if (p !in APPS) {
             // another app came to the front: the reel is over (its screen is never read)
             if ((inReel || inVideo) && e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && p != "com.android.systemui") leave()
@@ -713,7 +821,7 @@ class ReelWatcher : AccessibilityService() {
                     if (v != null) { feedPending.remove(item.key); feedV[item.key] = v }
                 }
                 // locked while Gemini is still being asked, and when the verdict says it is not for the goal
-                if (v == null || GoalGuard.isBad(this, v)) locks.add(item.thumb)
+                if (v == null || GoalGuard.isBlocked(this, v)) locks.add(item.thumb)
                 else if (v == GoalGuard.V.GOOD) goods.add(item.thumb)      // green tick on what is for the goal
             }
             val sig = items.size.toString() + "/" + locks.size + "/" + goods.size

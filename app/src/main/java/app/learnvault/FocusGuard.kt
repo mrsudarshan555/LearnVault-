@@ -70,6 +70,22 @@ object FocusGuard {
     fun homeOn(ctx: Context): Boolean = read(ctx).let { isOn(it, System.currentTimeMillis()) && it.optBoolean("home", false) }
     fun qsOn(ctx: Context): Boolean = read(ctx).let { isOn(it, System.currentTimeMillis()) && it.optBoolean("qs", false) }
     fun yt(ctx: Context): Boolean = read(ctx).let { isOn(it, System.currentTimeMillis()) && it.optBoolean("yt", false) }
+
+    /** YouTube: सिर्फ़ चुने हुए channels (StudyAllow की सूची). सूची ख़ाली हो तो नियम बेअसर. */
+    fun ytList(ctx: Context): Boolean =
+        read(ctx).let { isOn(it, System.currentTimeMillis()) && it.optBoolean("ytlist", false) }
+
+    /** Browser: सिर्फ़ चुनी हुई websites. */
+    fun webList(ctx: Context): Boolean =
+        read(ctx).let { isOn(it, System.currentTimeMillis()) && it.optBoolean("weblist", false) }
+
+    /** Shorts / Reels / Explore / feeds बंद. */
+    fun social(ctx: Context): Boolean =
+        read(ctx).let { isOn(it, System.currentTimeMillis()) && it.optBoolean("social", false) }
+
+    /** AI या नेट न मिले तो वीडियो चलने देना है या रोक देना है. Focus में रोकना ही ठीक है. */
+    fun failClosed(ctx: Context): Boolean =
+        read(ctx).let { isOn(it, System.currentTimeMillis()) && it.optBoolean("fc", true) }
     /** Always false: LearnVault never blocks uninstalling or switching itself off (Google Play does not allow it). Kept so old callers still compile. */
     @Suppress("UNUSED_PARAMETER")
     fun uninst(ctx: Context): Boolean = false
@@ -84,6 +100,8 @@ object FocusGuard {
         return JSONObject().put("on", on).put("paused", o.optBoolean("paused", false)).put("until", o.optLong("until", 0L))
             .put("strict", o.optBoolean("strict", false)).put("study", o.optBoolean("study", false)).put("allow", o.optJSONArray("allow") ?: JSONArray())
             .put("src", o.optString("src", ""))      // "bed" = started by Bedtime
+            .put("ytlist", o.optBoolean("ytlist", false)).put("weblist", o.optBoolean("weblist", false))
+            .put("social", o.optBoolean("social", false)).put("fc", o.optBoolean("fc", true))
     }
 
     private fun homePkgs(ctx: Context): Set<String> {
@@ -142,7 +160,9 @@ object FocusGuard {
         val out = JSONArray()
         val o = try { JSONObject(json) } catch (e: Throwable) { return out }
         val strict = o.optBoolean("strict")
-        if ((o.optBoolean("yt") || o.optBoolean("study") || o.optBoolean("home") || o.optBoolean("qs") || strict) && !StudyLock.isAccessibilityOn(ctx)) out.put("accessibility")
+        if ((o.optBoolean("yt") || o.optBoolean("ytlist") || o.optBoolean("weblist") || o.optBoolean("social") ||
+                o.optBoolean("study") || o.optBoolean("home") || o.optBoolean("qs") || strict) &&
+            !StudyLock.isAccessibilityOn(ctx)) out.put("accessibility")
         if (o.optBoolean("notif") && !dndGranted(ctx)) out.put("dnd")
         return out
     }
@@ -165,6 +185,8 @@ object FocusGuard {
         val o = JSONObject().put("on", true).put("paused", false).put("until", until).put("el0", el).put("elu", el + (until - now))
             .put("strict", strict).put("yt", n.optBoolean("yt")).put("uninst", false).put("src", n.optString("src", ""))
             .put("notif", n.optBoolean("notif")).put("home", n.optBoolean("home")).put("qs", n.optBoolean("qs"))
+            .put("ytlist", n.optBoolean("ytlist")).put("weblist", n.optBoolean("weblist"))
+            .put("social", n.optBoolean("social")).put("fc", n.optBoolean("fc", true))
             .put("study", n.optBoolean("study") && (n.optJSONArray("allow")?.length() ?: 0) > 0).put("allow", n.optJSONArray("allow") ?: JSONArray())
         write(app, o)
         if (o.optBoolean("notif")) dnd(app, true)

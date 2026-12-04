@@ -1,0 +1,97 @@
+package app.learnvault
+
+import android.content.Context
+import android.view.accessibility.AccessibilityNodeInfo
+
+/**
+ * Website Study Mode: browser का पता-बार पढ़कर तय करता है कि यह पेज खुला रहे या नहीं.
+ * VPN नहीं लगाया गया — एक और VPN चालू हो तो Android दूसरी को चलने नहीं देता, और
+ * Play Store पर VpnService वाली ऐप की जाँच कड़ी है. पता-बार पढ़ना पाँचों बड़े browsers में चलता है.
+ * सीमा: पता-बार छिपा हो (पूरी स्क्रीन वीडियो) तो आख़िरी पढ़ा हुआ host 4 सेकंड तक माना जाता है.
+ */
+object BrowserGuard {
+
+    /** package -> पता-बार के view id (एक ही browser के अलग version के लिए कई id). */
+    private val BARS: Map<String, List<String>> = mapOf(
+        "com.android.chrome" to listOf(
+            "com.android.chrome:id/url_bar", "com.android.chrome:id/location_bar"),
+        "com.chrome.beta" to listOf("com.chrome.beta:id/url_bar"),
+        "com.chrome.dev" to listOf("com.chrome.dev:id/url_bar"),
+        "com.brave.browser" to listOf("com.brave.browser:id/url_bar"),
+        "org.mozilla.firefox" to listOf(
+            "org.mozilla.firefox:id/mozac_browser_toolbar_url_view",
+            "org.mozilla.firefox:id/url_bar_title"),
+        "org.mozilla.focus" to listOf("org.mozilla.focus:id/mozac_browser_toolbar_url_view"),
+        "com.opera.browser" to listOf("com.opera.browser:id/url_field"),
+        "com.opera.mini.native" to listOf("com.opera.mini.native:id/url_field"),
+        "com.microsoft.emmx" to listOf("com.microsoft.emmx:id/url_bar"),
+        "com.sec.android.app.sbrowser" to listOf(
+            "com.sec.android.app.sbrowser:id/location_bar_edit_text",
+            "com.sec.android.app.sbrowser:id/sbrowser_url_bar"),
+        "com.duckduckgo.mobile.android" to listOf("com.duckduckgo.mobile.android:id/omnibarTextInput"),
+        "com.UCMobile.intl" to listOf("com.UCMobile.intl:id/address_text"),
+        "com.vivaldi.browser" to listOf("com.vivaldi.browser:id/url_bar"),
+        "com.kiwibrowser.browser" to listOf("com.kiwibrowser.browser:id/url_bar"),
+        "mark.via.gp" to listOf("mark.via.gp:id/url_bar")
+    )
+
+    /** जिन hosts को कभी नहीं रोकना (वरना browser का अपना पेज भी बंद हो जाए). */
+    private val NEVER = setOf("", "about", "chrome", "newtab")
+
+    @Volatile private var lastHost = ""
+    @Volatile private var lastHostAt = 0L
+
+    /** इस browser का पता-बार id हमें मालूम है. */
+    fun isKnownBar(pkg: String): Boolean = BARS.containsKey(pkg)
+
+    /** कोई भी browser: जिसका पता-बार पढ़ सकते हैं, या ReelWatcher की बड़ी सूची वाला. */
+    fun isBrowser(pkg: String): Boolean = BARS.containsKey(pkg) || pkg in ReelWatcher.BROWSERS
+
+    private fun textOf(root: AccessibilityNodeInfo, id: String): String? = try {
+        val l = root.findAccessibilityNodeInfosByViewId(id)
+        var out: String? = null
+        for (n in l) {
+            val t = n.text?.toString()?.trim()
+            if (!t.isNullOrEmpty()) { out = t; break }
+        }
+        out
+    } catch (e: Throwable) { null }
+
+    /** अभी स्क्रीन पर कौन सा पता है (मिला नहीं तो null). */
+    fun urlOf(root: AccessibilityNodeInfo, pkg: String): String? {
+        val ids = BARS[pkg] ?: return null
+        for (id in ids) {
+            val t = textOf(root, id)
+            if (!t.isNullOrEmpty()) return t
+        }
+        return null
+    }
+
+    /**
+     * यह पेज बंद करना है? वजह लौटाता है, वरना null.
+     * सूची ख़ाली हो तो कुछ नहीं रोका जाता (अधूरी सेटिंग से पूरा browser बंद न हो).
+     */
+    fun blockedReason(ctx: Context, pkg: String, root: AccessibilityNodeInfo): String? {
+        if (!isBrowser(pkg)) return null
+        if (!StudyAllow.hasSites(ctx)) return null
+        // पता-बार न पढ़ पाएँ तो सूची लागू नहीं हो सकती: ऐसा browser पूरा बंद (वरना सूची को बायपास करने का रास्ता खुला रहता)
+        if (!isKnownBar(pkg)) return "Use Chrome for study during focus"
+
+        val raw = urlOf(root, pkg)
+        val now = System.currentTimeMillis()
+        val host: String
+        if (raw.isNullOrBlank()) {
+            // पता-बार छिपा है: थोड़ी देर पहले का पता चलने दो, उसके बाद चुप रहो
+            if (now - lastHostAt > 4000L) return null
+            host = lastHost
+        } else {
+            host = StudyAllow.domain(raw)
+            if (host.isNotEmpty()) { lastHost = host; lastHostAt = now }
+        }
+        if (host in NEVER) return null
+        if (StudyAllow.siteAllowed(ctx, host)) return null
+        return if (host.isEmpty()) null else "$host is not on your study list"
+    }
+
+    fun forget() { lastHost = ""; lastHostAt = 0L }
+}

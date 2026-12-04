@@ -67,7 +67,20 @@ object GoalGuard {
     }
 
     /** True when this verdict means "not for the goal" (a "not sure" counts too when the learner chose so). */
+    /** True when this verdict means "not for the goal" (a "not sure" counts too when the learner chose so). Used for stats / counting (addTime). */
     fun isBad(ctx: Context, v: V): Boolean = v == V.BAD || (v == V.UNSURE && unsureBad(ctx))
+
+    /**
+     * Enforcement only (close / lock / overlay). In a Focus session with fail-closed on, UNKNOWN also blocks
+     * (no internet or AI = no video). Stats keep using [isBad], so offline study time is not counted as useless.
+     */
+    fun isBlocked(ctx: Context, v: V): Boolean {
+        if (isBad(ctx, v)) return true
+        if (v == V.UNKNOWN) {
+            return try { FocusGuard.active(ctx) && FocusGuard.failClosed(ctx) } catch (e: Throwable) { false }
+        }
+        return false
+    }
 
     // ---------------- words ----------------
 

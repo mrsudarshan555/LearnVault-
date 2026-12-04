@@ -3463,7 +3463,7 @@ window.gtApply=run;run();
 /* GT-END */</script>
 <script>(function(){
 const LD=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
-const F=Object.assign({mode:'timer',focus:35,brk:4,sbk:1,bd:5,pf:25,pb:5,pr:4,strict:false,awake:true,vib:true,yt:false,uninst:false,notif:false,home:false,qs:false,study:false,allow:[],label:'',ms:25},LD('lvfs')||{});if(!Array.isArray(F.allow))F.allow=[];
+const F=Object.assign({mode:'timer',focus:35,brk:4,sbk:1,bd:5,pf:25,pb:5,pr:4,strict:false,awake:true,vib:true,yt:false,ytlist:false,weblist:false,social:false,fc:true,uninst:false,notif:false,home:false,qs:false,study:false,allow:[],label:'',ms:25},LD('lvfs')||{});if(!Array.isArray(F.allow))F.allow=[];
 let RUN=LD('lvfsrun'),TK=null,WL=null;
 const sv=()=>{try{localStorage.setItem('lvfs',JSON.stringify(F))}catch(e){}},sr=()=>{try{RUN?localStorage.setItem('lvfsrun',JSON.stringify(RUN)):localStorage.removeItem('lvfsrun')}catch(e){}try{cnote()}catch(e){}try{wnote()}catch(e){}};
 const ST=()=>LD('lvfst')||{days:{},tot:0,n:0};
@@ -3530,8 +3530,16 @@ function main(){const m=F.mode;
  bx.innerHTML=h;fs.classList.add('open')}
 function brk(){const sw=F.mode==='stopwatch',n=sw?F.sbk:F.brk;
  bx.innerHTML='<div class="gr"></div><div class="tl">Break</div><div class="rows"><div class="rw2"><span>No. of breaks</span><div class="stp"><b data-f="bn:-1">−</b><em style="font-style:normal;min-width:16px;text-align:center">'+n+'</em><b data-f="bn:1">+</b></div></div>'+row('Break duration',F.bd+' mins','bd')+'</div><button class="pill full" data-f="main">Done</button>'}
+/* ---- Study channels and websites (allowlists kept by the phone) ---- */
+function allowGet(){try{return JSON.parse(Android.allowStatus())}catch(e){return null}}
+function alc(i){const d=allowGet();if(!d)return '0';const n=((i?d.sites:d.channels)||[]).length;return n?String(n):'None'}
+function allowList(kind){const d=allowGet(),ch=kind==='ch';
+ if(!d){bx.innerHTML='<div class="gr"></div><div class="tl">'+(ch?'Study channels':'Study websites')+'</div><p class="nt2">These lists work in the Android app.</p><button class="pill full" data-f="ultra">Back</button>';fs.classList.add('open');return}
+ const L=(ch?d.channels:d.sites)||[];
+ bx.innerHTML='<div class="gr"></div><div class="tl">'+(ch?'Study channels':'Study websites')+'</div><p class="nt2" style="margin-top:6px">'+(ch?'Only these YouTube channels open while "Only my YouTube channels" is on. Type a channel name, @handle or a youtube.com link.':'Only these websites open in your browser while "Only my websites" is on. Type a name like khanacademy.org. Its sub-pages and sub-domains open too.')+'</p><input class="lb" id="alin" maxlength="120" autocapitalize="none" autocomplete="off" placeholder="'+(ch?'Channel name or youtube.com/@channel':'khanacademy.org')+'"><button class="pill full" data-f="'+(ch?'chadd':'siadd')+'" style="margin-top:10px">Add '+(ch?'channel':'website')+'</button><div class="rows" style="margin-top:10px">'+(L.length?L.map(c=>{const n=ch?c.n:c,k=ch?c.k:c;return '<div class="rw2"><span>'+esc(n)+'</span><button class="chip" data-f="'+(ch?'chdel:':'sidel:')+esc(k)+'">Remove</button></div>'}).join(''):'<p class="nt2">Nothing here yet.</p>')+'</div>'+(L.length?'<button class="chip" data-f="'+(ch?'chclr':'siclr')+'" style="margin-top:8px">Clear all</button>':'')+'<button class="pill full" data-f="ultra" style="margin-top:10px">Done</button>';fs.classList.add('open')}
+function allowDo(fn,arg,kind){let o='';try{o=Android[fn](arg)}catch(e){toast('These lists work in the Android app');return}if(o)toast(o);allowList(kind)}
 function ultra(){const t=(k,ic,a,b,tag)=>'<div class="rw2" data-f="tg:'+k+'"><span class="ti">'+ICN(ic)+'</span><span>'+a+'<small class="nm">'+b+'</small>'+(tag?'<b class="tg">'+tag+'</b>':'')+'</span><div class="sw'+(F[k]?' on':'')+'"></div></div>';
- bx.innerHTML='<div class="gr"></div><div class="tl">Ultra Focus Settings</div><div class="rows">'+t('strict','lock','Strict mode','You cannot quit till timer ends')+t('yt','play','YouTube Study Mode','Closes Shorts and Reels and checks each video against your goal. To open YouTube while you focus, turn on Study mode and choose it there.','Students\u2019 favorite feature')+t('notif','bell','Block Notifications','Silence notifications from apps')+t('home','home','Block home screen','Home button brings you back to focus')+t('qs','set','Block Quick Settings','Pull-down panel stays shut')+t('awake','spark','Keep screen on','Screen stays awake while you focus')+t('vib','bell','Vibrate at the end','Buzz when a session or break ends')+'</div><button class="pill full" data-f="go">Start Focus Now</button>';fs.classList.add('open')}
+ bx.innerHTML='<div class="gr"></div><div class="tl">Ultra Focus Settings</div><div class="rows">'+t('strict','lock','Strict mode','You cannot quit till timer ends')+t('yt','play','YouTube Study Mode','Closes Shorts and Reels and checks each video against your goal. To open YouTube while you focus, turn on Study mode and choose it there.','Students\u2019 favorite feature')+t('ytlist','play','Only my YouTube channels','Videos from channels that are not on your list are closed. Search stays open. An empty list means this rule does nothing.')+row('Study channels',alc(0),'chl')+t('weblist','lock','Only my websites','Browsers open only the websites on your list. An empty list means this rule does nothing.')+row('Study websites',alc(1),'sitel')+t('social','set','Close feeds','Shorts, Reels, Explore, the Facebook video feed and Snapchat Spotlight stay closed')+t('fc','spark','Close when unsure','If AI or the internet cannot check a video, it is closed instead of played')+t('notif','bell','Block Notifications','Silence notifications from apps')+t('home','home','Block home screen','Home button brings you back to focus')+t('qs','set','Block Quick Settings','Pull-down panel stays shut')+t('awake','spark','Keep screen on','Screen stays awake while you focus')+t('vib','bell','Vibrate at the end','Buzz when a session or break ends')+'</div><button class="pill full" data-f="go">Start Focus Now</button>';fs.classList.add('open')}
 function need(list,go){const nm={accessibility:['Accessibility','LearnVault must be turned on in Accessibility so it can close Shorts, block the home screen and protect the app.','acc'],admin:['Device admin','Lets Android itself refuse to uninstall LearnVault while you focus. It can only lock the screen, nothing else.','adm'],dnd:['Do Not Disturb access','Needed to silence notifications while you focus.','dnd']};
  bx.innerHTML='<div class="gr"></div><div class="tl">Allow these first</div><div class="rows">'+list.map(k=>'<div class="rw2"><span>'+nm[k][0]+'<small class="nm">'+nm[k][1]+'</small></span><button class="chip" data-f="np:'+nm[k][2]+'">Allow</button></div>').join('')+'</div><button class="pill full" data-f="go">I allowed it. Start</button><button class="pill full" data-f="go2" style="background:var(--chip);color:var(--ink);box-shadow:none;border:1px solid var(--line)">Start without them</button>';fs.classList.add('open')}
 /* ---- Study apps: the only apps that stay open while Study mode runs ---- */
@@ -3565,8 +3573,16 @@ function act(a){const[k,x]=a.split(':');
  else if(k==='study')studyPick();
  else if(k==='sa'){const i=F.allow.indexOf(x);if(i<0){if(F.allow.length>=40){toast('You can choose up to 40 study apps');return}F.allow.push(x)}else F.allow.splice(i,1);sv();bx.querySelectorAll('.sa').forEach(e=>{if(e.dataset.f==='sa:'+x)e.classList.toggle('on',F.allow.indexOf(x)>=0)});const c=bx.querySelector('#sacnt');if(c)c.textContent=F.allow.length?F.allow.length+' chosen':'None chosen yet'}
  else if(k==='sdone'){if(!F.allow.length){F.study=false;sv();toast('No study apps chosen, so Study mode is off')}main()}
- else if(k==='tg'){if(x==='strict'&&F.mode==='stopwatch'&&!F.strict){toast('Strict mode is not available for stopwatch');return}F[x]=!F[x];sv();ultra();if(F[x]&&x==='yt'){try{if(!Android.reelWatchOn())toast('YouTube Study Mode needs LearnVault turned on in Accessibility. Without it, nothing is closed.')}catch(e){}try{if(!S.cfg.goal)toast('Set your goal in Settings so videos can be checked. Shorts are closed anyway.')}catch(e){}}}
+ else if(k==='tg'){if(x==='strict'&&F.mode==='stopwatch'&&!F.strict){toast('Strict mode is not available for stopwatch');return}F[x]=!F[x];sv();ultra();if(F[x]&&(x==='ytlist'||x==='weblist')){const d=allowGet();if(d&&!((x==='ytlist'?d.channels:d.sites)||[]).length)toast('Your list is empty, so this rule does nothing yet. Add items first.')}if(F[x]&&x==='yt'){try{if(!Android.reelWatchOn())toast('YouTube Study Mode needs LearnVault turned on in Accessibility. Without it, nothing is closed.')}catch(e){}try{if(!S.cfg.goal)toast('Set your goal in Settings so videos can be checked. Shorts are closed anyway.')}catch(e){}}}
  else if(k==='np'){try{Android.focusOpenSetting(x==='dnd'?'dnd':x==='adm'?'adm':'acc')}catch(e){toast('Open this in the Android app')}}
+ else if(k==='chl')allowList('ch')
+ else if(k==='sitel')allowList('si')
+ else if(k==='chadd'){const e=bx.querySelector('#alin');allowDo('allowAddChannel',e?e.value:'','ch')}
+ else if(k==='siadd'){const e=bx.querySelector('#alin');allowDo('allowAddSite',e?e.value:'','si')}
+ else if(k==='chdel')allowDo('allowDelChannel',x,'ch')
+ else if(k==='sidel')allowDo('allowDelSite',x,'si')
+ else if(k==='chclr')allowDo('allowClear','channels','ch')
+ else if(k==='siclr')allowDo('allowClear','sites','si')
  else if(k==='go2')start(true)
  else if(k==='apps'){close();try{pg('applock')}catch(e){}}
  else if(k==='go')start();}
@@ -3577,8 +3593,8 @@ function phases(){const M=60000;if(F.mode==='pomodoro'){const a=[];for(let i=0;i
  const n=Math.min(F.brk,Math.max(0,Math.floor(F.focus/5)-1)),blk=Math.round(F.focus*M/(n+1)),a=[];for(let i=0;i<=n;i++){a.push(['f',blk]);if(i<n)a.push(['b',F.bd*M])}return a}
 async function wake(on){let nat=false;try{Android.keepAwake(!!(on&&F.awake));nat=true}catch(e){}if(nat)return;try{if(on&&F.awake&&navigator.wakeLock)WL=await navigator.wakeLock.request('screen');else if(WL){WL.release();WL=null}}catch(e){}}
 const studyOn=()=>!!(F.study&&F.allow.length);
-const rules=()=>({strict:!!F.strict,yt:!!(F.yt||studyOn()),uninst:false,notif:!!F.notif,home:!!F.home,qs:!!F.qs,study:studyOn(),allow:studyOn()?F.allow.slice(0,40):[]});
-const anyRule=()=>F.yt||studyOn()||F.notif||F.home||F.qs||(F.strict&&F.mode!=='stopwatch');
+const rules=()=>({strict:!!F.strict,yt:!!(F.yt||studyOn()),ytlist:!!F.ytlist,weblist:!!F.weblist,social:!!F.social,fc:F.fc!==false,uninst:false,notif:!!F.notif,home:!!F.home,qs:!!F.qs,study:studyOn(),allow:studyOn()?F.allow.slice(0,40):[]});
+const anyRule=()=>F.yt||F.ytlist||F.weblist||F.social||studyOn()||F.notif||F.home||F.qs||(F.strict&&F.mode!=='stopwatch');
 const restOf=R=>{if(!R||R.m==='sw')return 0;let t=0;for(let k=R.i+1;k<R.P.length;k++)t+=R.P[k][1];return t};
 const endAt=R=>{if(!R||R.m==='sw')return 0;return Date.now()+(R.pa!=null?R.pa:Math.max(0,R.end-Date.now()))+restOf(R)+60000};
 const inBreak=()=>!!RUN&&!RUN.done&&(RUN.m==='sw'?RUN.ph==='b':(RUN.P[RUN.i]||[])[0]==='b');

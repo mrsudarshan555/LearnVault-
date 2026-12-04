@@ -1427,6 +1427,30 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun focusWidget(json: String) { FocusWidget.set(applicationContext, json) }
         @JavascriptInterface fun focusStatus(): String = FocusGuard.status(applicationContext).toString()
         @JavascriptInterface fun focusSchedSet(json: String): String = FocusSched.set(applicationContext, json) ?: "ok"
+
+        // ---- Focus allowlists (YouTube channels, websites) ----
+        @JavascriptInterface
+        fun allowStatus(): String = try { StudyAllow.status(applicationContext).toString() } catch (e: Throwable) { "{}" }
+
+        @JavascriptInterface
+        fun allowAddChannel(name: String): String =
+            try { StudyAllow.addChannel(applicationContext, name) ?: "" } catch (e: Throwable) { "Could not add" }
+
+        @JavascriptInterface
+        fun allowDelChannel(key: String): String =
+            try { StudyAllow.removeChannel(applicationContext, key) ?: "" } catch (e: Throwable) { "Could not remove" }
+
+        @JavascriptInterface
+        fun allowAddSite(site: String): String =
+            try { StudyAllow.addSite(applicationContext, site) ?: "" } catch (e: Throwable) { "Could not add" }
+
+        @JavascriptInterface
+        fun allowDelSite(site: String): String =
+            try { StudyAllow.removeSite(applicationContext, site) ?: "" } catch (e: Throwable) { "Could not remove" }
+
+        @JavascriptInterface
+        fun allowClear(what: String): String =
+            try { StudyAllow.clear(applicationContext, what); "" } catch (e: Throwable) { "Could not clear" }
         /** WebView's own wake lock does not work here: keep the screen on with the window flag. */
         @JavascriptInterface fun keepAwake(on: Boolean) {
             runOnUiThread { try { if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } catch (e: Throwable) { } }
