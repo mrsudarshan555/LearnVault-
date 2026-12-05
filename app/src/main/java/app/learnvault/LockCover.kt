@@ -14,7 +14,8 @@ import android.view.WindowManager
 
 /**
  * The "locked" cover: a dark brown screen with a padlock, drawn at once by the accessibility service so a blocked video / app / home screen
- * is hidden the moment it appears (no waiting for Back / Home / the focus screen to arrive). It never takes touches.
+ * is hidden the moment it appears (no waiting for Back / Home / the focus screen to arrive). By default it never takes touches;
+ * with touchable = true (YouTube Study Mode) it swallows taps like Regain's block screen, so the video behind it cannot be opened.
  */
 object LockCover {
     private val h = Handler(Looper.getMainLooper())
@@ -48,7 +49,7 @@ object LockCover {
     }
 
     /** Shows the cover now and removes it by itself after [ms]. Safe to call again while it is up. */
-    fun show(ctx: Context, line1: String, line2: String = "", ms: Long = 1200L, sound: Boolean = true) {
+    fun show(ctx: Context, line1: String, line2: String = "", ms: Long = 1200L, sound: Boolean = true, touchable: Boolean = false) {
         h.post {
             try {
                 h.removeCallbacks(hideRun)
@@ -58,7 +59,8 @@ object LockCover {
                     val lp = WindowManager.LayoutParams(
                         WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
                         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                            (if (touchable) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) or
                             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                         PixelFormat.OPAQUE
                     )

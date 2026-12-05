@@ -14,6 +14,9 @@ object SocialGuard {
     const val FB = "com.facebook.katana"
     const val SC = "com.snapchat.android"
     const val TT = "com.zhiliaoapp.musically"
+    const val TT2 = "com.ss.android.ugc.trill"
+    const val X = "com.twitter.android"
+    const val RD = "com.reddit.frontpage"
 
     private val YT_SHORTS = listOf(
         "$YT:id/reel_recycler", "$YT:id/reel_player_page_container",
@@ -39,7 +42,7 @@ object SocialGuard {
     private val SC_BAD = listOf("$SC:id/spotlight_page", "$SC:id/discover_page")
     private val SC_TAB = listOf("$SC:id/ngs_spotlight_icon_container")
 
-    fun isSocial(pkg: String) = pkg == YT || pkg == IG || pkg == FB || pkg == SC || pkg == TT
+    fun isSocial(pkg: String) = pkg == YT || pkg == IG || pkg == FB || pkg == SC || pkg == TT || pkg == TT2 || pkg == X || pkg == RD
 
     private fun has(root: AccessibilityNodeInfo, ids: List<String>): Boolean {
         for (id in ids) {
@@ -64,6 +67,37 @@ object SocialGuard {
             } catch (e: Throwable) { }
         }
         return false
+    }
+
+    // Regain का तरीक़ा: id पर भरोसा नहीं. Shorts/Reels में दाईं तरफ़ एक खड़ी पट्टी होती है जिसमें like / comment / share / remix / send
+    // जैसे बटन एक के नीचे एक होते हैं. स्क्रीन की दाईं 25% में ऐसी पट्टी (कम से कम 3 अलग शब्द) मिले तो वह Shorts/Reels है.
+    private val COL_TOKENS = setOf("like", "dislike", "comment", "comments", "share", "shares", "remix", "send", "reactions", "whatsapp")
+    private val COL_PHRASES = listOf("view comments", "like button", "try remix", "navigate to your reels")
+
+    fun shortFormColumn(root: AccessibilityNodeInfo, screenW: Int): Boolean {
+        if (screenW <= 0) return false
+        val cols = HashMap<Int, HashSet<String>>()
+        collectCols(root, cols, intArrayOf(900), 0)
+        for ((k, v) in cols) if (k * 40 + 20 >= screenW * 0.75f && v.size >= 3) return true
+        return false
+    }
+
+    private fun collectCols(n: AccessibilityNodeInfo?, cols: HashMap<Int, HashSet<String>>, budget: IntArray, depth: Int) {
+        if (n == null || budget[0] <= 0 || depth > 40) return
+        budget[0]--
+        if (n.isVisibleToUser) {
+            val s = (n.text?.toString() ?: n.contentDescription?.toString() ?: "").lowercase()
+            if (s.isNotEmpty() && s.length <= 80) {
+                val hit = HashSet<String>()
+                for (t in s.split(Regex("[^a-z]+"))) if (t in COL_TOKENS) hit.add(t.removeSuffix("s"))
+                for (ph in COL_PHRASES) if (s.contains(ph)) hit.add(ph)
+                if (hit.isNotEmpty()) {
+                    val r = android.graphics.Rect(); n.getBoundsInScreen(r)
+                    cols.getOrPut(r.centerX() / 40) { HashSet() }.addAll(hit)
+                }
+            }
+        }
+        for (i in 0 until n.childCount) collectCols(n.getChild(i), cols, budget, depth + 1)
     }
 
     /** पहला दिखने वाला text जो इनमें से किसी id में हो. */
@@ -109,16 +143,18 @@ object SocialGuard {
      */
     @Suppress("UNUSED_PARAMETER")
     fun reason(ctx: Context, pkg: String, root: AccessibilityNodeInfo): String? = when (pkg) {
-        YT -> if (ytIsShorts(root)) "Shorts are closed during focus" else null
+        YT -> if (ytIsShorts(root) || shortFormColumn(root, ctx.resources.displayMetrics.widthPixels)) "Shorts are closed during focus" else null
         IG -> when {
-            has(root, IG_REELS) || hasTab(root, IG_REELS_TAB) -> "Reels are closed during focus"
+            has(root, IG_REELS) || hasTab(root, IG_REELS_TAB) || shortFormColumn(root, ctx.resources.displayMetrics.widthPixels) -> "Reels are closed during focus"
             has(root, IG_EXPLORE) || hasTab(root, IG_EXPLORE_TAB) -> "Explore is closed during focus"
             has(root, IG_FEED) || hasTab(root, IG_FEED_TAB) -> "The Instagram feed is closed during focus"
             else -> null
         }
-        FB -> if (has(root, FB_BAD) || hasTab(root, FB_TAB)) "Facebook video feed is closed during focus" else null
-        SC -> if (has(root, SC_BAD) || hasTab(root, SC_TAB)) "Spotlight is closed during focus" else null
-        TT -> "TikTok is closed during focus"
+        FB -> if (has(root, FB_BAD) || hasTab(root, FB_TAB) || shortFormColumn(root, ctx.resources.displayMetrics.widthPixels)) "Facebook video feed is closed during focus" else null
+        SC -> if (has(root, SC_BAD) || hasTab(root, SC_TAB) || shortFormColumn(root, ctx.resources.displayMetrics.widthPixels)) "Spotlight is closed during focus" else null
+        TT, TT2 -> "TikTok is closed during focus"
+        X -> "X is closed during focus"
+        RD -> "Reddit is closed during focus"
         else -> null
     }
 }

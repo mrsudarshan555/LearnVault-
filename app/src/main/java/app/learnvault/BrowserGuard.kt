@@ -67,15 +67,24 @@ object BrowserGuard {
         return null
     }
 
+    /** "Close feeds" (social flag): in a browser these sites are closed, the same way the apps are. */
+    private val SOCIAL = listOf(
+        "instagram.com", "facebook.com", "fb.com", "fb.watch", "m.me", "tiktok.com", "x.com", "twitter.com", "t.co",
+        "snapchat.com", "reddit.com", "threads.net", "pinterest.com", "tumblr.com", "twitch.tv", "9gag.com", "discord.com")
+
     /**
      * यह पेज बंद करना है? वजह लौटाता है, वरना null.
-     * सूची ख़ाली हो तो कुछ नहीं रोका जाता (अधूरी सेटिंग से पूरा browser बंद न हो).
+     * दो नियम: (1) "Close feeds" चालू हो तो सोशल साइट्स और YouTube Shorts बंद (सूची की ज़रूरत नहीं);
+     * (2) "Only my websites" चालू हो और सूची ख़ाली न हो तो सूची के बाहर की साइट बंद.
+     * सूची ख़ाली हो तो (2) कुछ नहीं रोकता (अधूरी सेटिंग से पूरा browser बंद न हो).
      */
     fun blockedReason(ctx: Context, pkg: String, root: AccessibilityNodeInfo): String? {
         if (!isBrowser(pkg)) return null
-        if (!StudyAllow.hasSites(ctx)) return null
+        val listOn = FocusGuard.webList(ctx) && StudyAllow.hasSites(ctx)
+        val socialOn = FocusGuard.social(ctx)
+        if (!listOn && !socialOn) return null
         // पता-बार न पढ़ पाएँ तो सूची लागू नहीं हो सकती: ऐसा browser पूरा बंद (वरना सूची को बायपास करने का रास्ता खुला रहता)
-        if (!isKnownBar(pkg)) return "Use Chrome for study during focus"
+        if (!isKnownBar(pkg)) return if (listOn) "Use Chrome for study during focus" else null
 
         val raw = urlOf(root, pkg)
         val now = System.currentTimeMillis()
@@ -89,8 +98,13 @@ object BrowserGuard {
             if (host.isNotEmpty()) { lastHost = host; lastHostAt = now }
         }
         if (host in NEVER) return null
-        if (StudyAllow.siteAllowed(ctx, host)) return null
-        return if (host.isEmpty()) null else "$host is not on your study list"
+        if (socialOn) {
+            if (SOCIAL.any { host == it || host.endsWith(".$it") }) return "$host is closed during focus"
+            if (!raw.isNullOrBlank() && (host == "youtube.com" || host.endsWith(".youtube.com")) && raw.lowercase().contains("/shorts"))
+                return "YouTube Shorts are closed during focus"
+        }
+        if (listOn && !StudyAllow.siteAllowed(ctx, host)) return "$host is not on your study list"
+        return null
     }
 
     fun forget() { lastHost = ""; lastHostAt = 0L }

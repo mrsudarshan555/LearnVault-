@@ -72,6 +72,24 @@ class ReelWatcher : AccessibilityService() {
     private var gateAt = 0L
     private var gateScanAt = 0L
     private var gateView: View? = null
+    // Regain's way: besides the events, the screen is also looked at every 900 ms while a Focus session runs
+    // (events are sometimes missed: a page that finishes loading, a tab switch inside the browser). It stops by itself when Focus ends.
+    private var gatePolling = false
+    private val gatePoll = object : Runnable {
+        override fun run() {
+            gatePolling = false
+            try {
+                val me = this@ReelWatcher
+                if (!screenOn || !FocusGuard.active(me)) return
+                if (!(FocusGuard.webList(me) || FocusGuard.social(me) || FocusGuard.ytList(me))) return
+                val root = rootInActiveWindow
+                val pk = root?.packageName?.toString() ?: ""
+                if (root != null && (BrowserGuard.isBrowser(pk) || SocialGuard.isSocial(pk))) focusGate(pk, root)
+            } catch (e: Throwable) { }
+            gateEnsurePoll()
+        }
+    }
+    private fun gateEnsurePoll() { if (!gatePolling) { gatePolling = true; h.postDelayed(gatePoll, 900L) } }
     private val gateHide = Runnable { gateClose() }
     // ---- mindful launch ----
     private var mView: View? = null
@@ -143,6 +161,7 @@ class ReelWatcher : AccessibilityService() {
         leave()
         mindfulClose()
         gateClose()
+        h.removeCallbacks(gatePoll); gatePolling = false
         h.removeCallbacks(lockTick)
         if (rxOn) {
             try { unregisterReceiver(screenRx) } catch (e: Exception) { }
@@ -255,7 +274,7 @@ class ReelWatcher : AccessibilityService() {
     private fun focusGate(p: String, root: AccessibilityNodeInfo?): Boolean {
         if (p.isEmpty() || p == packageName || p == "com.android.systemui") return false
         if (!FocusGuard.active(this)) { gateClose(); return false }
-        val web = FocusGuard.webList(this) && BrowserGuard.isBrowser(p)
+        val web = (FocusGuard.webList(this) || FocusGuard.social(this)) && BrowserGuard.isBrowser(p)
         val soc = FocusGuard.social(this) && SocialGuard.isSocial(p)
         val yt = FocusGuard.ytList(this) && p == SocialGuard.YT
         if (!web && !soc && !yt) { gateClose(); return false }
@@ -323,8 +342,7 @@ class ReelWatcher : AccessibilityService() {
                         WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
                         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,       // takes the taps, like Regain's block screen
                         PixelFormat.TRANSLUCENT)
                     wm.addView(box, lp)
                     gateView = box
@@ -362,7 +380,9 @@ class ReelWatcher : AccessibilityService() {
             val lp = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    (if (FocusGuard.yt(this)) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) or      // Study Mode: locked until the verdict, taps do nothing
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
             )
             wm.addView(tv, lp)
@@ -440,7 +460,7 @@ class ReelWatcher : AccessibilityService() {
         val again = now - lastYtAt < 5000L
         lastYtAt = now
         RLog.add("focus: YouTube Short closed (Study Mode)")
-        LockCover.show(this, "Locked", "Shorts are closed in Study Mode", 1000L)
+        LockCover.show(this, "Locked", "Shorts are closed in Study Mode", 1000L, true, true)
         try { performGlobalAction(if (again) GLOBAL_ACTION_HOME else GLOBAL_ACTION_BACK) } catch (e: Throwable) { }
         h.postDelayed({ closeYtMini() }, 900)
         schedule(1700)
@@ -727,7 +747,7 @@ class ReelWatcher : AccessibilityService() {
         if (now - lastBlockAt < 1500L) return
         lastBlockAt = now
         RLog.add("CLOSED (not for your goal): " + key.take(30))
-        LockCover.show(this, "Locked", "Not for your goal", 1000L)
+        LockCover.show(this, "Locked", "Not for your goal", 1000L, true, FocusGuard.yt(this) || FocusGuard.active(this))
         // Study Mode: stay inside YouTube. Pause, go Back to the feed (where the thumbnail is locked) and close the mini player.
         // Home is used only if the video is still there afterwards.
         val stay = home && inVideo && FocusGuard.yt(this)
@@ -763,7 +783,10 @@ class ReelWatcher : AccessibilityService() {
             if (why != null) { focusBack(why); return }
         }
         if (screenOn) studyGuards(e, p)
-        if (screenOn && FocusGuard.active(this) && (BrowserGuard.isBrowser(p) || SocialGuard.isSocial(p)) && focusGate(p, rootInActiveWindow)) return
+        if (screenOn && FocusGuard.active(this)) {
+            gateEnsurePoll()
+            if ((BrowserGuard.isBrowser(p) || SocialGuard.isSocial(p)) && focusGate(p, rootInActiveWindow)) return
+        }
         if (p !in APPS) {
             // another app came to the front: the reel is over (its screen is never read)
             if ((inReel || inVideo) && e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && p != "com.android.systemui") leave()
@@ -801,8 +824,8 @@ class ReelWatcher : AccessibilityService() {
 
     private fun feedScan() {
         val now = System.currentTimeMillis()
-        if (now - lastFeedAt < 100L) {
-            if (!feedQ) { feedQ = true; h.postDelayed({ feedQ = false; feedScan() }, 110) }
+        if (now - lastFeedAt < 70L) {
+            if (!feedQ) { feedQ = true; h.postDelayed({ feedQ = false; feedScan() }, 80) }
             return
         }
         lastFeedAt = now
@@ -826,8 +849,8 @@ class ReelWatcher : AccessibilityService() {
             }
             val sig = items.size.toString() + "/" + locks.size + "/" + goods.size
             if (sig != lastFeedSig) { lastFeedSig = sig; RLog.add("feed: " + items.size + " cards, " + locks.size + " locked, " + goods.size + " ok") }
-            if (locks.isEmpty() && goods.isEmpty()) { if (FeedLock.any()) FeedLock.clear() }
-            else { FeedLock.show(this, locks); FeedLock.showChecks(this, goods) }
+            if (locks.isEmpty() && goods.isEmpty() && !FeedLock.any()) return
+            FeedLock.show(this, locks); FeedLock.showChecks(this, goods)
         } catch (x: Throwable) { }
     }
 
@@ -966,7 +989,7 @@ class ReelWatcher : AccessibilityService() {
         if (!sameKey(key, curItem)) {
             // a different title must stay a moment, so a half-changed screen is not judged
             if (!sameKey(key, candKey)) { candKey = key; candSince = now; schedule(400); return }
-            if (now - candSince < 1200L) { schedule(400); return }
+            if (now - candSince < (if (FocusGuard.yt(this)) 600L else 1200L)) { schedule(300); return }
             candKey = ""
             lastTickAt = 0L
             judgeItem(key, "YouTube", s.author, s.vTitle, false)

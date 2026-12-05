@@ -15,8 +15,10 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 
 /**
- * Study Mode, YouTube feed: every video thumbnail that is not for the goal gets a brown tile with a padlock on top of it (like Regain).
+ * Study Mode, YouTube feed: every video thumbnail that is not for the goal gets a brown tile with a padlock on top of it.
  * The tile takes the tap, so the video cannot be opened. One small overlay window per locked thumbnail.
+ * A tile that disappears from one scan (half-scrolled card, tree not ready) stays 350 ms before it goes, so the lock never flickers.
+ * The real safety net is the block screen when a video still opens (see ReelWatcher.blockNow / holdStart).
  */
 object FeedLock {
     class Item(val key: String, val channel: String, val title: String, val thumb: Rect)
@@ -100,10 +102,30 @@ object FeedLock {
     }
 
     private val checks = ArrayList<View>()
+    private var shrinkSince = 0L
+    private var lastRects: List<Rect> = emptyList()
+    private var lastCtx: Context? = null
+    private val again = Runnable {
+        val c = lastCtx ?: return@Runnable
+        try { sync(c, views, lastRects, true, true) { Tile(c) } } catch (e: Throwable) { }
+        if (views.size > lastRects.size) scheduleAgain()
+    }
+    private fun scheduleAgain() { h.removeCallbacks(again); h.postDelayed(again, 380L) }
 
     private fun sync(ctx: Context, pool: ArrayList<View>, rects: List<Rect>, touchable: Boolean, opaque: Boolean, make: () -> View) {
         val m = wm ?: (ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager).also { wm = it }
-        while (pool.size > rects.size) { try { m.removeView(pool.removeAt(pool.size - 1)) } catch (e: Throwable) { } }
+        var drop = pool.size > rects.size
+        if (pool === views) {
+            if (drop) {
+                val n = System.currentTimeMillis()
+                if (shrinkSince == 0L) shrinkSince = n
+                drop = n - shrinkSince >= 350L          // keep the extra tiles a moment: a card missing from one scan is not gone
+            } else shrinkSince = 0L
+        }
+        if (drop) {
+            while (pool.size > rects.size) { try { m.removeView(pool.removeAt(pool.size - 1)) } catch (e: Throwable) { } }
+            if (pool === views) shrinkSince = 0L
+        }
         for ((i, r) in rects.withIndex()) {
             var flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
             if (!touchable) flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
@@ -118,7 +140,10 @@ object FeedLock {
 
     /** Puts one tile on each rect (reusing windows, so scrolling just moves them). */
     fun show(ctx: Context, rects: List<Rect>) {
-        h.post { try { sync(ctx, views, rects, true, true) { Tile(ctx) } } catch (e: Throwable) { } }
+        h.post {
+            try { lastCtx = ctx.applicationContext; lastRects = rects; sync(ctx, views, rects, true, true) { Tile(ctx) } } catch (e: Throwable) { }
+            if (views.size > rects.size) scheduleAgain() else h.removeCallbacks(again)
+        }
     }
 
     /** A green tick in the middle of each thumbnail that IS for the goal (it never takes a tap). */
@@ -132,6 +157,7 @@ object FeedLock {
 
     fun clear() {
         h.post {
+            h.removeCallbacks(again); shrinkSince = 0L; lastRects = emptyList()
             val m = wm
             for (v in views) { try { m?.removeView(v) } catch (e: Throwable) { } }
             views.clear()
