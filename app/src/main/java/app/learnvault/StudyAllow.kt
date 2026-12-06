@@ -21,6 +21,9 @@ object StudyAllow {
     // Accessibility हर event पर JSON parse नहीं कर सकती: गरम सेट अलग रखे हैं
     @Volatile private var hotCh: Set<String> = emptySet()
     @Volatile private var hotSite: Set<String> = emptySet()
+    @Volatile private var hotBc: Set<String> = emptySet()
+    /** हर बदलाव पर बढ़ता है: ReelWatcher इससे पुरानी "ठीक है" याद भुला देता है. */
+    @Volatile var ver = 0
     @Volatile private var hotAt = 0L
 
     private fun sp(ctx: Context) =
@@ -48,7 +51,7 @@ object StudyAllow {
         synchronized(LOCK) {
             try { sp(ctx).edit().putString(K, o.toString()).commit() } catch (e: Throwable) { }
         }
-        cached = null; hotAt = 0L
+        cached = null; hotAt = 0L; ver++
         ReelWatcher.recheck = true
     }
 
@@ -65,7 +68,11 @@ object StudyAllow {
         for (i in 0 until sa.length()) {
             val d = sa.optString(i, ""); if (d.isNotEmpty()) ss.add(d)
         }
-        hotCh = cs; hotSite = ss; hotAt = n
+        val bs = HashSet<String>()
+        val bc = o.optJSONObject("bch") ?: JSONObject()
+        val bk = bc.keys()
+        while (bk.hasNext()) bs.add(bk.next())
+        hotCh = cs; hotSite = ss; hotBc = bs; hotAt = n
     }
 
     // ---------------- YouTube channels ----------------
@@ -159,6 +166,62 @@ object StudyAllow {
         return t.trim()
     }
 
+    // ---------------- blocked (distracting) channels ----------------
+
+    fun addBlocked(ctx: Context, raw: String): String? {
+        val app = ctx.applicationContext
+        val name = channelName(raw)
+        if (name.isEmpty()) return "Channel name is empty"
+        val k = ChannelGate.norm(name)
+        if (k.isEmpty()) return "Could not read that channel name"
+        synchronized(LOCK) {
+            val o = fresh(app)
+            val b = o.optJSONObject("bch") ?: JSONObject().also { o.put("bch", it) }
+            if (b.length() >= MAX_CH && !b.has(k)) return "List is full (max $MAX_CH channels)"
+            b.put(k, JSONObject().put("n", name).put("t", System.currentTimeMillis()))
+            write(app, o)
+        }
+        return null
+    }
+
+    fun removeBlocked(ctx: Context, key: String): String? {
+        val app = ctx.applicationContext
+        synchronized(LOCK) {
+            val o = fresh(app)
+            val b = o.optJSONObject("bch") ?: return "no channel"
+            if (!b.has(key)) return "no channel"
+            b.remove(key)
+            write(app, o)
+        }
+        return null
+    }
+
+    fun blockedChannels(ctx: Context): JSONArray {
+        val b = read(ctx.applicationContext).optJSONObject("bch") ?: JSONObject()
+        val list = ArrayList<JSONObject>()
+        val ks = b.keys()
+        while (ks.hasNext()) {
+            val k = ks.next(); val z = b.optJSONObject(k) ?: continue
+            list.add(JSONObject().put("k", k).put("n", z.optString("n")))
+        }
+        list.sortBy { it.optString("n").lowercase() }
+        val a = JSONArray(); for (z in list) a.put(z)
+        return a
+    }
+
+    fun hasBlockedChannels(ctx: Context): Boolean { hot(ctx.applicationContext); return hotBc.isNotEmpty() }
+
+    /** YouTube से पढ़ा हुआ नाम "बंद" सूची में है? (allowlist जैसा ही prefix मिलान) */
+    fun channelBlocked(ctx: Context, channel: String): Boolean {
+        hot(ctx.applicationContext)
+        if (hotBc.isEmpty()) return false
+        val k = ChannelGate.norm(clean(channel))
+        if (k.isEmpty()) return false
+        if (k in hotBc) return true
+        for (s in hotBc) if (s.length >= 4 && (k.startsWith(s) || s.startsWith(k))) return true
+        return false
+    }
+
     // ---------------- websites ----------------
 
     /** "https://www.khanacademy.org/math" -> "khanacademy.org" */
@@ -234,6 +297,7 @@ object StudyAllow {
     fun status(ctx: Context): JSONObject = JSONObject()
         .put("channels", channels(ctx))
         .put("sites", sites(ctx))
+        .put("blocked", blockedChannels(ctx))
 
     /** सूचियाँ साफ़ करने के लिए (Settings में "Clear"). */
     fun clear(ctx: Context, what: String) {
@@ -242,6 +306,7 @@ object StudyAllow {
             val o = fresh(app)
             if (what == "channels" || what == "all") o.put("ch", JSONObject())
             if (what == "sites" || what == "all") o.put("site", JSONArray())
+            if (what == "blocked" || what == "all") o.put("bch", JSONObject())
             write(app, o)
         }
     }

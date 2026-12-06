@@ -72,6 +72,17 @@ object BrowserGuard {
         "instagram.com", "facebook.com", "fb.com", "fb.watch", "m.me", "tiktok.com", "x.com", "twitter.com", "t.co",
         "snapchat.com", "reddit.com", "threads.net", "pinterest.com", "tumblr.com", "twitch.tv", "9gag.com", "discord.com")
 
+    private val ADULT = listOf(
+        "porn", "xvideos", "xnxx", "xhamster", "redtube", "youporn", "onlyfans", "brazzers", "hentai", "chaturbate",
+        "stripchat", "spankbang", "xxx", "nsfw", "camsoda", "livejasmin", "erome", "rule34", "fapello", "motherless")
+
+    /** "सेक्स/adult" जैसे साफ़ नामों वाले hosts; "essex.ac.uk" जैसे नाम न पकड़ने के लिए छोटे शब्द सिर्फ़ पूरे हिस्से पर मिलाए जाते हैं. */
+    fun isAdultHost(host: String): Boolean {
+        if (host.isEmpty()) return false
+        if (ADULT.any { host.contains(it) }) return true
+        return host.split('.', '-').any { it == "sex" || it == "sexy" || it == "adult" || it == "nude" || it == "nudes" }
+    }
+
     /**
      * यह पेज बंद करना है? वजह लौटाता है, वरना null.
      * दो नियम: (1) "Close feeds" चालू हो तो सोशल साइट्स और YouTube Shorts बंद (सूची की ज़रूरत नहीं);
@@ -82,7 +93,8 @@ object BrowserGuard {
         if (!isBrowser(pkg)) return null
         val listOn = FocusGuard.webList(ctx) && StudyAllow.hasSites(ctx)
         val socialOn = FocusGuard.social(ctx)
-        if (!listOn && !socialOn) return null
+        val adultOn = FocusGuard.adult(ctx)
+        if (!listOn && !socialOn && !adultOn) return null
         // पता-बार न पढ़ पाएँ तो सूची लागू नहीं हो सकती: ऐसा browser पूरा बंद (वरना सूची को बायपास करने का रास्ता खुला रहता)
         if (!isKnownBar(pkg)) return if (listOn) "Use Chrome for study during focus" else null
 
@@ -98,6 +110,7 @@ object BrowserGuard {
             if (host.isNotEmpty()) { lastHost = host; lastHostAt = now }
         }
         if (host in NEVER) return null
+        if (adultOn && isAdultHost(host)) return "Adult sites are closed during focus"
         if (socialOn) {
             if (SOCIAL.any { host == it || host.endsWith(".$it") }) return "$host is closed during focus"
             if (!raw.isNullOrBlank() && (host == "youtube.com" || host.endsWith(".youtube.com")) && raw.lowercase().contains("/shorts"))

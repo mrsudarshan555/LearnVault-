@@ -134,6 +134,24 @@ object SocialGuard {
     fun ytChannel(root: AccessibilityNodeInfo): String? =
         text(root, YT_CHANNEL) ?: channelByDesc(root, 0, intArrayOf(500))
 
+    /** YouTube का Home tab चुना हुआ है (नीचे की पट्टी में "Home" selected). */
+    fun ytIsHome(root: AccessibilityNodeInfo, screenH: Int): Boolean =
+        screenH > 0 && homeTab(root, screenH, intArrayOf(700), 0)
+
+    private fun homeTab(n: AccessibilityNodeInfo?, h: Int, budget: IntArray, depth: Int): Boolean {
+        if (n == null || budget[0] <= 0 || depth > 40) return false
+        budget[0]--
+        if (n.isSelected && n.isVisibleToUser) {
+            val s = (n.contentDescription?.toString() ?: n.text?.toString() ?: "").trim().lowercase()
+            if (s == "home" || s.startsWith("home ")) {
+                val r = android.graphics.Rect(); n.getBoundsInScreen(r)
+                if (r.centerY() > h * 0.85f) return true
+            }
+        }
+        for (i in 0 until n.childCount) if (homeTab(n.getChild(i), h, budget, depth + 1)) return true
+        return false
+    }
+
     fun ytIsShorts(root: AccessibilityNodeInfo): Boolean = has(root, YT_SHORTS)
     fun ytIsSearch(root: AccessibilityNodeInfo): Boolean = has(root, YT_SEARCH)
 

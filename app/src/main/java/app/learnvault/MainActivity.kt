@@ -1428,6 +1428,26 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun focusStatus(): String = FocusGuard.status(applicationContext).toString()
         @JavascriptInterface fun focusSchedSet(json: String): String = FocusSched.set(applicationContext, json) ?: "ok"
 
+        // ---- Daily app limits (AppLimits) ----
+        @JavascriptInterface
+        fun limitStatus(): String = try { AppLimits.status(applicationContext).toString() } catch (e: Throwable) { "{}" }
+
+        @JavascriptInterface
+        fun limitSet(pkg: String, minutes: Int): String =
+            try { AppLimits.set(applicationContext, pkg, minutes) ?: "" } catch (e: Throwable) { "Could not save" }
+
+        @JavascriptInterface
+        fun limitClear() { try { AppLimits.clear(applicationContext) } catch (e: Throwable) { } }
+
+        /** Opens the phone's "Usage access" page, where the learner allows this app to read daily app time. */
+        @JavascriptInterface
+        fun limitOpenPermission() {
+            runOnUiThread {
+                try { startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                catch (e: Throwable) { try { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e2: Throwable) { } }
+            }
+        }
+
         // ---- Focus allowlists (YouTube channels, websites) ----
         @JavascriptInterface
         fun allowStatus(): String = try { StudyAllow.status(applicationContext).toString() } catch (e: Throwable) { "{}" }
@@ -1439,6 +1459,18 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun allowDelChannel(key: String): String =
             try { StudyAllow.removeChannel(applicationContext, key) ?: "" } catch (e: Throwable) { "Could not remove" }
+
+        @JavascriptInterface
+        fun allowAddBlocked(name: String): String =
+            try { StudyAllow.addBlocked(applicationContext, name) ?: "" } catch (e: Throwable) { "Could not add" }
+
+        @JavascriptInterface
+        fun allowDelBlocked(key: String): String =
+            try { StudyAllow.removeBlocked(applicationContext, key) ?: "" } catch (e: Throwable) { "Could not remove" }
+
+        /** "ok", "stale" (Focus is on but the blocking service stopped) or "off" (no Focus). */
+        @JavascriptInterface
+        fun focusHealth(): String = try { Heartbeat.health(applicationContext) } catch (e: Throwable) { "off" }
 
         @JavascriptInterface
         fun allowAddSite(site: String): String =

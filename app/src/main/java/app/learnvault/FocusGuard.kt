@@ -79,6 +79,18 @@ object FocusGuard {
     fun webList(ctx: Context): Boolean =
         read(ctx).let { isOn(it, System.currentTimeMillis()) && it.optBoolean("weblist", false) }
 
+    /** YouTube Home (घर का feed) ढका रहे; खोज और नीचे की पट्टी खुली. */
+    fun yhome(ctx: Context): Boolean =
+        read(ctx).let { isOn(it, System.currentTimeMillis()) && it.optBoolean("yhome", false) }
+
+    /** Split-screen, तैरती (floating) और PiP window बंद. */
+    fun multi(ctx: Context): Boolean =
+        read(ctx).let { isOn(it, System.currentTimeMillis()) && it.optBoolean("multi", false) }
+
+    /** Browser में adult साइट बंद. */
+    fun adult(ctx: Context): Boolean =
+        read(ctx).let { isOn(it, System.currentTimeMillis()) && it.optBoolean("adult", false) }
+
     /** Shorts / Reels / Explore / feeds बंद. */
     fun social(ctx: Context): Boolean =
         read(ctx).let { isOn(it, System.currentTimeMillis()) && it.optBoolean("social", false) }
@@ -101,6 +113,7 @@ object FocusGuard {
             .put("strict", o.optBoolean("strict", false)).put("study", o.optBoolean("study", false)).put("allow", o.optJSONArray("allow") ?: JSONArray())
             .put("src", o.optString("src", ""))      // "bed" = started by Bedtime
             .put("ytlist", o.optBoolean("ytlist", false)).put("weblist", o.optBoolean("weblist", false))
+            .put("yhome", o.optBoolean("yhome", false)).put("multi", o.optBoolean("multi", false)).put("adult", o.optBoolean("adult", false))
             .put("social", o.optBoolean("social", false)).put("fc", o.optBoolean("fc", true))
     }
 
@@ -161,6 +174,7 @@ object FocusGuard {
         val o = try { JSONObject(json) } catch (e: Throwable) { return out }
         val strict = o.optBoolean("strict")
         if ((o.optBoolean("yt") || o.optBoolean("ytlist") || o.optBoolean("weblist") || o.optBoolean("social") ||
+                o.optBoolean("yhome") || o.optBoolean("multi") || o.optBoolean("adult") || StudyAllow.hasBlockedChannels(ctx) ||
                 o.optBoolean("study") || o.optBoolean("home") || o.optBoolean("qs") || strict) &&
             !StudyLock.isAccessibilityOn(ctx)) out.put("accessibility")
         if (o.optBoolean("notif") && !dndGranted(ctx)) out.put("dnd")
@@ -186,6 +200,7 @@ object FocusGuard {
             .put("strict", strict).put("yt", n.optBoolean("yt")).put("uninst", false).put("src", n.optString("src", ""))
             .put("notif", n.optBoolean("notif")).put("home", n.optBoolean("home")).put("qs", n.optBoolean("qs"))
             .put("ytlist", n.optBoolean("ytlist")).put("weblist", n.optBoolean("weblist"))
+            .put("yhome", n.optBoolean("yhome")).put("multi", n.optBoolean("multi")).put("adult", n.optBoolean("adult"))
             .put("social", n.optBoolean("social")).put("fc", n.optBoolean("fc", true))
             .put("study", n.optBoolean("study") && (n.optJSONArray("allow")?.length() ?: 0) > 0).put("allow", n.optJSONArray("allow") ?: JSONArray())
         write(app, o)
@@ -346,6 +361,8 @@ object FocusSched {
         val o = JSONObject().put("on", n.optBoolean("on")).put("time", String.format(java.util.Locale.US, "%02d:%02d", h, m)).put("days", days).put("mins", mins)
             .put("strict", n.optBoolean("strict")).put("yt", n.optBoolean("yt")).put("uninst", false)
             .put("notif", n.optBoolean("notif")).put("home", n.optBoolean("home")).put("qs", n.optBoolean("qs"))
+            .put("ytlist", n.optBoolean("ytlist")).put("weblist", n.optBoolean("weblist")).put("social", n.optBoolean("social")).put("fc", n.optBoolean("fc", true))
+            .put("yhome", n.optBoolean("yhome")).put("multi", n.optBoolean("multi")).put("adult", n.optBoolean("adult"))
             .put("study", n.optBoolean("study")).put("allow", n.optJSONArray("allow") ?: JSONArray())
         sp(app).edit().putString(K, o.toString()).commit()
         scheduleNext(app)

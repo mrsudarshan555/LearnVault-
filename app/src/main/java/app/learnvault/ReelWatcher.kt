@@ -80,8 +80,12 @@ class ReelWatcher : AccessibilityService() {
             gatePolling = false
             try {
                 val me = this@ReelWatcher
-                if (!screenOn || !FocusGuard.active(me)) return
-                if (!(FocusGuard.webList(me) || FocusGuard.social(me) || FocusGuard.ytList(me))) return
+                if (!screenOn || !FocusGuard.active(me)) { bubbleClose(); return }
+                Heartbeat.beat(me)
+                bubbleShow()
+                multiCheck()
+                if (!(FocusGuard.webList(me) || FocusGuard.social(me) || FocusGuard.ytList(me) || FocusGuard.yhome(me) ||
+                        FocusGuard.adult(me) || StudyAllow.hasBlockedChannels(me))) { gateEnsurePoll(); return }
                 val root = rootInActiveWindow
                 val pk = root?.packageName?.toString() ?: ""
                 if (root != null && (BrowserGuard.isBrowser(pk) || SocialGuard.isSocial(pk))) focusGate(pk, root)
@@ -91,6 +95,183 @@ class ReelWatcher : AccessibilityService() {
     }
     private fun gateEnsurePoll() { if (!gatePolling) { gatePolling = true; h.postDelayed(gatePoll, 900L) } }
     private val gateHide = Runnable { gateClose() }
+
+    // ---- active-blocks bubble (Regain: ActiveBlocksFloatingButtonService) ----
+    // A small floating button while Focus runs. Tap: the list of rules that are on, for a few seconds.
+    private var bubbleView: TextView? = null
+    private var bubbleOpen = false
+    private val bubbleCollapse = Runnable { bubbleSet(false) }
+
+    private fun bubbleRules(): String {
+        val o = FocusGuard.status(this)
+        val l = ArrayList<String>()
+        if (o.optBoolean("strict")) l.add("Strict mode")
+        if (FocusGuard.yt(this)) l.add("YouTube Study Mode")
+        if (FocusGuard.ytList(this)) l.add("Only my YouTube channels")
+        if (StudyAllow.hasBlockedChannels(this)) l.add("Blocked YouTube channels")
+        if (FocusGuard.yhome(this)) l.add("YouTube Home closed")
+        if (FocusGuard.webList(this)) l.add("Only my websites")
+        if (FocusGuard.social(this)) l.add("Close feeds")
+        if (FocusGuard.adult(this)) l.add("Adult sites closed")
+        if (FocusGuard.multi(this)) l.add("Split screen and popups closed")
+        if (FocusGuard.homeOn(this)) l.add("Home screen blocked")
+        if (FocusGuard.qsOn(this)) l.add("Quick Settings blocked")
+        if (o.optBoolean("study")) l.add("Study apps only")
+        val left = (o.optLong("until", 0L) - System.currentTimeMillis()) / 60000L
+        val head = "Focus is on" + (if (left > 0) " · $left min left" else "")
+        return if (l.isEmpty()) head else head + "\n" + l.joinToString("\n") { "• $it" }
+    }
+
+    private fun bubbleSet(open: Boolean) {
+        bubbleOpen = open
+        val v = bubbleView ?: return
+        v.text = if (open) bubbleRules() else "Focus"
+        try { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).updateViewLayout(v, v.layoutParams) } catch (e: Throwable) { }
+        h.removeCallbacks(bubbleCollapse)
+        if (open) h.postDelayed(bubbleCollapse, 5000L)
+    }
+
+    private fun bubbleShow() {
+        if (bubbleView != null) return
+        try {
+            val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            val tv = TextView(this)
+            tv.text = "Focus"
+            tv.setTextColor(Color.WHITE)
+            tv.textSize = 12f
+            tv.typeface = Typeface.DEFAULT_BOLD
+            tv.setPadding(26, 14, 26, 14)
+            val bg = GradientDrawable()
+            bg.setColor(0xE61F6F55.toInt()); bg.cornerRadius = 40f
+            tv.background = bg
+            tv.setOnClickListener { bubbleSet(!bubbleOpen) }
+            val lp = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT)
+            lp.gravity = Gravity.TOP or Gravity.END
+            lp.y = (resources.displayMetrics.heightPixels * 0.18f).toInt()
+            wm.addView(tv, lp)
+            bubbleView = tv
+        } catch (e: Throwable) { bubbleView = null }
+    }
+
+    private fun bubbleClose() {
+        h.removeCallbacks(bubbleCollapse)
+        val v = bubbleView ?: return
+        bubbleView = null; bubbleOpen = false
+        try { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(v) } catch (e: Throwable) { }
+    }
+
+    // ---- split screen / floating window / picture-in-picture ----
+    private var multiAt = 0L
+    private fun multiCheck() {
+        if (!FocusGuard.multi(this)) return
+        val ws = try { windows } catch (e: Throwable) { null }
+        if (ws == null || ws.isEmpty()) return
+        // दो अलग ऐप (system के dialog, share sheet, permission और अपनी ऐप गिनती में नहीं) एक साथ दिखें = split screen या तैरती window
+        val pk = HashSet<String>()
+        var pip = false
+        for (w in ws) {
+            if (w.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) continue
+            if (android.os.Build.VERSION.SDK_INT >= 26 && w.isInPictureInPictureMode) { pip = true; continue }
+            val n = try { w.root?.packageName?.toString() } catch (e: Throwable) { null } ?: continue
+            if (n == packageName || n == "android" || n == "com.android.systemui" || n.contains("permissioncontroller") ||
+                n.contains("packageinstaller") || n.contains("inputmethod") || n.contains("keyboard")) continue
+            pk.add(n)
+        }
+        if (pk.size < 2 && !pip) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - multiAt < 2500L) return
+        multiAt = now
+        gateBlock("Split screen and floating windows are closed during focus")
+        try { performGlobalAction(GLOBAL_ACTION_HOME) } catch (e: Throwable) { }
+    }
+
+    // ---- daily app limits (AppLimits) ----
+    // A limited app that has used up today's minutes gets a full-screen cover that takes the taps. Regain: wait 7 s, then "5 more minutes".
+    private var limView: View? = null
+    private var limPkg = ""
+    private var limPolling = false
+    private val limPoll = object : Runnable {
+        override fun run() {
+            limPolling = false
+            try {
+                if (!screenOn || !AppLimits.any(this@ReelWatcher)) { limitClose(); return }
+                val pk = rootInActiveWindow?.packageName?.toString() ?: ""
+                if (pk.isNotEmpty() && !limitCheck(pk) && pk != packageName) {
+                    val w = AppLimits.preWarn(this@ReelWatcher, pk)
+                    if (w != null) Toast.makeText(this@ReelWatcher, w, Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Throwable) { }
+            limitEnsurePoll()
+        }
+    }
+    private fun limitEnsurePoll() { if (!limPolling) { limPolling = true; h.postDelayed(limPoll, 5000L) } }
+
+    /** true = इस ऐप की सीमा पूरी है और cover दिखा दिया गया. */
+    private fun limitCheck(p: String): Boolean {
+        if (p.isEmpty() || p == packageName || p == "com.android.systemui") return false
+        if (AppLimits.limited(this, p) && AppLimits.exceeded(this, p)) { limitShow(p); return true }
+        if (limView != null && p != limPkg) limitClose()
+        return false
+    }
+
+    private fun limitShow(p: String) {
+        if (limView != null && limPkg == p) return
+        limitClose()
+        limPkg = p
+        val label = try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(p, 0)).toString() } catch (e: Throwable) { p }
+        RLog.add("app limit reached: $p")
+        h.post {
+            try {
+                val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+                val box = LinearLayout(this)
+                box.orientation = LinearLayout.VERTICAL
+                box.gravity = Gravity.CENTER
+                box.setBackgroundColor(0xF2101010.toInt())
+                box.setPadding(48, 48, 48, 48)
+                val t1 = TextView(this)
+                t1.text = "Daily limit reached"
+                t1.setTextColor(0xFFF5A623.toInt()); t1.textSize = 20f; t1.typeface = Typeface.DEFAULT_BOLD; t1.gravity = Gravity.CENTER
+                val t2 = TextView(this)
+                t2.text = "You have used your time for $label today."
+                t2.setTextColor(Color.WHITE); t2.textSize = 15f; t2.gravity = Gravity.CENTER; t2.setPadding(0, 18, 0, 28)
+                val close = Button(this)
+                close.text = "Close $label"
+                close.setOnClickListener { limitClose(); try { performGlobalAction(GLOBAL_ACTION_HOME) } catch (e: Throwable) { } }
+                val more = Button(this)
+                more.isEnabled = false
+                more.text = "${AppLimits.EXTRA_MIN} more minutes (${AppLimits.WAIT_SEC})"
+                more.setOnClickListener { AppLimits.addExtra(this, p); limitClose() }
+                box.addView(t1); box.addView(t2); box.addView(close); box.addView(more)
+                val lp = WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT)
+                wm.addView(box, lp)
+                limView = box
+                var left = AppLimits.WAIT_SEC
+                val tick = object : Runnable {
+                    override fun run() {
+                        if (limView !== box) return
+                        left--
+                        if (left <= 0) { more.isEnabled = true; more.text = "${AppLimits.EXTRA_MIN} more minutes" }
+                        else { more.text = "${AppLimits.EXTRA_MIN} more minutes ($left)"; h.postDelayed(this, 1000L) }
+                    }
+                }
+                h.postDelayed(tick, 1000L)
+            } catch (e: Throwable) { limView = null }
+        }
+    }
+
+    private fun limitClose() {
+        val v = limView ?: return
+        limView = null; limPkg = ""
+        try { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(v) } catch (e: Throwable) { }
+    }
     // ---- mindful launch ----
     private var mView: View? = null
     private var mPkg = ""
@@ -161,6 +342,9 @@ class ReelWatcher : AccessibilityService() {
         leave()
         mindfulClose()
         gateClose()
+        limitClose(); h.removeCallbacks(limPoll); limPolling = false
+        bubbleClose(); h.removeCallbacks(bubbleCollapse)
+        if (FocusGuard.active(this)) Heartbeat.warn(this)
         h.removeCallbacks(gatePoll); gatePolling = false
         h.removeCallbacks(lockTick)
         if (rxOn) {
@@ -274,9 +458,9 @@ class ReelWatcher : AccessibilityService() {
     private fun focusGate(p: String, root: AccessibilityNodeInfo?): Boolean {
         if (p.isEmpty() || p == packageName || p == "com.android.systemui") return false
         if (!FocusGuard.active(this)) { gateClose(); return false }
-        val web = (FocusGuard.webList(this) || FocusGuard.social(this)) && BrowserGuard.isBrowser(p)
+        val web = (FocusGuard.webList(this) || FocusGuard.social(this) || FocusGuard.adult(this)) && BrowserGuard.isBrowser(p)
         val soc = FocusGuard.social(this) && SocialGuard.isSocial(p)
-        val yt = FocusGuard.ytList(this) && p == SocialGuard.YT
+        val yt = p == SocialGuard.YT && (FocusGuard.ytList(this) || FocusGuard.yhome(this) || StudyAllow.hasBlockedChannels(this))
         if (!web && !soc && !yt) { gateClose(); return false }
 
         val tNow = android.os.SystemClock.elapsedRealtime()
@@ -299,26 +483,43 @@ class ReelWatcher : AccessibilityService() {
         val now = android.os.SystemClock.elapsedRealtime()
         if (sig == gateSig && now - gateAt < 900L) return true
         gateSig = sig; gateAt = now
-        gateBlock(why)
+        gateBlock(why, why.startsWith("YouTube Home"))
         return true
     }
 
-    /** YouTube: सूची में न हो तो बंद. घर का feed भी बंद, खोज खुली रहती है (पढ़ने के लिए खोज चाहिए). */
+    // एक ही channel की बार-बार जाँच नहीं (Regain: lastProcessedChannelName); 15 मिनट बाद (resetPMTime = 900000) फिर से जाँच.
+    private var ytOkCh = ""
+    private var ytOkAt = 0L
+    private var ytOkVer = -1
+
+    /** YouTube: Home ढका (वैकल्पिक), बंद channels, और सूची में न हो तो बंद. खोज खुली रहती है (पढ़ने के लिए खोज चाहिए). */
     private fun ytGate(root: AccessibilityNodeInfo): String? {
-        if (!StudyAllow.hasChannels(this)) return null
-        if (SocialGuard.ytIsSearch(root)) return null
+        if (FocusGuard.yhome(this) && SocialGuard.ytIsHome(root, resources.displayMetrics.heightPixels))
+            return "YouTube Home is closed during focus. Search for what you study."
         val ch = SocialGuard.ytChannel(root)
+        if (!ch.isNullOrBlank() && StudyAllow.hasBlockedChannels(this) && StudyAllow.channelBlocked(this, ch))
+            return "$ch is blocked during focus"
+        if (!FocusGuard.ytList(this) || !StudyAllow.hasChannels(this)) return null
+        if (SocialGuard.ytIsSearch(root)) return null
         if (ch.isNullOrBlank()) return "Open one of your study channels"
-        if (StudyAllow.channelAllowed(this, ch)) return null
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (ytOkVer != StudyAllow.ver) { ytOkVer = StudyAllow.ver; ytOkCh = "" }
+        if (ch == ytOkCh && now - ytOkAt < 900000L) return null
+        if (StudyAllow.channelAllowed(this, ch)) { ytOkCh = ch; ytOkAt = now; return null }
         return "$ch is not on your study list"
     }
 
     /** काली परत + वजह, फिर पीछे. परत 1.6 s बाद अपने आप हट जाती है, कभी अटकती नहीं. */
-    private fun gateBlock(why: String) {
+    private var gateSoft = false
+
+    /** soft = Home जैसा cover: ऊपर की खोज-पट्टी और नीचे की tab-पट्टी खुली रहती है, कोई BACK नहीं, अपने आप नहीं हटता (वजह ख़त्म होते ही हटता है). */
+    private fun gateBlock(why: String, soft: Boolean = false) {
         RLog.add("focus gate: $why")
         h.post {
             try {
+                if (gateView != null && gateSoft != soft) gateClose()
                 if (gateView == null) {
+                    gateSoft = soft
                     val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
                     val box = LinearLayout(this)
                     box.orientation = LinearLayout.VERTICAL
@@ -338,20 +539,24 @@ class ReelWatcher : AccessibilityService() {
                     t2.setPadding(0, 18, 0, 0)
                     t2.tag = "why"
                     box.addView(t1); box.addView(t2)
+                    val dh = resources.displayMetrics.heightPixels
                     val lp = WindowManager.LayoutParams(
-                        WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.MATCH_PARENT, if (soft) (dh * 0.74f).toInt() else WindowManager.LayoutParams.MATCH_PARENT,
                         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,       // takes the taps, like Regain's block screen
                         PixelFormat.TRANSLUCENT)
+                    if (soft) { lp.gravity = Gravity.TOP; lp.y = (dh * 0.11f).toInt() }
                     wm.addView(box, lp)
                     gateView = box
                 }
                 (gateView as? LinearLayout)?.findViewWithTag<TextView>("why")?.text = why
             } catch (e: Throwable) { gateView = null }
             h.removeCallbacks(gateHide)
-            h.postDelayed(gateHide, 1600L)
-            try { performGlobalAction(GLOBAL_ACTION_BACK) } catch (e: Throwable) { }
+            if (!soft) {
+                h.postDelayed(gateHide, 1600L)
+                try { performGlobalAction(GLOBAL_ACTION_BACK) } catch (e: Throwable) { }
+            }
         }
     }
 
@@ -783,9 +988,14 @@ class ReelWatcher : AccessibilityService() {
             if (why != null) { focusBack(why); return }
         }
         if (screenOn) studyGuards(e, p)
+        if (screenOn && AppLimits.any(this)) {
+            limitEnsurePoll()
+            if (limitCheck(p)) return
+        }
         if (screenOn && FocusGuard.active(this)) {
             gateEnsurePoll()
             if ((BrowserGuard.isBrowser(p) || SocialGuard.isSocial(p)) && focusGate(p, rootInActiveWindow)) return
+            if (gateSoft && gateView != null && p != SocialGuard.YT && p != packageName && p != "com.android.systemui") gateClose()
         }
         if (p !in APPS) {
             // another app came to the front: the reel is over (its screen is never read)

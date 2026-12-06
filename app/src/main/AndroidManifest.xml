@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />  <!-- Android 9 and older only: saving PDFs in Downloads/LearnVault -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -7,6 +8,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />  <!-- floating tracking panel ("Display over other apps") -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />  <!-- daily app limits: reads how long each app was used today -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />   <!-- the phone lock service -->
     <uses-permission android:name="android.permission.CALL_PHONE" />      <!-- the lock-screen AI places a call for you -->
@@ -120,6 +122,11 @@
         <receiver android:name=".BuddyWidget" android:exported="true">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/buddy_widget_info" />
+        </receiver>
+        <!-- usage widget: today's time in the apps with a daily limit -->
+        <receiver android:name=".UsageWidget" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/usage_widget_info" />
         </receiver>
         <receiver android:name=".ReminderReceiver" android:exported="false" />
         <receiver android:name=".NoteRemindReceiver" android:exported="false" />
