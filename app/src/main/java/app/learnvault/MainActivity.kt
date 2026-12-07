@@ -316,7 +316,7 @@ class MainActivity : AppCompatActivity() {
     private fun beginLive() {
         stopLive()
         val j = try { JSONObject(liveCtx) } catch (e: Exception) { JSONObject() }
-        val prompt = Ai.livePrompt(store.goal, j.optString("digest"), j.optString("current"), store.lang)
+        val prompt = Ai.livePrompt(store.goal, j.optString("digest"), j.optString("current"), store.lang, Ai.MEM)
         val s = LiveSession(applicationContext, store.key, prompt, store.voice, Ai.liveTools(), liveEvents)
         live = s
         s.start()
@@ -1219,12 +1219,12 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun cancelListen() { runOnUiThread { try { recognizer?.cancel() } catch (e: Exception) { } } }
 
         /** Asks Gemini a question about the learner's saved notes. Gives "ok" now, the answer later through lvAskDone(qid, json, err). */
-        @JavascriptInterface fun askMemory(qid: String, question: String, context: String, history: String): String {
+        @JavascriptInterface fun askMemory(qid: String, question: String, context: String, history: String, memory: String = ""): String {
             if (store.key.isBlank()) return "nokey"
             if (!networkOk()) return "wifi"
             Thread {
                 try {
-                    val r = Ai.ask(store.key, store.goal, store.mode, question, context, history)
+                    val r = Ai.ask(store.key, store.goal, store.mode, question, context, history, memory)
                     val d = r.data
                     if (d != null) js("window.lvAskDone&&lvAskDone(" + JSONObject.quote(qid) + "," + JSONObject.quote(d.toString()) + ",'')")
                     else js("window.lvAskDone&&lvAskDone(" + JSONObject.quote(qid) + ",''," + JSONObject.quote(r.error ?: "error") + ")")
@@ -1232,6 +1232,26 @@ class MainActivity : AppCompatActivity() {
                     // never leave the Ask button stuck on "Thinking…"
                     js("window.lvAskDone&&lvAskDone(" + JSONObject.quote(qid) + ",''," + JSONObject.quote("error") + ")")
                 }
+            }.start()
+            return "ok"
+        }
+
+        /** Phase 1: the page sends the learner's "always with you" memory here whenever it changes, so notes, quizzes, files and the floating Saathi use it too. */
+        @JavascriptInterface fun setMemoryCard(card: String) { val c = card.take(4000); Ai.MEM = c; store.memCard = c }
+
+        /**
+         * Phase 1: the background memory writer. Returns at once; the facts come back through lvMemExtracted(json, src).
+         * One quiet second try on failure. It runs on its own thread, so a failure can never slow or stop the chat.
+         */
+        @JavascriptInterface fun extractMemory(src: String, text: String, known: String): String {
+            if (store.key.isBlank() || !networkOk()) return "skip"
+            Thread {
+                try {
+                    var r = Ai.extractMemory(store.key, text, known)
+                    if (r.data == null && r.error != "key") { Thread.sleep(2500); r = Ai.extractMemory(store.key, text, known) }
+                    val d = r.data
+                    if (d != null) js("window.lvMemExtracted&&lvMemExtracted(" + JSONObject.quote(d.toString()) + "," + JSONObject.quote(src) + ")")
+                } catch (e: Throwable) { }
             }.start()
             return "ok"
         }
@@ -1428,6 +1448,18 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun focusStatus(): String = FocusGuard.status(applicationContext).toString()
         @JavascriptInterface fun focusSchedSet(json: String): String = FocusSched.set(applicationContext, json) ?: "ok"
 
+        // ---- Read an AI answer aloud, or send it to another app ----
+        @JavascriptInterface fun speakText(t: String) { try { Speaker.speak(applicationContext, t) } catch (e: Throwable) { } }
+        @JavascriptInterface fun stopSpeak() { try { Speaker.stop() } catch (e: Throwable) { } }
+        @JavascriptInterface fun shareText(t: String) {
+            runOnUiThread {
+                try {
+                    val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t)
+                    startActivity(Intent.createChooser(i, "Send").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (e: Throwable) { }
+            }
+        }
+
         // ---- Daily app limits (AppLimits) ----
         @JavascriptInterface
         fun limitStatus(): String = try { AppLimits.status(applicationContext).toString() } catch (e: Throwable) { "{}" }
@@ -1489,6 +1521,10 @@ class MainActivity : AppCompatActivity() {
         }
         /** navigator.vibrate is blocked in the WebView without a tap: buzz from here. */
         @JavascriptInterface fun focusSfx(name: String) { FocusSfx.play(applicationContext, name) }
+        /** Phase 3: a light tap on a button press (Settings > Chat > Touch feedback switches it off in the page). */
+        @JavascriptInterface fun haptic() {
+            runOnUiThread { try { window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP) } catch (e: Throwable) { } }
+        }
         @JavascriptInterface fun focusBuzz() {
             try {
                 val v = getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
@@ -1721,6 +1757,10 @@ class MainActivity : AppCompatActivity() {
             return "ok"
         }
         @JavascriptInterface fun liveStop() { runOnUiThread { stopLive() } }
+        /** Phase 2: the page calls this when the Talk screen appears, so DNS + TLS are ready before the tap. */
+        @JavascriptInterface fun liveWarm() { if (store.key.isNotBlank() && networkOk()) LiveSession.warm(store.key) }
+        /** Phase 2: the last 10 connect times in ms, comma separated (Developer page). */
+        @JavascriptInterface fun liveTimes(): String = LiveSession.lastTimes(applicationContext)
 
         // ---------- notes written on the phone ("On my phone") ----------
         @JavascriptInterface fun localInfo(): String = LocalLlm.info(applicationContext).put("engine", getSharedPreferences("lv_native", MODE_PRIVATE).getString("engine", "cloud")).toString()

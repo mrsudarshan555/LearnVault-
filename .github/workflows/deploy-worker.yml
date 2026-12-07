@@ -1,0 +1,24 @@
+name: Deploy Worker
+# Runs only when the Worker file (or wrangler.toml) changes on main, or when you press "Run workflow". The APK build is not affected.
+on:
+  push:
+    branches: [main]
+    paths: ['worker_admin_v2.js', 'wrangler.toml']
+  workflow_dispatch: {}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Stop if wrangler.toml is not filled in yet
+        run: |
+          if grep -q "CHANGE-ME" wrangler.toml; then echo "wrangler.toml still has CHANGE-ME lines. Fill them in first (see the comments in that file)."; exit 1; fi
+      - name: Check the Worker file
+        run: node --check worker_admin_v2.js
+      - name: Deploy to Cloudflare
+        run: npx --yes wrangler@3 deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

@@ -900,6 +900,22 @@ async function community(request, env, url, path) {
   if (!uid) return json({ error: "sign_in" }, 401);
   const m = request.method;
 
+  // Today's use for the signed-in account: how many AI calls and Live voice seconds are used, the limit for their plan, and when it resets (midnight India time).
+  // Lives under /community/ only because the Android app lets just that prefix through to the server.
+  if (m === "GET" && path === "/community/usage") {
+    const day = dayOf();
+    const plan = normPlan(await userPlan(env, uid));
+    const lim = planLimits(env, plan);
+    const r = await env.DB.prepare("SELECT calls, live_sec FROM usage WHERE iid=?1 AND day=?2").bind("u:" + uid, day).first();
+    const calls = r ? (r.calls | 0) : 0, live = r ? (r.live_sec | 0) : 0;
+    return json({
+      plan, day,
+      calls: { used: calls, limit: lim.calls, left: Math.max(0, lim.calls - calls) },
+      liveSec: { used: live, limit: lim.liveSec, left: Math.max(0, lim.liveSec - live) },
+      resetsAt: new Date(Date.parse(day + "T00:00:00Z") + 86400000 - 19800000).toISOString(),
+    }, 200);
+  }
+
   if (m === "GET" && path === "/community/posts") {
     try { return json({ posts: await postsV2(env, uid, url) }, 200); } catch (e) { console.log("postsV2 failed (run schema-community-v3.sql): " + String(e).slice(0, 200)); }
     const rs = await env.DB.prepare("SELECT id,uid,title,body,at FROM posts WHERE hidden=0 AND uid NOT IN (SELECT blocked FROM blocks WHERE uid=?1) ORDER BY at DESC LIMIT 60").bind(uid).all();

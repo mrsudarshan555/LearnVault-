@@ -52,7 +52,7 @@ object Exporter {
             "pdf" -> if (!chromePdf(ctx, doc, file)) writePdf(ctx, doc, file)
             "md" -> file.writeText(if (doc.optString("raw").isNotBlank()) doc.optString("raw") else markdown(doc), Charsets.UTF_8)
             "html" -> file.writeText(html(doc), Charsets.UTF_8)
-            else -> file.writeText(plain(doc), Charsets.UTF_8)
+            else -> file.writeText(if (doc.optString("raw").isNotBlank()) doc.optString("raw") else plain(doc), Charsets.UTF_8)
         }
         var saved = false
         saved = try { if (Build.VERSION.SDK_INT >= 29) saveToDownloads(ctx, file, mime) else saveLegacy(ctx, file) } catch (e: Exception) { false }
@@ -408,7 +408,26 @@ object Exporter {
                 .setLineSpacing(0f, 1f).setIncludePad(false).build()
             val hh = l.lineCount * pitch            // every line sits on the same fixed pitch, like the example
             var top = y + before
-            if (top + hh + keep > bottom) { newPage(); top = y }
+            if (top + hh + keep > bottom) {
+                // measured page cut: a long paragraph is split at the last line that fits (never fewer than 2 lines on either page)
+                // instead of jumping whole to the next page and leaving a big empty gap
+                val fit = ((bottom - top) / pitch).toInt()
+                if (keep == 0f && l.lineCount >= 4 && fit >= 2 && l.lineCount - fit >= 2) {
+                    val cut = l.getLineEnd(fit - 1)
+                    val first = text.subSequence(0, cut).trimEnd()
+                    val rest = text.subSequence(cut, text.length).trimStart()
+                    if (first.isNotEmpty() && rest.isNotEmpty()) {
+                        val l1 = StaticLayout.Builder.obtain(first, 0, first.length, p, w.toInt())
+                            .setLineSpacing(0f, 1f).setIncludePad(false).build()
+                        cur.add(Item(l1, x, top, 0, floatArrayOf(pitch)))
+                        if (dot) cur.add(Item(null, x - 9f, top + pitch * 0.5f, 2))
+                        newPage()
+                        put(rest, p, x, w, 0f, after, false, pitch, 0f)
+                        return
+                    }
+                }
+                newPage(); top = y
+            }
             cur.add(Item(l, x, top, 0, floatArrayOf(pitch)))
             if (dot) cur.add(Item(null, x - 9f, top + pitch * 0.5f, 2))
             y = top + hh + after

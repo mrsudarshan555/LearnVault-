@@ -1,0 +1,24 @@
+# Used only by .github/workflows/deploy-worker.yml, so that pushing worker_admin_v2.js to GitHub updates the Cloudflare Worker.
+# FILL IN the two lines marked  <-- , then commit. Nothing else here needs to change.
+#
+# Where to find them:
+#   name         Cloudflare dashboard -> Workers & Pages -> your AI proxy Worker -> the name at the top. It MUST be the same name,
+#                otherwise a second, new Worker is created and your phone app keeps talking to the old one.
+#   database_id  Cloudflare dashboard -> Storage & databases -> D1 -> your database -> "Database ID".
+
+name = "learnvault-proxy"            # <-- 1
+main = "worker_admin_v2.js"
+compatibility_date = "2024-11-01"
+workers_dev = true
+
+# Text variables and secrets you already set in the dashboard stay as they are.
+keep_vars = true
+
+[[d1_databases]]
+binding = "DB"                            # the code uses env.DB, do not rename
+database_name = "learnvault-db" # <-- 2a  (the D1 database's name)
+database_id = "7cb99607-41e5-47c9-8924-8106e1265d9e"     # <-- 2b
+
+# Workers AI (turns PDFs into text for the other models). Remove these two lines if you never turned it on.
+[ai]
+binding = "AI"

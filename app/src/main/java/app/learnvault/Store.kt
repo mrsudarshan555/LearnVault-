@@ -133,6 +133,7 @@ class Store(ctx: Context) {
         set(v) { sp.edit().putString("lang", v).apply(); Ai.NAME = SaathiName.of(v) }
     init {
         Ai.NAME = SaathiName.of(sp.getString("lang", "Auto") ?: "Auto")
+        Ai.MEM = sp.getString("memcard", "") ?: ""
         val c = app
         Ai.SESSION_OF = { Vault.open(c.getSharedPreferences("lv_native", Context.MODE_PRIVATE).getString("sess2", "") ?: "") }
     }
@@ -144,6 +145,10 @@ class Store(ctx: Context) {
     var nudgeMark: String
         get() = sp.getString("nudge_mark", "") ?: ""
         set(v) { sp.edit().putString("nudge_mark", v).apply() }
+    /** Phase 1: a copy of the learner's "always with you" memory, so the floating Saathi and notes have it even before the page loads. */
+    var memCard: String
+        get() = sp.getString("memcard", "") ?: ""
+        set(v) { sp.edit().putString("memcard", v).apply() }
     /** Voice used in the live talk */
     var voice: String
         get() = sp.getString("voice", "Aoede") ?: "Aoede"

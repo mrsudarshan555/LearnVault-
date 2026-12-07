@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Very soft light under the flower so it melts into the orb (no edge, no stroke). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <gradient android:type="radial" android:gradientRadius="34dp" android:centerX="0.5" android:centerY="0.5"
+        android:startColor="#55FFFFFF" android:centerColor="#22FFFFFF" android:endColor="#00FFFFFF"/>
+</shape>

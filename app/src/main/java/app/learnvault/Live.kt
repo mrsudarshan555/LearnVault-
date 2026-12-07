@@ -14,6 +14,8 @@ import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
 import android.os.Process
 import android.util.Base64
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -22,6 +24,7 @@ import okhttp3.WebSocketListener
 import okio.ByteString
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -56,13 +59,40 @@ class LiveSession(
          */
         val MODELS = listOf("models/gemini-3.8-live")
         private const val RENEW_MS = 9 * 60 * 1000L
-        /** If Google has not said "setupComplete" by then, the connection is treated as failed instead of waiting forever. */
-        private const val SETUP_WAIT_MS = 7000L
+        /**
+         * If Google has not said "setupComplete" by then, that try is treated as failed instead of waiting forever.
+         * Phase 2: was 7 s x 3 tries (over 20 s in the worst case). The first try now waits about 3.5 s; later tries
+         * (slow network) wait 5 s. Worst case is about 14 s, and the layout that worked last time is tried first.
+         */
+        private const val FIRST_WAIT_MS = 3500L
+        private const val RETRY_WAIT_MS = 5000L
+        private const val PREF_LAYOUT = "live_layout"
+        private const val PREF_TIMES = "live_ms"
         private val http = OkHttpClient.Builder()
             .readTimeout(0, TimeUnit.MILLISECONDS)
             .connectTimeout(8, TimeUnit.SECONDS)
             .pingInterval(30, TimeUnit.SECONDS)
             .build()
+
+        /**
+         * Phase 2: opens DNS + TLS to the server before the person taps Talk, so the real connection starts warm.
+         * Safe to call any time; failures are ignored. Uses the same client, so the DNS answer and TLS session are reused.
+         */
+        fun warm(key: String) {
+            try {
+                val viaProxy = key.startsWith(Store.PROXY_TAG)
+                val base = if (viaProxy) Store.PROXY else "https://generativelanguage.googleapis.com/"
+                val req = Request.Builder().url(base).head().build()
+                http.newCall(req).enqueue(object : Callback {
+                    override fun onFailure(call: Call, e: IOException) { }
+                    override fun onResponse(call: Call, response: Response) { try { response.close() } catch (e: Exception) { } }
+                })
+            } catch (e: Exception) { }
+        }
+
+        /** The last 10 connect times in ms (newest last), for the Developer page. */
+        fun lastTimes(ctx: Context): String =
+            ctx.getSharedPreferences("lv_native", Context.MODE_PRIVATE).getString(PREF_TIMES, "") ?: ""
     }
 
     @Volatile var muted = false
@@ -72,6 +102,9 @@ class LiveSession(
     private var modelIx = 0
     private var attempts = 0
     private var silentTries = 0
+    private val sp = ctx.getSharedPreferences("lv_native", Context.MODE_PRIVATE)
+    private var usedLayout = 0
+    private var tStart = 0L
 
     // what was said, so a renewed connection can carry on the same conversation
     private val lines = ArrayList<String>()
@@ -92,6 +125,7 @@ class LiveSession(
 
     fun start() {
         stopped.set(false)
+        tStart = System.currentTimeMillis()
         open()
     }
 
@@ -101,7 +135,7 @@ class LiveSession(
 
     private fun open() {
         ready = false
-        ev.onState("connecting", "")
+        ev.onState("connecting", "server")   // the page shows "Connecting to the server…"
         val viaProxy = key.startsWith(Store.PROXY_TAG)
         val url = if (viaProxy) Store.PROXY.replaceFirst("https://", "wss://") + "/live" else "$WS?key=$key"
         // the install id travels in a header, not in the address, so it does not show up in server logs
@@ -111,6 +145,7 @@ class LiveSession(
         ws = http.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (webSocket !== ws) return
+                ev.onState("connecting", "setup")   // the page shows "Setting up…"
                 webSocket.send(setupJson())
             }
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -146,7 +181,7 @@ class LiveSession(
             } else {
                 try { me?.cancel() } catch (e: Exception) { }   // lands in onFailure, which retries once more
             }
-        }, SETUP_WAIT_MS, TimeUnit.MILLISECONDS)
+        }, if (silentTries == 0) FIRST_WAIT_MS else RETRY_WAIT_MS, TimeUnit.MILLISECONDS)
     }
 
     private fun setupJson(): String {
@@ -157,7 +192,9 @@ class LiveSession(
         //   0 = the API reference layout (everything under generationConfig, camelCase)
         //   1 = the flat layout from the gemini-3.8-live guide (responseModalities straight under setup)
         //   2 = the smallest possible setup (no transcription, no tools): proves the connection itself works
-        val layout = silentTries % 3
+        // Phase 2: start with the layout that worked last time (it was always layout 0 before), then try the others.
+        val layout = (sp.getInt(PREF_LAYOUT, 0) + silentTries) % 3
+        usedLayout = layout
         val modal = JSONArray().put("AUDIO")
         val setup = JSONObject()
             .put("model", MODELS[modelIx])
@@ -211,7 +248,7 @@ class LiveSession(
     private fun retry(delayMs: Long) {
         if (stopped.get()) return
         attempts++
-        if (attempts > 5) { fatal("Connection lost. Tap Talk to try again."); return }
+        if (attempts > 5) { fatal("Connection lost. Tap Talk to try again, or type in Chat."); return }
         ev.onState("connecting", "")
         worker.schedule(Runnable { if (!stopped.get()) open() }, delayMs, TimeUnit.MILLISECONDS)
     }
@@ -241,7 +278,14 @@ class LiveSession(
                     ready = true
                     attempts = 0
                     silentTries = 0
-                    ev.onState("live", "")
+                    val ms = System.currentTimeMillis() - tStart
+                    try {
+                        val old = (sp.getString(PREF_TIMES, "") ?: "").split(",").filter { it.isNotBlank() }
+                        sp.edit().putInt(PREF_LAYOUT, usedLayout)
+                            .putString(PREF_TIMES, (old + ms.toString()).takeLast(10).joinToString(","))
+                            .apply()
+                    } catch (e: Exception) { }
+                    ev.onState("live", ms.toString())   // detail = how many ms the connect took
                     startAudio()
                     worker.schedule(Runnable { renew() }, RENEW_MS, TimeUnit.MILLISECONDS)
                 }
@@ -304,6 +348,7 @@ class LiveSession(
         stopAudio()
         try { ws?.close(1000, "renew") } catch (e: Exception) { }
         ready = false
+        tStart = System.currentTimeMillis()
         open()
     }
 
