@@ -2201,7 +2201,7 @@ function ago(t) { if (!t) return "never"; var d = (Date.now() - t) / 1000; retur
 function initial(n) { return esc((String(n || "?").trim()[0] || "?").toUpperCase()); }
 function uav(name, photo) {
   var p = String(photo || "");
-  if (/^(https:\/\/|data:image\/jpeg;base64,)/.test(p)) return '<span class="av"><img src="' + esc(p) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span>';
+  if (/^(https:\\/\\/|data:image\\/jpeg;base64,)/.test(p)) return '<span class="av"><img src="' + esc(p) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span>';
   return '<span class="av">' + initial(name) + '</span>';
 }
 function toast(t) { var e = $("toast"); e.textContent = t; e.classList.add("show"); clearTimeout(toast.h); toast.h = setTimeout(function () { e.classList.remove("show"); }, 2200); }
@@ -2341,7 +2341,7 @@ function mock(p, o) {
       var added = 0, skipped = 0;
       (Array.isArray(b.models) ? b.models : []).forEach(function (model) {
         model = String(model || "").trim();
-        if (!model || /\s/.test(model)) return;
+        if (!model || /\\s/.test(model)) return;
         var k = prov + "\u0000" + model + "\u0000" + plan + "\u0000" + task;
         if (seen[k]) { skipped++; return; }
         seen[k] = 1; added++;
@@ -2770,6 +2770,65 @@ function adminPage() {
 }
 
 
+// ---- Self-healing database (v4.96) -------------------------------------------------------------------------------------------
+// The community code needs many tables. If an older D1 database never got them (nobody ran the .sql files), every community call
+// quietly fell back to a bare list: no names, no photos, profiles that never load. Now the Worker makes whatever is missing,
+// once per start-up. CREATE ... IF NOT EXISTS never touches a table that is already there, so your data is safe.
+const SCHEMA_SQL = [
+  "CREATE TABLE IF NOT EXISTS users(uid TEXT PRIMARY KEY, name TEXT, created INTEGER)",
+  "CREATE TABLE IF NOT EXISTS posts(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, title TEXT, body TEXT, at INTEGER, hidden INTEGER DEFAULT 0)",
+  "CREATE TABLE IF NOT EXISTS comments(id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER, uid TEXT, body TEXT, at INTEGER)",
+  "CREATE TABLE IF NOT EXISTS likes(post_id INTEGER, uid TEXT, PRIMARY KEY(post_id,uid))",
+  "CREATE TABLE IF NOT EXISTS saves(post_id INTEGER, uid TEXT, PRIMARY KEY(post_id,uid))",
+  "CREATE TABLE IF NOT EXISTS reports(post_id INTEGER, reporter TEXT, at INTEGER, PRIMARY KEY(post_id,reporter))",
+  "CREATE TABLE IF NOT EXISTS blocks(uid TEXT, blocked TEXT, PRIMARY KEY(uid,blocked))",
+  "CREATE TABLE IF NOT EXISTS usage(iid TEXT, day TEXT, calls INTEGER DEFAULT 0, live_sec INTEGER DEFAULT 0, PRIMARY KEY(iid,day))",
+  "CREATE TABLE IF NOT EXISTS global(day TEXT PRIMARY KEY, calls INTEGER DEFAULT 0)",
+  "CREATE TABLE IF NOT EXISTS postcount(uid TEXT, day TEXT, n INTEGER DEFAULT 0, PRIMARY KEY(uid,day))",
+  "CREATE TABLE IF NOT EXISTS files(post_id INTEGER, uid TEXT, name TEXT, type TEXT, size INTEGER, data TEXT)",
+  "CREATE TABLE IF NOT EXISTS user_photo(uid TEXT PRIMARY KEY, photo TEXT NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS profiles(uid TEXT PRIMARY KEY, bio TEXT, pub INTEGER DEFAULT 1, city TEXT)",
+  "CREATE TABLE IF NOT EXISTS post_meta(post_id INTEGER PRIMARY KEY, kind TEXT, poll TEXT, progress INTEGER, link TEXT)",
+  "CREATE TABLE IF NOT EXISTS post_comm(post_id INTEGER PRIMARY KEY, cid INTEGER)",
+  "CREATE TABLE IF NOT EXISTS poll_votes(post_id INTEGER, uid TEXT, opt INTEGER, PRIMARY KEY(post_id,uid))",
+  "CREATE TABLE IF NOT EXISTS communities(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, about TEXT, rules TEXT, owner TEXT, at INTEGER)",
+  "CREATE TABLE IF NOT EXISTS community_members(cid INTEGER, uid TEXT, at INTEGER, PRIMARY KEY(cid,uid))",
+  "CREATE TABLE IF NOT EXISTS follows(uid TEXT, target TEXT, PRIMARY KEY(uid,target))",
+  "CREATE TABLE IF NOT EXISTS notifs(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT, kind TEXT, actor TEXT, post_id INTEGER, at INTEGER, seen INTEGER DEFAULT 0)",
+  "CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT, from_uid TEXT, to_uid TEXT, body TEXT, kind TEXT, project_id INTEGER, at INTEGER, seen INTEGER DEFAULT 0)",
+  "CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT, title TEXT, about TEXT, status TEXT, progress INTEGER DEFAULT 0, tech TEXT, link TEXT, open INTEGER DEFAULT 0, at INTEGER)",
+  "CREATE TABLE IF NOT EXISTS project_updates(id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER, body TEXT, at INTEGER)",
+  "CREATE TABLE IF NOT EXISTS champ_entries(id INTEGER PRIMARY KEY AUTOINCREMENT, month TEXT, cat TEXT, uid TEXT, project_id INTEGER, at INTEGER, UNIQUE(month,cat,uid,project_id))",
+  "CREATE TABLE IF NOT EXISTS champ_votes(month TEXT, cat TEXT, voter TEXT, entry_id INTEGER, PRIMARY KEY(month,cat,voter))",
+  "CREATE TABLE IF NOT EXISTS tools(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT, title TEXT, category TEXT, link TEXT, about TEXT, at INTEGER)",
+  "CREATE TABLE IF NOT EXISTS user_reports(uid TEXT, target TEXT, reason TEXT, at INTEGER, PRIMARY KEY(uid,target))",
+  "CREATE TABLE IF NOT EXISTS banned(uid TEXT PRIMARY KEY, at INTEGER, why TEXT)",
+  "CREATE TABLE IF NOT EXISTS purchases(token TEXT PRIMARY KEY, uid TEXT NOT NULL, product TEXT, expiry INTEGER, at INTEGER)",
+];
+// Columns that older copies of a table may lack. An error here only means "already there", so it is ignored.
+const SCHEMA_ADD = [
+  "ALTER TABLE posts ADD COLUMN hidden INTEGER DEFAULT 0", "ALTER TABLE users ADD COLUMN created INTEGER",
+  "ALTER TABLE usage ADD COLUMN live_sec INTEGER DEFAULT 0", "ALTER TABLE profiles ADD COLUMN city TEXT",
+  "ALTER TABLE messages ADD COLUMN kind TEXT", "ALTER TABLE messages ADD COLUMN project_id INTEGER",
+  "ALTER TABLE projects ADD COLUMN tech TEXT", "ALTER TABLE projects ADD COLUMN link TEXT", "ALTER TABLE projects ADD COLUMN open INTEGER DEFAULT 0",
+];
+let SCHEMA_STATE = { ok: false, at: 0 };
+async function ensureSchema(env) {
+  if (SCHEMA_STATE.ok) return true;
+  if (Date.now() - SCHEMA_STATE.at < 60000) return false;
+  SCHEMA_STATE.at = Date.now();
+  let failed = 0;
+  try { await env.DB.batch(SCHEMA_SQL.map((q) => env.DB.prepare(q))); }
+  catch (e) {
+    // one bad statement must not stop the others: run them one by one
+    for (const q of SCHEMA_SQL) { try { await env.DB.prepare(q).run(); } catch (e2) { failed++; console.log("SCHEMA failed: " + q.slice(0, 60) + " -> " + String(e2).slice(0, 120)); } }
+  }
+  for (const q of SCHEMA_ADD) { try { await env.DB.prepare(q).run(); } catch (e) { } }
+  PHOTO_STATE.ok = false; PHOTO_STATE.at = 0; PROF_STATE.ok = false; PROF_STATE.at = 0;
+  SCHEMA_STATE.ok = failed === 0;
+  return SCHEMA_STATE.ok;
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -2781,6 +2840,7 @@ export default {
     if (request.method === "GET" && (path === "/privacy" || path === "/privacy-policy")) return privacyPage(env);
     if (request.method === "GET" && path === "/admin") return adminPage();
     if (!env.DB) return json({ error: "server_not_set_up" }, 500);
+    try { await ensureSchema(env); } catch (e) { }
     const day = dayOf();
     try {
       if (request.method === "POST" && path === "/auth/google") return await authGoogle(request, env);

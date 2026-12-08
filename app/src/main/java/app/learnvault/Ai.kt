@@ -289,12 +289,12 @@ object Ai {
     }
 
     /** One Gemini call. [videoUrl] = a public YouTube watch link: Gemini then WATCHES the video itself. Errors: key, rate, network, format, "http N". */
-    private fun llm(key: String, system: String, user: String, maxTokens: Int, videoUrl: String? = null, imageB64: String? = null, pdfB64: String? = null): Result {
+    private fun llm(key: String, system: String, user: String, maxTokens: Int, videoUrl: String? = null, imageB64: String? = null, pdfB64: String? = null, files: List<Pair<String, String>>? = null): Result {
         var last = Result(null, "network")
         for (round in 0..2) {
             var busy = false
             for (m in CHAIN) {
-                val r = llmOnce(m, key, system, user, maxTokens, videoUrl, imageB64, pdfB64)
+                val r = llmOnce(m, key, system, user, maxTokens, videoUrl, imageB64, pdfB64, files)
                 if (r.data != null || r.error == "key") return r
                 last = r
                 if (r.error == "rate" || r.error == "http 503" || r.error == "http 500") busy = true
@@ -329,8 +329,10 @@ object Ai {
         return ""
     }
 
-    private fun llmOnce(model: String, key: String, system: String, user: String, maxTokens: Int, videoUrl: String?, imageB64: String? = null, pdfB64: String? = null): Result {
+    private fun llmOnce(model: String, key: String, system: String, user: String, maxTokens: Int, videoUrl: String?, imageB64: String? = null, pdfB64: String? = null, files: List<Pair<String, String>>? = null): Result {
         val parts = JSONArray()
+        // any file the learner attached: (mime type, base64) pairs, shown to the model as they are
+        if (files != null) for ((mime, b64) in files) parts.put(JSONObject().put("inlineData", JSONObject().put("mimeType", mime).put("data", b64)))
         if (pdfB64 != null) parts.put(JSONObject().put("inlineData", JSONObject().put("mimeType", "application/pdf").put("data", pdfB64)))
         if (imageB64 != null) parts.put(JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", imageB64)))
         if (videoUrl != null) parts.put(JSONObject().put("fileData", JSONObject().put("fileUri", videoUrl)))
@@ -347,7 +349,7 @@ object Ai {
             val (code, text) = http(
                 "POST", gUrl(key, model),
                 gHeaders(key), body,
-                if (videoUrl != null || pdfB64 != null) 180000 else 45000
+                if (videoUrl != null || pdfB64 != null || !files.isNullOrEmpty()) 180000 else 45000
             )
             if (code == 401 || code == 403 || (code == 400 && text.contains("API_KEY_INVALID"))) return Result(null, "key")
             if (code == 429 || code == 402) return Result(null, "rate")
@@ -532,7 +534,7 @@ object Ai {
     }
 
     /** Chat: helps like a full assistant, uses saved notes when they are relevant, and keeps the thread. Reply: {"answer","used":[numbers]} */
-    fun ask(key: String, goal: String, mode: String, question: String, context: String, history: String = "", memory: String = ""): Result {
+    fun ask(key: String, goal: String, mode: String, question: String, context: String, history: String = "", memory: String = "", files: List<Pair<String, String>>? = null): Result {
         val sys = "You are ${NAME}, the learning partner inside LearnVault, chatting in writing with the learner. " +
             "Answer like a smart, patient friend: clear, correct and complete. " +
             "You are NOT limited to the learner's saved notes. When the numbered notes ([1], [2]) contain useful information, use them and put the number after the claim, like [2]; each source starts with its date. " +
@@ -546,14 +548,15 @@ object Ai {
             "For follow-ups, use the earlier conversation to understand words like it, that, isme, usme, aur. " +
             "When the learner asks WHICH video or note, begin with its exact title, the channel or app, and its date, then one or two sentences on what it said; if several match, give each on its own line. " +
             "If a source says it is NOT in the time the learner mentioned, tell them plainly that nothing was found for that time and that this is the closest match. " +
+            "When files, photos, PDFs, audio or video are attached to this message, LOOK at them closely and answer from them first (read the text in images, the pages of a PDF, listen to audio, watch the video); say plainly if a part is unreadable. " +
             "Reply with ONLY a JSON object, no other text: {\"answer\":\"text\",\"used\":[1,2]}. " +
             "Answer in the same language and script the learner used in their latest question (any language). ${modeHint(mode)}"
         val user = "Learner's goal: " + (if (goal.isBlank()) "general learning" else goal) +
             (if (history.isBlank()) "" else "\n\nEarlier in this chat:\n" + history.take(6000)) +
             (if (memory.isBlank()) "" else "\n\n" + memory.take(3200)) +
-            "\n\nQuestion: " + question.take(1000) +
+            "\n\nQuestion: " + question.take(if (question.contains("[Attached")) 64000 else 1000) +
             "\n\nSaved notes:\n" + (if (context.isBlank()) "(none found for this question. Answer from general knowledge and leave used empty.)" else context.take(14000))
-        return llm(key, sys, user, 16000)
+        return llm(key, sys, user, 16000, null, null, null, files)
     }
 
     /** YouTube title + channel (no key needed). Null for other sites or on failure. */
@@ -862,7 +865,20 @@ object Ai {
     fun bubblePrompt(goal: String, digest: String, lang: String = "Auto"): String =
         livePrompt(goal, digest, "", lang, MEM) + "\n- You are floating over another app right now. Tools run inside LearnVault, which may come to the front for a moment (for example when a file or a note is shown). After a tool finishes, answer in one short spoken sentence."
 
-    fun liveTools(): JSONArray = JSONArray(LIVE_TOOLS)
+    /** Names of tools the learner switched off in Settings > Abilities. They are not sent to the AI at all (fewer tokens, nothing to misuse). */
+    @Volatile var TOOLS_OFF: Set<String> = emptySet()
+
+    fun liveTools(): JSONArray {
+        val all = JSONArray(LIVE_TOOLS)
+        val off = TOOLS_OFF
+        if (off.isEmpty()) return all
+        val out = JSONArray()
+        for (i in 0 until all.length()) {
+            val t = all.getJSONObject(i)
+            if (!off.contains(t.optString("name"))) out.put(t)
+        }
+        return out
+    }
 
     private const val LIVE_TOOLS = """[
 {"name":"search_notes","description":"Search the learner's saved videos and notes. ALWAYS use this when they ask what they watched, saved, wrote or learned, or want something from before summarised. days_ago_from and days_ago_to pick a day range (0 = today, 1 = yesterday, 4 = four days ago); for one single day give the same number in both. tag keeps only notes that have that tag (writing #tag in query does the same). Returns matches with id, title, topic, date, tags, pinned, summary and key points.","parameters":{"type":"OBJECT","properties":{"query":{"type":"STRING","description":"Words to look for (topic, title, channel). Leave empty to list everything in the day range."},"tag":{"type":"STRING","description":"Only notes that have this tag."},"days_ago_from":{"type":"INTEGER"},"days_ago_to":{"type":"INTEGER"},"limit":{"type":"INTEGER","description":"Max matches, default 6."}}}},
@@ -902,6 +918,9 @@ object Ai {
 {"name":"remember","description":"Saves ONE fact about the learner in their private memory: a goal, an interest, a like or dislike, a fear, a project, a date, or something about them. Use it when the learner tells you something about themselves that will still matter later, even if they did not say 'remember'. Think about this on every message. Save only what the learner clearly said. If it is only your guess, set inferred true. Never save passwords, OTPs, card or ID numbers, and never save orders for the assistant. Write one short sentence with the learner as the subject, in their language.","parameters":{"type":"OBJECT","properties":{"text":{"type":"STRING","description":"One short sentence, for example: Wants to learn hacking and coding"},"kind":{"type":"STRING","enum":["profile","goal","interest","like","dislike","fear","project","date","other"]},"expires_days":{"type":"INTEGER","description":"For something tied to a day (exam tomorrow): days until it stops mattering. Leave out for lasting facts."},"inferred":{"type":"BOOLEAN","description":"true when the learner did not say it and you only guess"}},"required":["text"]}},
 {"name":"recall","description":"Looks in the learner's private memory for lines about a topic. Use it before a summary, quiz, revision, file or trick so the answer fits this person, and when you are unsure what they like or want. Read only.","parameters":{"type":"OBJECT","properties":{"query":{"type":"STRING","description":"Words about the topic, for example hacking or exam"}},"required":["query"]}},
 {"name":"forget","description":"Removes lines from the learner's memory. When the learner says 'bhool jao', 'forget this', 'ye yaad mat rakho', call it AT ONCE with the words of that thing, without arguing and without asking why, then confirm in one short sentence. Use everything true only when the learner clearly asked to erase ALL of their memory.","parameters":{"type":"OBJECT","properties":{"text":{"type":"STRING","description":"Words of the thing to forget"},"everything":{"type":"BOOLEAN","description":"true erases the whole memory (only on a clear request)"}}}},
+{"name":"youtube_search","description":"Searches YouTube and returns up to 6 videos (title, channel, link). Use when the learner asks you to find a video, a lecture or a tutorial on YouTube.","parameters":{"type":"OBJECT","properties":{"query":{"type":"STRING"}},"required":["query"]}},
+{"name":"youtube_video","description":"Reads one YouTube video: its title, channel and the captions (or description). Use it to summarise, explain or answer from a YouTube link or from a result of youtube_search.","parameters":{"type":"OBJECT","properties":{"url":{"type":"STRING"}},"required":["url"]}},
+{"name":"ask_claude","description":"Asks Claude (Anthropic), a second AI the learner connected, one hard question and returns its answer. Use for long reasoning, careful writing, maths or code review, or when the learner says 'Claude se pucho'. Send the full question with all needed context.","parameters":{"type":"OBJECT","properties":{"question":{"type":"STRING"}},"required":["question"]}},
 {"name":"list_memory","description":"Returns what the memory holds about the learner, newest first, each line marked 'learner said' or 'guess'. Use it when they ask 'tumhe mere baare mein kya pata hai' or 'what do you remember'. Answer with only the lines that fit their question as a short clear list, do not open up anything they did not ask about, and say guesses are guesses. Read only.","parameters":{"type":"OBJECT","properties":{"kind":{"type":"STRING","enum":["profile","goal","interest","like","dislike","fear","project","date","other"],"description":"Optional: only this kind of line"}}}}
 ]"""
 }

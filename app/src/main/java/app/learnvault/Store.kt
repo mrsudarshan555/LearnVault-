@@ -134,6 +134,7 @@ class Store(ctx: Context) {
     init {
         Ai.NAME = SaathiName.of(sp.getString("lang", "Auto") ?: "Auto")
         Ai.MEM = sp.getString("memcard", "") ?: ""
+        Ai.TOOLS_OFF = parseToolsOff(sp.getString("tools_off", "") ?: "")
         val c = app
         Ai.SESSION_OF = { Vault.open(c.getSharedPreferences("lv_native", Context.MODE_PRIVATE).getString("sess2", "") ?: "") }
     }
@@ -149,6 +150,15 @@ class Store(ctx: Context) {
     var memCard: String
         get() = sp.getString("memcard", "") ?: ""
         set(v) { sp.edit().putString("memcard", v).apply() }
+    /** JSON array of tool names switched off in Settings > Abilities. Saved here so the floating Saathi obeys it too. */
+    var toolsOff: String
+        get() = sp.getString("tools_off", "") ?: ""
+        set(v) { sp.edit().putString("tools_off", v).apply(); Ai.TOOLS_OFF = parseToolsOff(v) }
+    private fun parseToolsOff(j: String): Set<String> = try {
+        val a = org.json.JSONArray(j); val s = HashSet<String>()
+        for (i in 0 until a.length()) { val n = a.optString(i); if (n.isNotEmpty()) s.add(n) }
+        s
+    } catch (e: Exception) { emptySet() }
     /** Voice used in the live talk */
     var voice: String
         get() = sp.getString("voice", "Aoede") ?: "Aoede"

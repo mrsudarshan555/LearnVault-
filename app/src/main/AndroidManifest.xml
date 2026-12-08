@@ -15,6 +15,9 @@
     <uses-permission android:name="android.permission.READ_CONTACTS" />   <!-- ...and finds the name in your contacts, on the phone -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.CAMERA" />                        <!-- live camera in the floating Saathi -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <queries>
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>   <!-- the apps the learner can pick for "Lock these apps" -->
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.HOME" /></intent>
@@ -103,7 +106,7 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:launchMode="singleTask" />
-        <service android:name=".AskBubbleService" android:exported="false" android:foregroundServiceType="microphone" />
+        <service android:name=".AskBubbleService" android:exported="false" android:foregroundServiceType="microphone|camera|mediaProjection" />
         <service android:name=".CaptureService" android:exported="false" android:foregroundServiceType="mediaProjection" />
         <service
             android:name=".ReelWatcher"

@@ -13,7 +13,7 @@
 
 ## अभी नहीं (और क्यों)
 - **#101, 102** क्षमताओं के स्विच और \"हर बार पूछो\": टूल की सूची `Ai.kt` में बनती है, यानी Kotlin में बदलाव चाहिए और यहाँ compile नहीं होता।
-- **#131-135, 139, 140** Connectors स्क्रीन और Share Sheet का AI आइकन: Kotlin/Manifest का काम।
+
 - **#107** आज का उपयोग/बचा हुआ: सर्वर से आँकड़े लाने वाला endpoint चाहिए।
 - **#108** समस्या भेजना (डिवाइस जानकारी के साथ), **#109** 👎 के बाद वजह चुनना, **#194-197** onboarding के 4 सवाल, अनुमतियाँ एक-एक करके, फ़ोन के हिसाब से फ़ीचर, `strings` की एक जगह।
 - बाक़ी (#95, 97-100, 103-106, 110, 111, 113, 115, 116, 118-120, 136-138) अभी देखे नहीं या पूरे नहीं किए। #116 (सबसे नीचे Sign out और खाता मिटाना) पहले से ऐसा ही है।
@@ -86,3 +86,89 @@ secure assets दोबारा बने। संस्करण 4.93। Kotl
 - **#107 पूरा:** `worker_admin_v2.js` में नया `GET /community/usage` (नाम `/community/` के नीचे इसलिए, कि ऐप सिर्फ़ उसी रास्ते को सर्वर तक जाने देती है, Kotlin बदलना नहीं पड़ा)। लौटाता है: आज के AI कॉल (इस्तेमाल / सीमा / बचे), Live आवाज़ के सेकंड, प्लान, और रीसेट का समय (भारत की आधी रात)। Settings में "आज के AI संदेश" अब सर्वर के असली आँकड़े दिखाता है (X/80, कितने बचे, Live के मिनट)। साइन-इन न हो या नेट न हो तो पुराना फ़ोन वाला आँकड़ा दिखता है।
 - **Worker अपने-आप deploy:** नई `.github/workflows/deploy-worker.yml` और `wrangler.toml`। देखो `README-Worker-Deploy.md`।
 - **पुरानी गड़बड़ी (अभी छुई नहीं):** `Account.call`/`apiCall` सिर्फ़ `/community/…` और `/account` को जाने देता है। इसलिए `/account/plan` (planSync) और `/account/verify-purchase` ऐप से Kotlin में रोक दिए जाते हैं। TEST_MODE में प्लान सर्वर तक नहीं पहुँचता। Kotlin में `path.startsWith("/account/")` की छूट देनी होगी।
+
+---
+# v4.94 भाग 5 (Kotlin + Connectors)
+
+## हो गया
+| # | बदलाव |
+|---|---|
+| पुरानी गड़बड़ी | `MainActivity.kt` `apiCall`: अब `/account/…` (जैसे `/account/plan`, `/account/usage`) भी सर्वर तक जाते हैं। `..`, `//`, `@`, `%2e` वाली बाक़ी जाँचें वैसी ही हैं, और `/accountx` अब भी रुकता है |
+| 101 (बाक़ी) | Settings > क्षमताएँ में बंद किया टूल अब AI को भेजी जाने वाली सूची से **हट जाता है** (tokens बचते हैं)। `Ai.TOOLS_OFF`, `Ai.liveTools()` में छनाई, `Store.toolsOff` में सेव (तैरता Saathi भी मानता है), और `Bridge.setToolsOff(json)`। वेब पहले से यही भेजता था |
+| 131, 132 | Settings में "Connectors" खाना और अलग पन्ना: हर connector का कार्ड, "क्या पढ़ेगा / क्या बदल सकता है", खोज का बार, श्रेणी के चिप, ऊपर कुल संख्या |
+| 131 (ज़्यादा सूची) | **742 connectors** (734 सूची + 8 ऐप में पहले से), 15 श्रेणियों में। नाम जाने-माने असली ऐप/सेवाओं के हैं, कोई नाम दोबारा नहीं |
+| 133, 134, 135, 136 | नई बातें सच में जोड़ने की ज़रूरत नहीं पड़ी: चैट की पट्टी (#137/#138), मेमोरी में तभी जाना जब यूज़र हाँ कहे (Memory नियम), और बाहर का टेक्स्ट सिर्फ़ डेटा (#136) पहले से हैं। पन्ने पर इनके बारे में साफ़ लिखा है। जब कोई असली साइन-इन वाला connector जुड़ेगा तब "फिर से जोड़ो" का बटन उसके साथ जुड़ेगा |
+| 139, 140 | Share Sheet का "LearnVault AI" (`ShareAi` alias, `lvShareAi`) पहले से बना हुआ है। इस बार कुछ नहीं बदला |
+
+## ईमानदारी की बात (ज़रूरी)
+- 742 में से **सिर्फ़ 8 सच में चलते हैं**: YouTube लिंक, फ़ोन के अलार्म/टाइमर, Clipboard, LearnVault के नोट, फ़ोन लॉक, Instagram/Facebook/YouTube से Share, PDF फ़ाइलें, किसी भी ऐप का चुना हुआ टेक्स्ट।
+- बाक़ी सब पर "जल्द आएगा" और "मुझे यह चाहिए" दिखता है। उन पर "जोड़ो" का बटन **नहीं** है, ताकि ऐप झूठा "जुड़ गया" न दिखाए। हर असली connector के लिए अलग साइन-इन और अलग कोड लिखना पड़ता है। यह एक बार में नहीं हो सकता।
+- "मुझे यह चाहिए" दबाने के बाद "मेरी माँगों की सूची भेजो" की पंक्ति आती है। वह Share मेन्यू खोलती है, वहाँ से तुम्हें मिलती है। इससे पता चलता है कि पहले कौन सा बनाना है।
+- Kotlin यहाँ compile नहीं हुआ (sandbox में compiler नहीं है)। बदलाव छोटे हैं, पर **पहले GitHub build चलाओ**।
+
+## जाँच
+नया `tests/connectors_check.py` (20 जाँचें) पास: संख्या ≥ 300, नाम दोबारा नहीं, हर कार्ड पर पढ़ना/बदलना, "जल्द आएगा" पर कोई Add नहीं, खोज, श्रेणी, "Phone alarms" हटाने पर `set_alarm` रुकना और `setToolsOff` भेजना, फिर जोड़ने पर चलना, wishlist, Hindi। पुराने सारे टेस्ट (settings, settings2, memory, chat, tools_check, tools_behaviour, srs, secure_assets, phase5c, worker_ssrf) पास। `smoke.py` नहीं चलाया (पहले की तरह फ़ॉन्ट डाउनलोड पर अटकता है)।
+secure assets दोबारा बने। संस्करण 4.94।
+
+## फ़ोन पर देखना
+1. Settings में "Connectors" खुलवाओ। ऊपर "742 connectors, 8 चालू" दिखे।
+2. खोज में "github" लिखो: सिर्फ़ GitHub। "जल्द आएगा" और "मुझे यह चाहिए" दिखे।
+3. "अभी चालू" चिप दबाओ: सिर्फ़ 8 कार्ड।
+4. "Phone alarms and timers" पर "हटाओ" दबाओ। फिर Saathi से अलार्म माँगो: मना करे। "जोड़ो" दबाओ: फिर काम करे।
+5. किसी "मुझे यह चाहिए" को दबाओ: "मेरी माँगों की सूची भेजो" आए।
+
+---
+# v4.95: Connectors में असली लोगो
+
+- 742 में से 733 connectors के साथ उनकी असली वेबसाइट का पता जुड़ा है, और पन्ना हर कार्ड पर उसका **असली लोगो** दिखाता है। लोगो हर बार इंटरनेट से आता है (Google का favicon सेवा, `https://www.google.com/s2/favicons`)। मैंने कोई लोगो खुद नहीं बनाया या ऐप में नहीं रखा।
+- जिन connectors का कोई ब्रांड नहीं (Bluetooth, NFC, Smart TV, फ़ाइलें, SD card, USB, FTP वगैरह) और 8 ऐप-के-अपने connectors पर एक सादा चिह्न (⏰ 📋 📝 🔒 📄 ✂️) दिखता है। YouTube और Instagram/Facebook Share पर उनके असली लोगो।
+- लोगो न आए (नेट बंद, या सेवा में आइकन न मिले) तो रंगीन गोले में पहला अक्षर दिखता है। कार्ड कभी खाली नहीं रहता।
+- **निजता:** लोगो खुलते समय तुम्हारा फ़ोन Google की सेवा से हर connector का वेबसाइट-नाम माँगता है। इसलिए पन्ने पर "असली लोगो दिखाओ" का स्विच है। बंद करने पर कुछ लोड नहीं होता और सादे अक्षर दिखते हैं। स्विच अभी **चालू** रखा है। बंद रखना हो तो `S.cfg.cnIcons===false` को डिफ़ॉल्ट कर दो।
+- `tests/connectors_check.py` अब 29 जाँचें करता है (हर कार्ड पर आइकन की जगह, 700+ के पास सोर्स, सोर्स सिर्फ़ सादा डोमेन नाम, स्विच बंद = कुछ लोड नहीं और हर कार्ड पर अक्षर/चिह्न, चालू = फिर से लोगो)। sandbox में इंटरनेट नहीं है, इसलिए **असली लोगो की तस्वीरें मैंने स्क्रीन पर नहीं देखीं**। यह फ़ोन पर देखना होगा। संस्करण 4.95।
+
+---
+# v4.96: /admin ठीक, कम्युनिटी में नाम-फोटो-प्रोफ़ाइल, इंटरनेट की पट्टी
+
+## 1. /admin पेज नहीं खुलता था
+- वजह: पेज की अपनी script एक template literal में है, और उसमें लिखा regex `/^(https:\/\/|data:image\/jpeg;base64,)/` की `\/` template में `/` बन गई। regex टूट गया, पूरी script मर गई और पन्ना खाली रहा। अब `\\/` है।
+- उसी तरह एक और जगह (demo वाली bulk सूची में) `\s` का `s` बन जाता था। वह भी ठीक किया।
+- जाँच: worker को node में चलाकर `/admin` का HTML लिया और उसकी script को असली ब्राउज़र में खोला (login पन्ना दिखा, demo में पूरा dashboard, कोई error नहीं)।
+
+## 2. कम्युनिटी में सबको नाम और फोटो, और प्रोफ़ाइल
+- वजह: तुम्हारे D1 में कम्युनिटी की नई तालिकाएँ बनी ही नहीं थीं (.sql फ़ाइलें कभी चली नहीं)। इसलिए worker का नया सवाल फेल होता और वह पुराने सादे रास्ते पर लौट आता था: न नाम ("Learner"), न फोटो, और प्रोफ़ाइल "Could not load this profile"।
+- अब `ensureSchema()`: पहली request पर सारी तालिकाएँ `CREATE TABLE IF NOT EXISTS` से बनती हैं, और पुरानी तालिकाओं में छूटे कॉलम जुड़ते हैं। डेटा नहीं छूता। हर Worker शुरू होने पर एक बार चलता है, असफल हो तो मिनट भर बाद फिर कोशिश करता है।
+- जाँच: नया `tests/worker_community_check.mjs` असली worker को एक **पुराने जैसे खाली D1** (in-memory SQLite) पर चलाता है: फीड में नाम, फोटो सबको दिखना, नई पोस्ट, प्रोफ़ाइल खुलना (नाम, फोटो, गिनतियाँ, @username), follow, followers सूची, प्रोफ़ाइल edit (bio, city, नाम), /community/usage, और /admin पेज। सब पास।
+- फोटो: Google का फोटो साइन-इन पर या Community खोलते समय (`syncPhoto`) सेव होता है, और फिर हर पोस्ट के साथ सबको जाता है।
+
+## 3. इंटरनेट बंद होने पर ऊपर की पट्टी
+- इंटरनेट न हो तो ऊपर **लाल** पट्टी "Could not connect to internet" (हिंदी/Hinglish में भी)। हर पन्ने पर रहती है और इंटरनेट लौटने तक हटती नहीं।
+- लौटते ही **हरी** पट्टी "We are back…", और 2.5 सेकंड बाद हट जाती है। पन्ना पट्टी के नीचे खिसकता है।
+- सच में इंटरनेट है या नहीं, यह Android से पढ़ा जाता है (सिर्फ़ "Wi-Fi जुड़ा है" नहीं, बल्कि "Validated" नेटवर्क): `MainActivity.kt` के `watchNet` में `onCapabilitiesChanged`/`onLost`, और Bridge में `netOk()`। Wi-Fi से मोबाइल बदलने की एक सेकंड की झलक पर पट्टी नहीं चमकती।
+- जाँच: `tests/netbar_check.py` (17 जाँचें) और स्क्रीनशॉट देखे। **Kotlin compile नहीं हुआ**, पहले GitHub build चलाओ।
+
+## v4.98
+- Removed the old Phase-3 "+ sheet" script that rewrote the new + menu after it opened (the menu now really shows Attach files / Live camera / Share screen / Connectors).
+- index.html.bin and the other protected assets re-encrypted.
+- tests/overlay_files_check.py fixed (test closed menu / reset busy state) and passes 20/20.
+- Kotlin still NOT compiled here (no Android SDK): run the GitHub build first.
+
+## v4.99
+- Chat bar: [Ask Saathi pill] [typing area] [mic mute/unmute] [+]. Touching the typing area shrinks the pill into a circle and typing starts. Mic and + icons come from the asset zip (cds_icon_microphone / _slash / _add).
+- Chat view: removed the source line, the action row (copy/retry/listen/like/share/more), the suggestion chips under the last reply and the "Last time we were on" card.
+- Connectors: Claude-app style. List with + menu (Browse connectors / Add custom connector), Browse page (search, category tabs, rows with chevron, detail on tap), Add custom connector form (HTTPS only; saved but not active yet).
+- Tests updated (chat_check, connectors_check, overlay_files_check). Kotlin still not compiled here.
+
+## v4.100
+- Browse connectors: search box no longer shows the orange focus box; new "Most popular" block on top (YouTube, Claude, Instagram/Facebook/YouTube share, Gmail, Drive, Calendar, Docs, Sheets, Maps, WhatsApp, Spotify, Telegram, GitHub, Notion, Slack, ChatGPT, Gemini, Canva, Duolingo, Khan Academy). It hides while searching or when a category is chosen.
+- Icons: every connector first tries app/src/main/assets/connectors/<name>.png (names as in tools/icon-downloader/connectors.json), then the website favicon, then a letter.
+- NOTE: the icon zip only contained a downloader page, no images. Run tools/icon-downloader/index.html in a browser with internet, then copy the PNGs into assets/connectors/.
+
+## v4.101
+- 115 connectors now have a real brand logo bundled inside index.html (Font Awesome Free brand glyphs, CC BY 4.0; Google Docs/Sheets/Calendar etc. use matching glyphs with Google colours). They work offline and in the Artifact preview. tools/gen_logos.py regenerates the table.
+- The remaining connectors still use connectors/<name>.png, then the website favicon, then a letter.
+
+## v4.102
+- Icons now follow this order: assets/connectors/<name>.png -> icon saved on the phone (filesDir/icons, served at /icons/) -> website icon from the internet (and it is saved on the phone for next time) -> bundled glyph -> letter.
+- New Kotlin: IconCache.kt (4 background downloads at a time), Bridge.cacheIcon(slug, domain), /icons/ path handler in MainActivity. NOT compiled here: run the GitHub build first.
+- Connectors list: "Save all logos on this phone" button downloads every logo once so they show offline.
+- The earlier bundled brand glyphs are now only the last fallback.

@@ -288,6 +288,28 @@ class MainActivity : AppCompatActivity() {
     @Volatile private var pickingImage = false
     /** A photo that must reach the AI helper once its talk is connected (set by "Photo > note"). */
     @Volatile private var pendingLiveImage: ByteArray? = null
+    /** Saathi talk now lives in the floating service, so it keeps listening in every screen and after the app is closed, until Stop. */
+    private val bubbleMicPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) startBubble() else js("window.lvLiveState&&lvLiveState('error','Microphone permission is needed to talk')")
+    }
+    private fun startBubble() {
+        if (AskBubbleService.running) { js("window.lvBubbleOn&&lvBubbleOn()"); return }
+        try {
+            ContextCompat.startForegroundService(applicationContext, Intent(applicationContext, AskBubbleService::class.java))
+            js("window.lvBubbleOn&&lvBubbleOn()")
+        } catch (e: Throwable) { js("window.lvLiveState&&lvLiveState('error','Android would not start the voice service')") }
+    }
+
+    /** Files for the AI chat: any type, several at once. The page gets a short description of each (see FileStash). */
+    private val filePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNullOrEmpty()) { js("window.lvFilesPicked&&lvFilesPicked('[]')"); return@registerForActivityResult }
+        io.execute {
+            val arr = JSONArray()
+            for (u in uris.take(5)) { try { arr.put(FileStash.load(applicationContext, u)) } catch (e: Throwable) { arr.put(JSONObject().put("err", "Could not read a file")) } }
+            js("window.lvFilesPicked&&lvFilesPicked(" + JSONObject.quote(arr.toString()) + ")")
+        }
+    }
+
     private val liveMicPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) beginLive() else js("window.lvLiveState&&lvLiveState('error','Microphone permission is needed to talk')")
     }
@@ -309,7 +331,10 @@ class MainActivity : AppCompatActivity() {
         override fun onUser(text: String) { js("window.lvLiveUser&&lvLiveUser(" + q(text) + ")") }
         override fun onModel(text: String) { js("window.lvLiveModel&&lvLiveModel(" + q(text) + ")") }
         override fun onTurnEnd() { js("window.lvLiveTurn&&lvLiveTurn()") }
-        override fun onTool(id: String, name: String, args: JSONObject) { js("window.lvLiveTool&&lvLiveTool(" + q(id) + "," + q(name) + "," + q(args.toString()) + ")") }
+        override fun onTool(id: String, name: String, args: JSONObject) {
+            if (Connectors.handles(name)) { io.execute { val r = Connectors.run(applicationContext, name, args); try { live?.sendToolResult(id, name, r) } catch (_: Exception) { } }; return }
+            js("window.lvLiveTool&&lvLiveTool(" + q(id) + "," + q(name) + "," + q(args.toString()) + ")")
+        }
         override fun onLevel(level: Float, speaking: Boolean) { js("window.lvLiveLevel&&lvLiveLevel(" + level + "," + speaking + ")") }
     }
 
@@ -317,7 +342,7 @@ class MainActivity : AppCompatActivity() {
         stopLive()
         val j = try { JSONObject(liveCtx) } catch (e: Exception) { JSONObject() }
         val prompt = Ai.livePrompt(store.goal, j.optString("digest"), j.optString("current"), store.lang, Ai.MEM)
-        val s = LiveSession(applicationContext, store.key, prompt, store.voice, Ai.liveTools(), liveEvents)
+        val s = LiveSession(applicationContext, store.key, prompt, store.voice, Connectors.tools(applicationContext), liveEvents)
         live = s
         s.start()
     }
@@ -453,6 +478,7 @@ class MainActivity : AppCompatActivity() {
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .addPathHandler("/shots/", WebViewAssetLoader.InternalStoragePathHandler(this, Shots.dir(this)))
+            .addPathHandler("/icons/", WebViewAssetLoader.InternalStoragePathHandler(this, IconCache.dir(this)))
             .build()
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
@@ -820,6 +846,13 @@ class MainActivity : AppCompatActivity() {
         js("lvRefresh(" + JSONObject.quote(msg) + ")")
     }
 
+    /** True when the phone has a working internet connection (the network is "validated" by Android). If this cannot be read, it says true so the bar never lies. */
+    private fun netIsOk(): Boolean = try {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val c = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        c != null && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    } catch (e: Throwable) { true }
+
     private fun onWifi(): Boolean = try {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val n = cm.activeNetwork
@@ -1008,6 +1041,12 @@ class MainActivity : AppCompatActivity() {
                 override fun onAvailable(network: android.net.Network) {
                     runOnUiThread { try { if (pageReady) enrichAll() } catch (e: Throwable) { } }
                 }
+                // the red / green bar at the top of the app follows the real state of the internet, not just "Wi-Fi is connected"
+                override fun onCapabilitiesChanged(network: android.net.Network, caps: NetworkCapabilities) {
+                    val ok = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    js("window.lvNet&&lvNet(" + ok + ")")
+                }
+                override fun onLost(network: android.net.Network) { js("window.lvNet&&lvNet(false)") }
             }
             cm.registerDefaultNetworkCallback(cb)
             netCb = cb
@@ -1077,7 +1116,7 @@ class MainActivity : AppCompatActivity() {
             // ".." or an encoded dot could walk out of /community/ to any other server route
             val low = path.substringBefore('?').lowercase()   // only the route part; a query string may hold anything
             if (low.contains("..") || low.contains("%2e") || low.contains("%2f") || low.contains("\\") || low.contains("//") || low.contains("@") ||
-                !(path.startsWith("/community/") || path == "/account") || method !in listOf("GET", "POST", "DELETE")) {
+                !(path.startsWith("/community/") || path == "/account" || path.startsWith("/account/")) || method !in listOf("GET", "POST", "DELETE")) {
                 js("window.lvApiDone&&lvApiDone($id,400,\"\")"); return
             }
             if (body.length > 2 * 1024 * 1024) { js("window.lvApiDone&&lvApiDone($id,413,\"\")"); return }
@@ -1237,6 +1276,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         /** Phase 1: the page sends the learner's "always with you" memory here whenever it changes, so notes, quizzes, files and the floating Saathi use it too. */
+        /** Settings > Abilities: the page sends the names of the tools that are off (JSON array). */
+        /** The page asks this when it opens and when the app comes back to the front. */
+        @JavascriptInterface fun netOk(): Boolean = netIsOk()
+        @JavascriptInterface fun setToolsOff(json: String) { store.toolsOff = json.take(4000) }
         @JavascriptInterface fun setMemoryCard(card: String) { val c = card.take(4000); Ai.MEM = c; store.memCard = c }
 
         /**
@@ -1320,6 +1363,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun restoreBackup() { runOnUiThread { try { restorePicker.launch("*/*") } catch (e: Exception) { js("toast('No file picker found')") } } }
         /** The version the app shows: always the same text as versionName in build.gradle.kts. */
         /** Chats had with the floating Saathi (widget Ask). The page copies them into its saved chats, then acknowledges the finished ones. */
+        @JavascriptInterface fun cacheIcon(slug: String, domain: String) { try { IconCache.save(applicationContext, slug, domain) } catch (e: Exception) { } }
         @JavascriptInterface fun bubbleChats(): String = try { BubbleChats.json(applicationContext) } catch (e: Exception) { "[]" }
         @JavascriptInterface fun bubbleChatsAck(ids: String) { try { BubbleChats.drop(applicationContext, ids) } catch (e: Exception) { } }
         // Google Play Billing: see Billing.kt for the three product ids to create in Play Console.
@@ -1750,13 +1794,50 @@ class MainActivity : AppCompatActivity() {
             if (store.key.isBlank()) return "nokey"
             if (!networkOk()) return "wifi"
             liveCtx = ctxJson
+            val bubble = this@MainActivity.canOverlay()      // floating Saathi: stays on in every screen until the learner stops it
             runOnUiThread {
-                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginLive()
+                val mic = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                if (bubble) { if (mic) startBubble() else bubbleMicPerm.launch(Manifest.permission.RECORD_AUDIO) }
+                else if (mic) beginLive()
                 else liveMicPerm.launch(Manifest.permission.RECORD_AUDIO)
+            }
+            return if (bubble) "bubble" else "ok"
+        }
+        @JavascriptInterface fun liveStop() { runOnUiThread { stopLive() } }
+        /** Is the floating Saathi talk on right now? */
+        @JavascriptInterface fun bubbleRunning(): Boolean = AskBubbleService.running
+        /** Stop button in the chat: ends the floating talk (and with it the camera and the screen share). */
+        @JavascriptInterface fun bubbleStop() { runOnUiThread { try { startService(Intent(applicationContext, AskBubbleService::class.java).setAction(AskBubbleService.ACTION_CLOSE)) } catch (_: Throwable) { } } }
+        /** Gives picked files to the live talk (pictures, PDF pages, text). Returns how many it could hand over. */
+        @JavascriptInterface fun bubbleSend(idsJson: String): Int {
+            val ids = ArrayList<String>(); try { val a = JSONArray(idsJson); for (i in 0 until a.length()) ids.add(a.optString(i)) } catch (_: Exception) { }
+            return FileStash.toLive(applicationContext, AskBubbleService.liveRef ?: live, ids)
+        }
+        /** The paper-clip: choose any files. Result: lvFilesPicked(json). */
+        @JavascriptInterface fun pickFiles() { runOnUiThread { try { filePicker.launch(arrayOf("*/*")) } catch (e: Exception) { js("window.lvFilesPicked&&lvFilesPicked('[]');toast('No file picker found')") } } }
+        @JavascriptInterface fun dropFiles(idsJson: String) { try { val a = JSONArray(idsJson); val l = ArrayList<String>(); for (i in 0 until a.length()) l.add(a.optString(i)); FileStash.drop(l) } catch (_: Exception) { } }
+        /** Claude connector: save + test the learner's own Anthropic key. Result: lvClaudeChecked(ok, message). */
+        @JavascriptInterface fun claudeConnect(key: String) {
+            io.execute { val r = Connectors.checkClaude(applicationContext, key); js("window.lvClaudeChecked&&lvClaudeChecked(" + (r == "ok") + "," + JSONObject.quote(r) + ")") }
+        }
+        @JavascriptInterface fun claudeConnected(): Boolean = Connectors.claudeConnected(applicationContext)
+        @JavascriptInterface fun claudeDisconnect() { Connectors.setClaudeKey(applicationContext, "") }
+        @JavascriptInterface fun askMemoryF(qid: String, question: String, context: String, history: String, memory: String, idsJson: String): String {
+            if (store.key.isBlank()) return "nokey"
+            if (!networkOk()) return "wifi"
+            val ids = ArrayList<String>(); try { val a = JSONArray(idsJson); for (i in 0 until a.length()) ids.add(a.optString(i)) } catch (_: Exception) { }
+            val (files, why) = FileStash.parts(ids)
+            if (files == null) return "toobig"
+            io.execute {
+                try {
+                    val r = Ai.ask(store.key, store.goal, store.mode, question, context, history, memory, files)
+                    val d = r.data
+                    if (d != null) js("window.lvAskDone&&lvAskDone(" + JSONObject.quote(qid) + "," + JSONObject.quote(d.toString()) + ",'')")
+                    else js("window.lvAskDone&&lvAskDone(" + JSONObject.quote(qid) + ",''," + JSONObject.quote(r.error ?: "error") + ")")
+                } catch (e: Throwable) { js("window.lvAskDone&&lvAskDone(" + JSONObject.quote(qid) + ",'','error')") }
             }
             return "ok"
         }
-        @JavascriptInterface fun liveStop() { runOnUiThread { stopLive() } }
         /** Phase 2: the page calls this when the Talk screen appears, so DNS + TLS are ready before the tap. */
         @JavascriptInterface fun liveWarm() { if (store.key.isNotBlank() && networkOk()) LiveSession.warm(store.key) }
         /** Phase 2: the last 10 connect times in ms, comma separated (Developer page). */
@@ -1796,7 +1877,15 @@ class MainActivity : AppCompatActivity() {
             }.start()
             return "ok"
         }
-        @JavascriptInterface fun liveText(t: String) { live?.sendText(t) }
+        @JavascriptInterface fun liveText(t: String) { val b = AskBubbleService.inst; if (AskBubbleService.running && b != null) b.typed(t) else live?.sendText(t) }
+        /** "cam" or "screen": starts the floating talk if needed, then opens the live camera / screen share. */
+        @JavascriptInterface fun bubbleFeature(kind: String) {
+            runOnUiThread {
+                val b = AskBubbleService.inst
+                if (AskBubbleService.running && b != null) b.feature(kind)
+                else { AskBubbleService.pending = kind; if (this@MainActivity.canOverlay()) { if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startBubble() else bubbleMicPerm.launch(Manifest.permission.RECORD_AUDIO) } else openOverlaySettings() }
+            }
+        }
         @JavascriptInterface fun liveMute(m: Boolean) { live?.muted = m }
         @JavascriptInterface fun liveInterrupt() { live?.interruptSpeech() }
         @JavascriptInterface fun liveToolResult(id: String, name: String, json: String) {

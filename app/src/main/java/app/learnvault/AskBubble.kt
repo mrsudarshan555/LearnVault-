@@ -17,6 +17,16 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.SweepGradient
 import android.view.animation.LinearInterpolator
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.Outline
+import android.media.projection.MediaProjectionManager
+import android.text.InputType
+import android.view.ViewOutlineProvider
+import android.view.TextureView
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -52,7 +62,14 @@ class AskBubbleService : Service() {
         @Volatile var running = false
         /** The open talk, so the app page can hand a tool result back to it. */
         @Volatile var liveRef: LiveSession? = null
+        /** The running service, so the app page can type to it or switch the camera / screen share on. */
+        @Volatile var inst: AskBubbleService? = null
+        /** A feature the learner asked for before the talk was connected: "cam" or "screen". Started as soon as it is live. */
+        @Volatile var pending = ""
         const val ACTION_TOOL = "app.learnvault.BUBBLE_TOOL"
+        /** Sent by AskStartActivity after the learner allowed the camera / the screen capture. */
+        const val ACTION_CAM = "app.learnvault.ASK_CAM"
+        const val ACTION_SCREEN = "app.learnvault.ASK_SCREEN"
         private const val CH = "lv_ask"
         private const val NID = 4412
     }
@@ -134,6 +151,14 @@ class AskBubbleService : Service() {
 
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
         if (i?.action == ACTION_CLOSE) { shutdown(); return START_NOT_STICKY }
+        if (i?.action == ACTION_CAM || i?.action == ACTION_SCREEN) {
+            // these arrive through startForegroundService: Android wants startForeground at once, so the notification is shown again first
+            try { startFg() } catch (_: Throwable) { }
+            if (!running) { shutdown(); return START_NOT_STICKY }
+            if (i.action == ACTION_CAM) startCamera(true)
+            else { val d: Intent? = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra("data", Intent::class.java) else @Suppress("DEPRECATION") i.getParcelableExtra("data"); startScreen(i.getIntExtra("code", 0), d) }
+            return START_NOT_STICKY
+        }
         if (running) return START_NOT_STICKY
         val store = Store(applicationContext)
         try { startFg() } catch (e: Throwable) {
@@ -142,6 +167,7 @@ class AskBubbleService : Service() {
         }
         if (store.key.isBlank() || (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this))) { shutdown(); return START_NOT_STICKY }
         running = true
+        inst = this
         chatId = BubbleChats.newId(); chatMsgs.clear(); userBuf.setLength(0); modelBuf.setLength(0)
         density = resources.displayMetrics.density
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -154,15 +180,26 @@ class AskBubbleService : Service() {
         return START_NOT_STICKY
     }
 
+    /** Text typed in the app chat while the talk is on: goes to Saathi and is kept in the same chat. */
+    fun typed(t: String) { main.post { if (state == "live") { chatUser(t); try { live?.sendText(t) } catch (_: Exception) { }; setPhase("thinking") } } }
+
+    /** "cam" or "screen" from the + menu of the chat. */
+    fun feature(kind: String) { main.post { if (state != "live") { pending = kind } else if (kind == "cam") { if (camCard == null) startCamera(false) } else if (kind == "screen") { if (screenFeed == null) toggleScreen() } } }
+
     private fun startFg() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CH, "${Ai.NAME} voice", NotificationManager.IMPORTANCE_LOW))
         val stop = PendingIntent.getService(this, 7, Intent(this, AskBubbleService::class.java).setAction(ACTION_CLOSE),
             PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0))
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CH) else @Suppress("DEPRECATION") Notification.Builder(this)
-        b.setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("${Ai.NAME} is listening").setContentText("Tap here to stop").setOngoing(true).setContentIntent(stop)
-        if (Build.VERSION.SDK_INT >= 29) startForeground(NID, b.build(), 128)   // 128 = microphone
-        else startForeground(NID, b.build())
+        b.setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("${Ai.NAME} is on").setContentText(if (screenFeed != null) "Sharing your screen. Tap here to stop" else if (camFeed != null) "Camera is on. Tap here to stop" else "Listening. Tap here to stop").setOngoing(true).setContentIntent(stop)
+        if (Build.VERSION.SDK_INT >= 29) {
+            // 128 = microphone, 64 = camera (Android 11+), 32 = screen capture: added only while that feature is really on
+            var t = 128
+            if (Build.VERSION.SDK_INT >= 30 && camFeed != null) t = t or 64
+            if (screenFeed != null || screenStarting) t = t or 32
+            startForeground(NID, b.build(), t)
+        } else startForeground(NID, b.build())
     }
 
     // ---------- the talk ----------
@@ -198,6 +235,7 @@ class AskBubbleService : Service() {
                         paint(if (live?.muted == true) "#9A9A9A" else "#FF7A1A")
                         Toast.makeText(applicationContext, "${Ai.NAME} is connected. Speak now.", Toast.LENGTH_SHORT).show()
                         greet()
+                        if (pending.isNotEmpty()) { val k = pending; pending = ""; main.postDelayed({ feature(k) }, 1500) }
                     }
                     else -> {
                         paint("#E5484D")
@@ -206,15 +244,26 @@ class AskBubbleService : Service() {
                 }
             }
         }
-        override fun onUser(text: String) { main.post { chatUser(text); if (phase != "speaking") setPhase("thinking") } }
-        override fun onModel(text: String) { main.post { chatModel(text); setPhase("speaking") } }
-        override fun onTurnEnd() { main.post { chatEnd(); setPhase("listening") } }
-        override fun onTool(id: String, name: String, args: JSONObject) { main.post { setPhase("thinking"); forwardTool(id, name, args) } }
+        override fun onUser(text: String) { main.post { chatUser(text); if (phase != "speaking") setPhase("thinking"); caption(false) } }
+        override fun onModel(text: String) { main.post { chatModel(text); setPhase("speaking"); caption(true) } }
+        override fun onTurnEnd() { main.post { chatEnd(); setPhase("listening"); capsLater() } }
+        override fun onTool(id: String, name: String, args: JSONObject) {
+            main.post {
+                setPhase("thinking")
+                if (Connectors.handles(name)) {
+                    // YouTube and Claude run right here, without opening the app
+                    Thread {
+                        val r = Connectors.run(applicationContext, name, args)
+                        try { live?.sendToolResult(id, name, r) } catch (_: Exception) { }
+                    }.start()
+                } else forwardTool(id, name, args)
+            }
+        }
         override fun onLevel(level: Float, speaking: Boolean) { main.post { pulse(level, speaking) } }
     }
 
     private fun startLive(store: Store) {
-        val s = LiveSession(applicationContext, store.key, Ai.bubblePrompt(store.goal, digest(store), store.lang), store.voice, Ai.liveTools(), ev)
+        val s = LiveSession(applicationContext, store.key, Ai.bubblePrompt(store.goal, digest(store), store.lang), store.voice, Connectors.tools(applicationContext), ev)
         live = s
         liveRef = s
         greeted = false
@@ -481,126 +530,320 @@ class AskBubbleService : Service() {
         an.start()
     }
 
-    // ---------- Mute / Close ----------
+    // ---------- the compact control bar, live captions, typing, camera and screen share (modelled on Gemini Live) ----------
 
-    /** A pill button in the same style as the in-app AI sheet: orange gradient (main) or soft cream (second). */
-    private fun chip(t: String, main: Boolean = true, click: () -> Unit): TextView {
-        val c = TextView(this)
-        c.text = t
-        c.setTextColor(if (main) Color.WHITE else Color.parseColor("#2B1B10"))
-        c.textSize = 14f
-        c.setTypeface(c.typeface, android.graphics.Typeface.BOLD)
-        c.gravity = Gravity.CENTER
-        c.setPadding(dp(16), 0, dp(16), 0)
-        c.background = if (main)
-            GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(acc()[0], acc()[1])).apply { cornerRadius = dp(22).toFloat() }
-        else GradientDrawable().apply { setColor(acc()[3]); cornerRadius = dp(22).toFloat(); setStroke(dp(1), acc()[2]) }
-        c.setOnClickListener { click() }
-        return c
+    private var bar: LinearLayout? = null
+    private var barMic: ImageView? = null
+    private var barCam: ImageView? = null
+    private var barScr: ImageView? = null
+    private var capsWin: FrameLayout? = null
+    private var capsTv: TextView? = null
+    private var capsLp: WindowManager.LayoutParams? = null
+    private var typeWin: LinearLayout? = null
+    private var typeEt: EditText? = null
+    private var camCard: FrameLayout? = null
+    private var camFeed: CameraFeed? = null
+    private var screenFeed: ScreenFeed? = null
+    private var screenStarting = false
+    private val capsHider = Runnable { hideCaps() }
+
+    private val ORANGE = Color.parseColor("#FF7A1A")
+    private val RED = Color.parseColor("#E5484D")
+    private val GLASS = Color.parseColor("#33FFFFFF")
+
+    private fun addWin(v: View, lp: WindowManager.LayoutParams): Boolean = try { wm?.addView(v, lp); true } catch (_: Exception) { false }
+    private fun removeWin(v: View?) { try { if (v != null && v.isAttachedToWindow) wm?.removeViewImmediate(v) } catch (_: Exception) { } }
+
+    private fun iconBtn(res: Int, size: Int = 44, bg: Int = GLASS, click: () -> Unit): ImageView {
+        val b = ImageView(this)
+        b.setImageResource(res)
+        b.setColorFilter(Color.WHITE)
+        b.scaleType = ImageView.ScaleType.FIT_CENTER
+        val pad = dp(size / 4 + 1)
+        b.setPadding(pad, pad, pad, pad)
+        b.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(bg) }
+        b.setOnClickListener { click() }
+        return b
     }
+    private fun tint(b: ImageView?, color: Int) { (b?.background as? GradientDrawable)?.setColor(color) }
 
-    /** Card colours follow the orb: [button 1, button 2, border, soft pill, card tint]. Connecting keeps the app's own orange. */
-    private fun acc(): IntArray {
-        val c = when (orbMode()) {
-            "listening" -> arrayOf("#19C6D9", "#5B8CFF", "#BDEBF3", "#E9F9FC", "#F5FDFF")
-            "thinking" -> arrayOf("#C471F5", "#8E5CF0", "#E3CBF8", "#F6EBFD", "#FBF5FF")
-            "speaking" -> arrayOf("#F5A800", "#E8830C", "#F6DDA2", "#FFF4D6", "#FFFAEC")
-            "muted" -> arrayOf("#A9BAD6", "#7F97C2", "#D3DCEB", "#EEF2F9", "#F6F8FC")
-            "error" -> arrayOf("#FF5A6E", "#D90429", "#F7C5CC", "#FDECEE", "#FFF3F4")
-            else -> arrayOf("#FF9A3D", "#FF6A00", "#F3DFCD", "#FFF1E6", "#FFF6EE")
-        }
-        return IntArray(5) { Color.parseColor(c[it]) }
-    }
+    private fun toggleOpts() { if (bar != null) hideOpts() else showBar() }
+    private fun hideOpts() { hideType(); hideBar() }
 
-    private fun toggleOpts() { if (opts != null) hideOpts() else showOpts() }
-
-    /** The card that opens beside the flower: the same look as the in-app AI sheet (white rounded card, flower, title, soft pills). */
-    private fun showOpts() {
-        val lp0 = bubbleLp ?: return
-        val card = LinearLayout(this)
-        card.orientation = LinearLayout.VERTICAL
-        card.setPadding(dp(16), dp(14), dp(16), dp(16))
-        card.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.parseColor("#FFFFFF"), acc()[4])).apply {
-            cornerRadius = dp(28).toFloat(); setStroke(dp(1), acc()[2])
-        }
-        // top: flower + name + what it is doing
-        val top = LinearLayout(this)
-        top.orientation = LinearLayout.HORIZONTAL
-        top.gravity = Gravity.CENTER_VERTICAL
-        val fl = FrameLayout(this)
-        val im = ImageView(this)
-        im.setImageResource(R.drawable.ai_assistant_icon)
-        im.scaleType = ImageView.ScaleType.FIT_CENTER
-        im.setPadding(dp(2), dp(2), dp(2), dp(2))
-        fl.addView(im, FrameLayout.LayoutParams(-1, -1))
-        top.addView(fl, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(11) })
-        val tx = LinearLayout(this)
-        tx.orientation = LinearLayout.VERTICAL
-        val nm = TextView(this)
-        nm.text = Ai.NAME
-        nm.setTextColor(Color.parseColor("#2B1B10"))
-        nm.textSize = 17f
-        nm.typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.NORMAL)
-        tx.addView(nm)
-        val st = TextView(this)
-        st.text = when {
-            state == "error" -> "Lost the connection"
-            state != "live" -> "Connecting…"
-            live?.muted == true -> "Muted"
-            phase == "speaking" -> "Speaking"
-            phase == "listening" -> "Listening"
-            else -> "Ready, just talk"
-        }
-        st.setTextColor(Color.parseColor("#8A7A6C"))
-        st.textSize = 12f
-        tx.addView(st)
-        top.addView(tx, LinearLayout.LayoutParams(0, -2, 1f))
-        card.addView(top, LinearLayout.LayoutParams(-1, -2))
-        // pills
+    /** Tap on the orb: the slim dark bar rises from the bottom: camera, share screen ... mic, keyboard, close. */
+    private fun showBar() {
+        if (bar != null) return
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
-        val mute = if (state == "error") chip("Reconnect") { hideOpts(); reconnect() }
-        else if (state != "live") chip("Connecting…") { scheduleHide() }
-        else chip(if (live?.muted == true) "Unmute" else "Mute") {
-            val s = live
-            if (s != null) {
-                s.muted = !s.muted
-                muteBtn?.text = if (s.muted) "Unmute" else "Mute"
-                st.text = if (s.muted) "Muted" else "Listening"
-                paint(if (s.muted) "#9A9A9A" else "#FF7A1A")
-                refreshLabel()
-            }
-            scheduleHide()
-        }
-        muteBtn = mute
-        row.addView(mute, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(8) })
-        row.addView(chip("Close", false) { shutdown() }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        card.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
-
-        val cw = dp(236)
-        val lp = WindowManager.LayoutParams(cw, -2, type(), flags(), PixelFormat.TRANSLUCENT)
-        lp.gravity = Gravity.TOP or Gravity.START
-        card.measure(View.MeasureSpec.makeMeasureSpec(cw, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
-        val onRight = lp0.x + bw / 2 > screenW / 2
-        lp.x = if (onRight) (lp0.x - cw - dp(2)).coerceAtLeast(dp(6)) else (lp0.x + bw + dp(2)).coerceAtMost(screenW - cw - dp(6))
-        lp.y = (lp0.y + (bw - card.measuredHeight) / 2).coerceIn(dp(24), screenH - card.measuredHeight - dp(24))
-        try { wm?.addView(card, lp); opts = card } catch (e: Exception) { opts = null; return }
-        card.alpha = 0f
-        card.scaleX = 0.92f; card.scaleY = 0.92f
-        card.pivotX = if (onRight) cw.toFloat() else 0f
-        card.pivotY = card.measuredHeight / 2f
-        card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(190).setInterpolator(OvershootInterpolator(1.1f)).start()
-        scheduleHide()
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(dp(10), dp(8), dp(10), dp(8))
+        row.background = GradientDrawable().apply { setColor(Color.parseColor("#F2161619")); cornerRadius = dp(32).toFloat(); setStroke(dp(1), Color.parseColor("#33FFFFFF")) }
+        val cam = iconBtn(R.drawable.ov_video, bg = if (camFeed != null) ORANGE else GLASS) { toggleCamera() }
+        val scr = iconBtn(R.drawable.ov_screen, bg = if (screenFeed != null) RED else GLASS) { toggleScreen() }
+        val mic = iconBtn(if (live?.muted == true) R.drawable.ov_mic_off else R.drawable.ov_mic, bg = if (live?.muted == true) RED else GLASS) { toggleMute() }
+        val kb = iconBtn(R.drawable.ov_keyboard) { showType() }
+        val x = iconBtn(R.drawable.ov_close, 48, Color.parseColor("#4DFFFFFF")) { shutdown() }
+        val gap = { LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(10) } }
+        row.addView(cam, gap()); row.addView(scr, gap())
+        row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        row.addView(mic, gap()); row.addView(kb, gap())
+        row.addView(x, LinearLayout.LayoutParams(dp(48), dp(48)))
+        barMic = mic; barCam = cam; barScr = scr
+        val lp = WindowManager.LayoutParams(screenW - dp(24), -2, type(), flags(), PixelFormat.TRANSLUCENT)
+        lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        lp.y = dp(36)
+        if (!addWin(row, lp)) return
+        bar = row
+        row.alpha = 0f; row.translationY = dp(60).toFloat()
+        row.animate().alpha(1f).translationY(0f).setDuration(220).setInterpolator(OvershootInterpolator(0.9f)).start()
+        moveCaps()
+        camCard?.let { moveCam() }
     }
 
-    private val hider = Runnable { hideOpts() }
-    private fun scheduleHide() { main.removeCallbacks(hider); main.postDelayed(hider, 5000) }
+    private fun hideBar() {
+        val b = bar ?: return
+        bar = null; barMic = null; barCam = null; barScr = null
+        removeWin(b)
+        moveCaps()
+        camCard?.let { moveCam() }
+    }
 
-    private fun hideOpts() {
-        main.removeCallbacks(hider)
-        val o = opts ?: return
-        opts = null; muteBtn = null
-        try { if (o.isAttachedToWindow) wm?.removeViewImmediate(o) } catch (_: Exception) { }
+    private fun toggleMute() {
+        val s = live ?: return
+        if (state != "live") { Toast.makeText(applicationContext, "Not connected yet", Toast.LENGTH_SHORT).show(); return }
+        s.muted = !s.muted
+        barMic?.setImageResource(if (s.muted) R.drawable.ov_mic_off else R.drawable.ov_mic)
+        tint(barMic, if (s.muted) RED else GLASS)
+        paint(if (s.muted) "#9A9A9A" else "#FF7A1A")
+        refreshLabel()
+    }
+
+    // ---------- live captions: what Saathi says, as a dark rounded strip (like Gemini's transcription) ----------
+
+    /** Distance of the captions from the bottom: above the bar (and the camera card) when they are open. */
+    private fun capsY(): Int {
+        var y = dp(36)
+        if (bar != null) y += dp(72)
+        val cc = camCard
+        if (cc != null) y += cc.height.coerceAtLeast(dp(300)) + dp(10)
+        return y + dp(8)
+    }
+
+    private fun moveCaps() {
+        val v = capsWin ?: return; val lp = capsLp ?: return
+        lp.y = capsY()
+        try { if (v.isAttachedToWindow) wm?.updateViewLayout(v, lp) } catch (_: Exception) { }
+    }
+
+    private fun caption(model: Boolean) {
+        if (typeWin != null) return
+        val raw = (if (model) modelBuf else userBuf).toString().trim()
+        if (raw.isEmpty()) return
+        main.removeCallbacks(capsHider)
+        var t = raw
+        if (t.length > 230) { t = t.takeLast(230); val sp = t.indexOf(' '); if (sp in 0..40) t = "…" + t.substring(sp) else t = "…$t" }
+        if (capsWin == null) {
+            val tv = TextView(this)
+            tv.setTextColor(Color.WHITE)
+            tv.textSize = 17f
+            tv.setLineSpacing(0f, 1.18f)
+            tv.maxLines = 5
+            val box = FrameLayout(this)
+            box.setPadding(dp(22), dp(16), dp(22), dp(16))
+            box.background = GradientDrawable().apply { setColor(Color.parseColor("#EB2B2B2F")); cornerRadius = dp(28).toFloat() }
+            box.addView(tv, FrameLayout.LayoutParams(-1, -2))
+            val lp = WindowManager.LayoutParams(screenW - dp(32), -2, type(),
+                flags() or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, PixelFormat.TRANSLUCENT)
+            lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            lp.y = capsY()
+            if (!addWin(box, lp)) return
+            capsWin = box; capsTv = tv; capsLp = lp
+            box.alpha = 0f
+            box.animate().alpha(1f).setDuration(160).start()
+        }
+        capsTv?.setTextColor(if (model) Color.WHITE else Color.parseColor("#BFFFFFFF"))
+        capsTv?.text = t
+        capsWin?.alpha = 1f
+    }
+
+    /** After Saathi finished: the strip stays a little (longer for longer text), then fades away. */
+    private fun capsLater() {
+        main.removeCallbacks(capsHider)
+        val n = capsTv?.text?.length ?: 0
+        main.postDelayed(capsHider, (2500L + n * 45L).coerceAtMost(9000L))
+    }
+
+    private fun hideCaps() {
+        main.removeCallbacks(capsHider)
+        val v = capsWin ?: return
+        v.animate().alpha(0f).setDuration(220).withEndAction { removeWin(v) }.start()
+        capsWin = null; capsTv = null; capsLp = null
+    }
+
+    // ---------- typing: the keyboard button turns the bar into a text box ----------
+
+    private fun showType() {
+        if (typeWin != null) return
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(dp(18), dp(6), dp(8), dp(6))
+        row.background = GradientDrawable().apply { setColor(Color.parseColor("#F2161619")); cornerRadius = dp(32).toFloat(); setStroke(dp(1), Color.parseColor("#33FFFFFF")) }
+        val et = EditText(this)
+        et.hint = "Type to ${Ai.NAME}…"
+        et.setHintTextColor(Color.parseColor("#99FFFFFF"))
+        et.setTextColor(Color.WHITE)
+        et.textSize = 16f
+        et.background = null
+        et.setSingleLine(true)
+        et.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        et.imeOptions = EditorInfo.IME_ACTION_SEND
+        val go = { sendTyped() }
+        et.setOnEditorActionListener { _, a, _ -> if (a == EditorInfo.IME_ACTION_SEND) { go(); true } else false }
+        row.addView(et, LinearLayout.LayoutParams(0, dp(48), 1f))
+        row.addView(iconBtn(R.drawable.ov_send, 44, ORANGE) { go() }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(4) })
+        row.addView(iconBtn(R.drawable.ov_close, 44, GLASS) { hideType() }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        val lp = WindowManager.LayoutParams(screenW - dp(24), -2, type(),
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+            PixelFormat.TRANSLUCENT)
+        lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        lp.y = dp(36)
+        lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+        row.setOnTouchListener { _, e -> if (e.action == MotionEvent.ACTION_OUTSIDE) hideType(); false }
+        if (!addWin(row, lp)) return
+        typeWin = row; typeEt = et
+        bar?.visibility = View.GONE
+        hideCaps()
+        et.post { try { et.requestFocus(); (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(et, InputMethodManager.SHOW_IMPLICIT) } catch (_: Exception) { } }
+    }
+
+    private fun sendTyped() {
+        val t = typeEt?.text?.toString()?.trim() ?: ""
+        if (t.isEmpty()) return
+        val s = live
+        if (s == null || state != "live") { Toast.makeText(applicationContext, "Not connected yet", Toast.LENGTH_SHORT).show(); return }
+        chatUser(t)
+        s.sendText(t)
+        setPhase("thinking")
+        hideType()
+    }
+
+    private fun hideType() {
+        val v = typeWin ?: return
+        typeWin = null; typeEt = null
+        try { (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(v.windowToken, 0) } catch (_: Exception) { }
+        removeWin(v)
+        bar?.visibility = View.VISIBLE
+    }
+
+    // ---------- live camera: a rounded preview card with back, round shutter and flip ----------
+
+    private fun hasPerm(p: String) = Build.VERSION.SDK_INT < 23 || checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+
+    private fun toggleCamera() { if (camCard != null) stopCamera() else startCamera(false) }
+
+    private fun startCamera(allowed: Boolean) {
+        if (camCard != null) return
+        if (state != "live") { Toast.makeText(applicationContext, "Wait until ${Ai.NAME} is connected", Toast.LENGTH_SHORT).show(); return }
+        if (!hasPerm(Manifest.permission.CAMERA)) {
+            if (allowed) { Toast.makeText(applicationContext, "Camera permission is needed", Toast.LENGTH_LONG).show(); return }
+            try { startActivity(Intent(this, AskStartActivity::class.java).putExtra("mode", "cam").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { }
+            return
+        }
+        val w = screenW - dp(24)
+        val h = (w * 1.18f).toInt().coerceAtMost((screenH * 0.58f).toInt())
+        val card = FrameLayout(this)
+        card.setBackgroundColor(Color.BLACK)
+        card.clipToOutline = true
+        card.outlineProvider = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, dp(28).toFloat()) } }
+        val tv = TextureView(this)
+        card.addView(tv, FrameLayout.LayoutParams(-1, -1))
+        val dark = Color.parseColor("#66000000")
+        card.addView(iconBtn(R.drawable.ov_back, 44, dark) { stopCamera() }, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.BOTTOM or Gravity.START).apply { leftMargin = dp(16); bottomMargin = dp(18) })
+        card.addView(iconBtn(R.drawable.ov_flip, 44, dark) { camFeed?.flip() }, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.BOTTOM or Gravity.END).apply { rightMargin = dp(16); bottomMargin = dp(18) })
+        val ring = FrameLayout(this)
+        ring.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT); setStroke(dp(4), Color.WHITE) }
+        val dot = View(this)
+        dot.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
+        ring.addView(dot, FrameLayout.LayoutParams(dp(54), dp(54), Gravity.CENTER))
+        ring.setOnClickListener {
+            val j = camFeed?.still()
+            if (j != null) {
+                live?.sendImage(j)
+                live?.sendText("The learner pressed the shutter on this picture. Look at it and tell them what you see in one or two short sentences, then ask what they want to know.")
+                dot.animate().scaleX(0.8f).scaleY(0.8f).setDuration(90).withEndAction { dot.animate().scaleX(1f).scaleY(1f).setDuration(120).start() }.start()
+            }
+        }
+        card.addView(ring, FrameLayout.LayoutParams(dp(68), dp(68), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(10) })
+        val lp = WindowManager.LayoutParams(w, h, type(), flags(), PixelFormat.TRANSLUCENT)
+        lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        lp.y = dp(36) + (if (bar != null) dp(72) else 0)
+        // the camera type must be on the notification BEFORE the camera opens (Android 14)
+        camFeed = CameraFeed(applicationContext, tv, { j -> try { live?.sendImage(j) } catch (_: Exception) { } }, { m -> main.post { Toast.makeText(applicationContext, m, Toast.LENGTH_LONG).show(); stopCamera() } })
+        try { startFg() } catch (e: Throwable) { camFeed = null; Toast.makeText(applicationContext, "Android would not start the camera here", Toast.LENGTH_LONG).show(); return }
+        if (!addWin(card, lp)) { camFeed = null; return }
+        camCard = card
+        card.alpha = 0f; card.scaleX = 0.94f; card.scaleY = 0.94f
+        card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(200).start()
+        camFeed?.start()
+        tint(barCam, ORANGE)
+        live?.sendText("The learner turned on the live camera. You now see what it shows, as pictures. Do not describe it unless asked; say one short sentence that you can see.")
+        moveCaps()
+    }
+
+    private fun moveCam() {
+        val c = camCard ?: return
+        val lp = c.layoutParams as? WindowManager.LayoutParams ?: return
+        lp.y = dp(36) + (if (bar != null) dp(72) else 0)
+        try { if (c.isAttachedToWindow) wm?.updateViewLayout(c, lp) } catch (_: Exception) { }
+    }
+
+    private fun stopCamera() {
+        val c = camCard
+        camCard = null
+        try { camFeed?.stop() } catch (_: Throwable) { }
+        camFeed = null
+        removeWin(c)
+        tint(barCam, GLASS)
+        moveCaps()
+        if (!closing) { try { startFg() } catch (_: Throwable) { } }
+    }
+
+    // ---------- screen share: Android asks the learner once, then Saathi sees the screen ----------
+
+    private fun toggleScreen() {
+        if (screenFeed != null) { stopScreen(); return }
+        if (state != "live") { Toast.makeText(applicationContext, "Wait until ${Ai.NAME} is connected", Toast.LENGTH_SHORT).show(); return }
+        try { startActivity(Intent(this, AskStartActivity::class.java).putExtra("mode", "screen").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { }
+    }
+
+    private fun startScreen(code: Int, data: Intent?) {
+        if (screenFeed != null || data == null || code == 0) return
+        screenStarting = true
+        try {
+            startFg()   // the screen-capture type must be on the notification before the projection is used
+            val proj = getSystemService(Context.MEDIA_PROJECTION_SERVICE).let { (it as MediaProjectionManager).getMediaProjection(code, data) } ?: throw IllegalStateException()
+            val f = ScreenFeed(applicationContext, proj, { j -> try { live?.sendImage(j) } catch (_: Exception) { } }, { main.post { stopScreen() } })
+            f.start()
+            screenFeed = f
+        } catch (e: Throwable) {
+            Toast.makeText(applicationContext, "Could not share the screen on this phone", Toast.LENGTH_LONG).show()
+        }
+        screenStarting = false
+        if (screenFeed != null) {
+            tint(barScr, RED)
+            live?.sendText("The learner is now sharing their screen with you. You see it as pictures that keep updating. Answer questions about what is on the screen and guide them step by step. Do not describe the screen unless asked; say one short sentence that you can see it.")
+            Toast.makeText(applicationContext, "Sharing your screen with ${Ai.NAME}. Tap the screen icon to stop.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun stopScreen() {
+        val f = screenFeed ?: return
+        screenFeed = null
+        try { f.stop() } catch (_: Throwable) { }
+        tint(barScr, GLASS)
+        try { live?.sendText("The learner stopped sharing the screen.") } catch (_: Exception) { }
+        if (!closing) { try { startFg() } catch (_: Throwable) { } }
     }
 
     // ---------- stop ----------
@@ -610,6 +853,10 @@ class AskBubbleService : Service() {
         closing = true
         chatClose()
         hideOpts()
+        hideCaps()
+        try { stopCamera() } catch (_: Throwable) { }
+        try { screenFeed?.stop() } catch (_: Throwable) { }
+        screenFeed = null
         val b = bubble
         bubble = null
         try { if (b != null && b.isAttachedToWindow) wm?.removeViewImmediate(b) } catch (_: Exception) { }
@@ -619,14 +866,17 @@ class AskBubbleService : Service() {
         try { frames?.cancel() } catch (_: Exception) { }
         dropWeb()
         running = false
+        if (inst === this) inst = null
+        pending = ""
         try { stopForeground(true) } catch (_: Exception) { }
         stopSelf()
     }
 
     override fun onDestroy() {
-        if (!closing) { closing = true; chatClose(); hideOpts(); try { bubble?.let { if (it.isAttachedToWindow) wm?.removeViewImmediate(it) } } catch (_: Exception) { }; try { live?.stop() } catch (_: Exception) { } }
+        if (!closing) { closing = true; chatClose(); hideOpts(); hideCaps(); try { camFeed?.stop() } catch (_: Throwable) { }; try { screenFeed?.stop() } catch (_: Throwable) { }; try { bubble?.let { if (it.isAttachedToWindow) wm?.removeViewImmediate(it) } } catch (_: Exception) { }; try { live?.stop() } catch (_: Exception) { } }
         dropWeb()
         running = false
+        if (inst === this) inst = null
         super.onDestroy()
     }
 }

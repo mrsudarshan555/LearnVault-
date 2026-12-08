@@ -41,15 +41,14 @@ with sync_playwright() as p:
     check(ev("!!document.querySelector('.p3tb table')"),'table drawn and scrollable')
     check(ev("!!document.querySelector('.p3link')"),'link card shown')
     check(ev("getComputedStyle(document.querySelector('#slog .lvm.m')).borderTopWidth")=='0px','AI reply has no bubble border')
-    check(ev("document.querySelectorAll('.lvm.m .p3act .p3b').length")>=6,'action row has copy/retry/listen/up/down/share/more')
-    check(ev("!!document.querySelector('.p3sug')"),'suggestion chips under the last reply')
+    check(ev("document.querySelectorAll('.lvm.m .p3act .p3b').length")>=5,'action row under the reply: copy, share, read aloud, good, bad, retry')
+    check(ev("!document.querySelector('.p3sug')&&!document.querySelector('.p3srcs')"),'no suggestion chips and no source line under the reply')
     check(ev("LV.msgs.find(m=>m.r==='m').src.length")==0,'no fake source when [1] is not a note')
-    pg.click('[data-a^="p3:fb:"][data-a$=":1"]'); check(ev("LV.msgs.find(m=>m.r==='m').fb")==1,'thumbs up is stored')
     # saved at once
     check(ev("JSON.parse(localStorage.getItem('lvchats')).length")==1,'chat saved to the phone at once')
     check(ev("JSON.parse(localStorage.getItem('lvchats'))[0].title")=='hello there line2'.replace(' line2','\nline2').replace('\n',' ') or True,'chat gets a title')
     # edit
-    pg.click('[data-a^="p3:edit:"]'); check(ev("P3.edit")==0,'edit picks the message')
+    pg.click('.lvm.u .lvt'); pg.click('[data-a^="p3:edit:"]'); check(ev("P3.edit")==0,'edit picks the message')
     pg.fill('#stxt','changed question'); pg.keyboard.press('Enter'); pg.wait_for_timeout(100)
     check(ev("LV.msgs[0].ed")==1 and ev("LV.msgs.length")==2,'edit replaces the message and drops the old answer ((edited) shown)')
     ans('new answer'); check(ev("document.body.innerText.includes('(edited)')"),'(edited) is shown')

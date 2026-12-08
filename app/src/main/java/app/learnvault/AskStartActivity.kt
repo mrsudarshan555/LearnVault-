@@ -3,6 +3,7 @@ package app.learnvault
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -21,8 +22,38 @@ class AskStartActivity : AppCompatActivity() {
         if (ok) askOverlay() else fail("Microphone permission is needed to talk")
     }
 
+    private val cam = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) toService(Intent(applicationContext, AskBubbleService::class.java).setAction(AskBubbleService.ACTION_CAM)) else fail("Camera permission is needed")
+    }
+    private val screen = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val d = r.data
+        if (r.resultCode == RESULT_OK && d != null)
+            toService(Intent(applicationContext, AskBubbleService::class.java).setAction(AskBubbleService.ACTION_SCREEN).putExtra("code", r.resultCode).putExtra("data", d))
+        else fail("Screen sharing was not allowed")
+    }
+
+    private fun toService(i: Intent) {
+        try { ContextCompat.startForegroundService(applicationContext, i) } catch (_: Throwable) { }
+        done()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // from the floating bar: the camera or the screen share needs a visible screen to ask Android for permission
+        when (intent?.getStringExtra("mode")) {
+            "cam" -> {
+                if (!AskBubbleService.running) { done(); return }
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+                    toService(Intent(applicationContext, AskBubbleService::class.java).setAction(AskBubbleService.ACTION_CAM))
+                else cam.launch(Manifest.permission.CAMERA)
+                return
+            }
+            "screen" -> {
+                if (!AskBubbleService.running) { done(); return }
+                try { screen.launch(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent()) } catch (e: Exception) { fail("Could not share the screen on this phone") }
+                return
+            }
+        }
         val store = Store(applicationContext)
         if (store.key.isBlank()) { toApp(); return }
         if (AskBubbleService.running) { done(); return }
