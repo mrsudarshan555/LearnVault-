@@ -2754,15 +2754,30 @@ var PRESETS = [["Google AI Studio", "gemini", "gemini", "https://generativelangu
 var EDIT = {route: null};
 var FETCH = emptyFetch();
 function emptyFetch() { return {provider: "", loading: false, models: [], selected: {}, q: "", error: ""}; }
+function modelInfo(id) {
+  var s = String(id).toLowerCase();
+  var has = function (w) { return new RegExp("(^|[-_/:. ])(" + w + ")($|[-_/:. ])").test(s); };
+  if (/whisper|tts|embed|guard|rerank|moderation|audio|speech|orpheus|imagen|veo|image-gen/.test(s)) return {score: -1000, hint: "Chat ke liye nahi (awaaz, safety ya doosra kaam)"};
+  var v = 0;
+  (s.replace(/[0-9]+[bk]($|[^a-z])/g, " ").match(/[0-9]+([.][0-9]+)?/g) || []).some(function (n) { if (+n < 20) { v = +n; return true; } return false; });
+  var big = has("pro|opus|large|max|120b|235b|405b|480b|r1|thinking|reasoner|ultra");
+  var fast = has("flash|mini|lite|instant|small|nano|turbo|haiku|8b|9b|20b|fast");
+  var r = fast ? {score: 200, hint: "Chat: tez, chhote jawab"} : big ? {score: 300, hint: "Heavy: PDF, lambe notes, mushkil sawaal"} : {score: 100, hint: "Aam kaam"};
+  r.score += v;
+  if (has("preview|beta|exp|experimental")) { r.score -= 50; r.hint += " · preview, kabhi bhi band ho sakta hai"; }
+  if (/vision|(^|[-_/])vl($|[-_])|gemini/.test(s)) r.hint += " · photo bhi";
+  return r;
+}
 function filteredModels() {
   var q = String(FETCH.q || "").toLowerCase();
-  return FETCH.models.filter(function (m) { return !q || String(m).toLowerCase().indexOf(q) >= 0; });
+  return FETCH.models.filter(function (m) { return !q || String(m).toLowerCase().indexOf(q) >= 0; }).sort(function (a, b) { return modelInfo(b).score - modelInfo(a).score || String(a).localeCompare(String(b)); });
 }
 function fetchListHtml() {
   var list = filteredModels();
   if (!list.length) return '<div class="empty"><b>No model matched</b></div>';
-  return list.map(function (m) {
-    return '<label class="fmrow"><input type="checkbox" data-fm="' + esc(m) + '"' + (FETCH.selected[m] ? " checked" : "") + '><span class="mono">' + esc(m) + '</span></label>';
+  return list.map(function (m, i) {
+    var inf = modelInfo(m);
+    return '<label class="fmrow"><input type="checkbox" data-fm="' + esc(m) + '"' + (FETCH.selected[m] ? " checked" : "") + '><span><span class="mono">' + esc(m) + '</span><span class="tiny muted" style="display:block">' + (i === 0 && !FETCH.q && inf.score > 0 ? "⭐ Sabse behtar (naam se andaza) · " : "") + inf.hint + '</span></span></label>';
   }).join("");
 }
 function updateFmCount() {
@@ -2881,7 +2896,9 @@ function drawAI() {
       $("papi").value = "";
       if (FETCH.provider === String(body.id || "").toLowerCase()) FETCH = emptyFetch();
       toast(r && r.key_set ? "Provider saved (key found)" : "Provider saved (key missing)");
-      pgAI();
+      var nid = String(body.id || "").toLowerCase();
+      if (r && r.key_set) api("/admin/api/state").then(function (s) { D.state = s; fetchModels(nid); }).catch(fail);
+      else pgAI();
     }).catch(function (e) {
       var m = e.message;
       toast(m === "bad_id" ? "Name: lowercase letters, numbers, - or _" : m === "bad_base_url" ? "Base URL must be public https:// (no localhost or private address)" : m === "bad_key_env" ? "Secret name: CAPITALS and underscores, not a reserved name" : m === "bad_api_key" ? "API key is too long" : m === "key_column_missing" ? "Could not create the api_key column. Try again." : m === "tables_missing" ? "Run schema-providers.sql once in the D1 Console." : m);
@@ -2945,6 +2962,30 @@ function open(tk) {
 </script>
 
 </body></html>`;
+
+/* ---- One message / update notice for all app users ---- */
+async function appNotice(request, env) {
+  const h = { "Content-Type": "application/json", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" };
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS app_notice(k INTEGER PRIMARY KEY, v TEXT)").run();
+  if (request.method === "POST") {
+    if (!adminOk(env, request)) return json({ error: "admin_denied" }, 401);
+    const b = (await readJson(request, 4000)) || {};
+    const v = { id: Date.now(), title: String(b.title || "").slice(0, 80), text: String(b.text || "").slice(0, 600), version: String(b.version || "").trim().slice(0, 12) };
+    await env.DB.prepare("INSERT INTO app_notice(k,v) VALUES(1,?1) ON CONFLICT(k) DO UPDATE SET v=?1").bind(JSON.stringify(v)).run();
+    return new Response(JSON.stringify({ ok: true }), { headers: h });
+  }
+  const r = await env.DB.prepare("SELECT v FROM app_notice WHERE k=1").first();
+  return new Response((r && r.v) || "{}", { headers: h });
+}
+const NOTIFY_PAGE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Send message</title>
+<style>body{font-family:sans-serif;max-width:420px;margin:auto;padding:16px}input,textarea,button{box-sizing:border-box;width:100%;padding:12px;margin:6px 0;font-size:16px}</style>
+<h3>सभी यूज़र को मैसेज / अपडेट</h3>
+<input id="k" type="password" placeholder="ADMIN_TOKEN">
+<input id="t" placeholder="Title">
+<textarea id="m" rows="4" placeholder="Message"></textarea>
+<input id="v" placeholder="अपडेट के लिए version, जैसे 4.121 (मैसेज के लिए खाली)">
+<button id="s">भेजो</button><p id="o"></p>
+<script>s.onclick=async()=>{const r=await fetch("/app/notice",{method:"POST",headers:{authorization:"Bearer "+k.value},body:JSON.stringify({title:t.value,text:m.value,version:v.value})});o.textContent=r.ok?"भेज दिया":"नहीं गया ("+r.status+")"}</script>`;
 
 /* ---- Download page (/download): newest APK from the latest GitHub Release ---- */
 const DL_GH = "https://api.github.com";
@@ -3217,6 +3258,8 @@ export default {
     if (request.method === "GET" && (path === "/download/file" || path === "/download/api")) return await dlRoute(request, env, path);
     if (!env.DB) return json({ error: "server_not_set_up" }, 500);
     try { await ensureSchema(env); } catch (e) { }
+    if (path === "/notify" && request.method === "GET") return new Response(NOTIFY_PAGE, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    if (path === "/app/notice") return await appNotice(request, env);
     const day = dayOf();
     try {
       if (request.method === "POST" && path === "/auth/google") return await authGoogle(request, env);
