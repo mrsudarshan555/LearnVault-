@@ -2564,10 +2564,23 @@ document.addEventListener("click", function (e) {
 });
 function go(r) { if (location.hash !== "#" + r) { location.hash = r; } else route(); }
 window.addEventListener("hashchange", route);
+var SHOWN = "", FAILED = {}, MCACHE = {};
+function loading(h) { if (SHOWN === ROUTE) return; SHOWN = ROUTE; $("view").innerHTML = h + '<div class="card empty">Loading…</div>'; }
+function pickModels() {
+  var pr = $("rprov"), sel = $("rpick"); if (!pr || !sel || !pr.value) return;
+  var id = pr.value;
+  function fill(list) {
+    if (!$("rpick") || $("rprov").value !== id) return;
+    $("rpick").innerHTML = '<option value="">' + (list.length ? "Model chuno (behtar upar)" : "List nahi mili, naam likho") + '</option>' + list.slice().sort(function (a, b) { return modelInfo(b).score - modelInfo(a).score; }).map(function (m) { return '<option value="' + esc(m) + '">' + esc(m) + " · " + modelInfo(m).hint + '</option>'; }).join("");
+  }
+  if (MCACHE[id]) return fill(MCACHE[id]);
+  sel.innerHTML = '<option value="">Models aa rahe hain…</option>';
+  post("/admin/api/provider/models", {id: id}).then(function (r) { MCACHE[id] = r.models || []; fill(MCACHE[id]); }).catch(function () { fill([]); });
+}
 function route() {
   var h = (location.hash || "").replace("#", "");
   ROUTE = PAGES.some(function (p) { return p[0] === h; }) ? h : "overview";
-  buildNav(); window.scrollTo(0, 0);
+  buildNav(); if (SHOWN !== ROUTE) { SHOWN = ""; window.scrollTo(0, 0); }
   var v = $("view"); v.className = "fade"; void v.offsetWidth;
   ({overview: pgOverview, users: pgUsers, moderation: pgMod, ai: pgAI, system: pgSys})[ROUTE]();
 }
@@ -2607,7 +2620,7 @@ function attention() {
   return items.map(function (it) { return '<button class="alert ' + it[0] + '" data-go="' + it[2] + '"><span class="dot"></span><span class="t">' + esc(it[1]) + '</span>' + ico("chev") + '</button>'; }).join("");
 }
 function pgOverview() {
-  var v = $("view"); v.innerHTML = head("Overview", hello() + " <em>today.</em>") + '<div class="card empty">Loading…</div>';
+  var v = $("view"); loading(head("Overview", hello() + " <em>today.</em>"));
   Promise.all([api("/admin/api/stats"), api("/admin/api/health").catch(function () { return null; }), api("/admin/api/state").catch(function () { return null; })]).then(function (r) {
     D.stats = r[0]; D.health = r[1]; D.state = r[2]; buildNav(); drawOverview();
   }).catch(fail);
@@ -2726,7 +2739,7 @@ function exportCsv() {
 
 /* ---------- Moderation ---------- */
 function pgMod() {
-  $("view").innerHTML = head("Moderation", "Posts <em>to review.</em>") + '<div class="card empty">Loading…</div>';
+  loading(head("Moderation", "Posts <em>to review.</em>"));
   Promise.all([api("/admin/api/reports"), api("/admin/api/posts")]).then(function (r) { D.reports = r[0].posts; D.posts = r[1].posts; drawMod(); }).catch(fail);
 }
 function postCard(p, withReports) {
@@ -2866,22 +2879,24 @@ function fetchModels(id) {
   });
 }
 function pgAI() {
-  $("view").innerHTML = head("AI engine", "AI <em>models.</em>") + '<div class="card empty">Loading…</div>';
+  loading(head("AI engine", "AI <em>models.</em>"));
   api("/admin/api/state").then(function (s) { D.state = s; drawAI(); }).catch(fail);
 }
 function drawAI() {
+  var Y = window.scrollY; setTimeout(function () { window.scrollTo(0, Y); }, 0);
   var s = D.state, pv = s.providers, rt = s.routes.slice().sort(function (a, b) { return a.priority - b.priority || a.id - b.id; }), er = EDIT.route;
-  $("view").innerHTML = head("AI engine", "AI <em>models.</em>", '<button class="btn" id="testall">Test all models</button>') +
+  $("view").innerHTML = head("AI engine", "AI <em>models.</em>") +
         '<div class="sec"><div class="eyebrow"><i></i>Providers · ' + pv.length + '</div><div class="grid g3">' + pv.map(function (p) {
       return '<div class="card pv"><div class="top"><b>' + esc(p.id) + '</b><span class="pl">' + esc(p.kind) + '</span><span style="flex:1"></span><span class="key ' + (p.key_set ? "ok" : "no") + '"><i></i>' + (p.key_set ? "Key found" : "Key missing") + '</span></div><code>' + esc(p.base_url) + '</code><div class="tiny muted">' + (p.key_source === "database" ? "Key saved in database" : "Secret <span class='mono'>" + esc(p.key_env) + "</span>") + (p.key_set && p.key_hint ? " · <span class='mono'>••••" + esc(p.key_hint) + "</span>" : "") + '</div><div class="acts" style="margin-top:6px"><button class="btn sm ghost" data-pm="' + esc(p.id) + '">Fetch models</button><button class="btn sm ghost" data-pe="' + esc(p.id) + '">Edit</button><button class="btn sm bad" data-pd="' + esc(p.id) + '">Delete</button></div></div>';
     }).join("") + '</div></div>' +
+    '<div class="sec acts"><button class="btn" id="testall">Test all models</button> <button class="btn ghost" id="offbad">Jo nahi chal rahe unhe band karo</button></div>' +
     '<div class="card sec"><h3>Add provider</h3><div class="presets">' + PRESETS.map(function (p, i) { return '<button class="btn sm ghost" data-pre="' + i + '">' + esc(p[0]) + '</button>'; }).join("") + '</div>' +
     '<div class="form"><label class="f">Name<input type="text" id="pid" placeholder="zai"></label><label class="f">Kind<select id="pkind"><option>openai</option><option>gemini</option></select></label><label class="f wide">Base URL<input type="text" id="pbase" placeholder="https://…"></label><label class="f wide">API key<input type="password" id="papi" autocomplete="new-password" placeholder="Paste the provider key; it stays on the server"></label><label class="f wide">Secret name (optional)<input type="text" id="psecret" placeholder="Blank = CUSTOM_NAME_API_KEY"></label><label class="f wide" style="display:flex;flex-direction:row;align-items:center;gap:10px;font-size:13px;font-weight:500;color:var(--ink)"><input type="checkbox" id="pclear" style="width:18px;height:18px"> Remove the key saved in this database (old Secret still works)</label><div class="tiny muted" style="grid-column:1/-1;margin-top:-4px">API key is saved in D1. Only the last 4 letters are shown later. A blank key on edit keeps the saved one.</div></div><div style="margin-top:14px"><button class="btn" id="psave">Save provider</button></div></div>' +
     drawFetchCard(pv) +
     '<div class="sec"><div class="eyebrow"><i></i>Models · ' + rt.length + '</div><div class="card" id="mlist">' + (rt.length ? rt.map(function (r) {
       return '<div class="mdl' + (r.enabled ? "" : " off") + '" data-r="' + r.id + '"><div class="ord">' + r.priority + '</div><div><div class="nm">' + esc(r.provider) + ' / ' + esc(r.model) + '</div><div class="tags"><span class="pl">' + (r.plan === "all" ? "all plans" : esc(r.plan)) + '</span><span class="pl">' + esc(r.task || "all") + '</span>' + (r.vision ? '<span class="pl good">sees pictures</span>' : "") + '</div></div><div class="ac"><button class="tg' + (r.enabled ? " on" : "") + '" data-tg="' + r.id + '" aria-label="' + (r.enabled ? "Turn off" : "Turn on") + '"></button><button class="btn sm ghost" data-ts="' + r.id + '">Test</button><button class="btn sm ghost" data-re="' + r.id + '">Edit</button><button class="btn sm bad" data-rd="' + r.id + '">Delete</button></div><div class="res" id="res' + r.id + '"></div></div>';
     }).join("") : '<div class="empty"><b>No models yet</b></div>') + '</div></div>' +
-    '<div class="card sec" id="mform"><h3>' + (er ? "Change a model" : "Add a model") + '</h3><div class="form"><label class="f">Provider<select id="rprov">' + pv.map(function (p) { return '<option>' + esc(p.id) + '</option>'; }).join("") + '</select></label><label class="f">Model<input type="text" id="rmodel" placeholder="gemini-2.5-flash"></label><label class="f">Plans<input type="text" id="rplan" value="all" placeholder="all, or free,pro"></label><label class="f">Order<input type="number" id="rprio" value="100" inputmode="numeric"></label><label class="f">Used for<select id="rtask"><option value="all">Everything</option><option value="heavy">Heavy: PDFs, long notes</option><option value="chat">Chat: short replies</option></select></label><label class="f" style="justify-content:flex-end"><span style="display:flex;align-items:center;gap:10px;height:44px;font-size:14px;color:var(--ink);font-weight:500"><input type="checkbox" id="rvis" style="width:20px;height:20px"> Understands pictures</span></label></div><div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="rsave">' + (er ? "Save changes" : "Add model") + '</button>' + (er ? '<button class="btn ghost" id="rcancel">Cancel</button>' : "") + '</div></div>';
+    '<div class="card sec" id="mform"><h3>' + (er ? "Change a model" : "Add a model") + '</h3><div class="form"><label class="f">Provider<select id="rprov">' + pv.map(function (p) { return '<option>' + esc(p.id) + '</option>'; }).join("") + '</select></label><label class="f wide">Is provider ke models<select id="rpick"></select></label><label class="f">Model<input type="text" id="rmodel" placeholder="gemini-2.5-flash"></label><label class="f">Plans<input type="text" id="rplan" value="all" placeholder="all, or free,pro"></label><label class="f">Order<input type="number" id="rprio" value="100" inputmode="numeric"></label><label class="f">Used for<select id="rtask"><option value="all">Everything</option><option value="heavy">Heavy: PDFs, long notes</option><option value="chat">Chat: short replies</option></select></label><label class="f" style="justify-content:flex-end"><span style="display:flex;align-items:center;gap:10px;height:44px;font-size:14px;color:var(--ink);font-weight:500"><input type="checkbox" id="rvis" style="width:20px;height:20px"> Understands pictures</span></label></div><div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="rsave">' + (er ? "Save changes" : "Add model") + '</button>' + (er ? '<button class="btn ghost" id="rcancel">Cancel</button>' : "") + '</div></div>';
   if (er) { $("rprov").value = er.provider; $("rmodel").value = er.model; $("rplan").value = er.plan; $("rprio").value = er.priority; $("rtask").value = er.task || "all"; $("rvis").checked = !!er.vision; }
   [].forEach.call(document.querySelectorAll("[data-pre]"), function (b) { b.onclick = function () { var p = PRESETS[+b.dataset.pre]; $("pid").value = p[1]; $("pkind").value = p[2]; $("pbase").value = p[3]; $("psecret").value = p[4]; $("papi").value = ""; $("pclear").checked = false; $("papi").placeholder = "Paste the provider key; it stays on the server"; }; });
   [].forEach.call(document.querySelectorAll("[data-pe]"), function (b) { b.onclick = function () { var p = pv.filter(function (x) { return x.id === b.dataset.pe; })[0]; $("pid").value = p.id; $("pkind").value = p.kind; $("pbase").value = p.base_url; $("psecret").value = p.key_env; $("papi").value = ""; $("pclear").checked = false; $("papi").placeholder = p.key_set ? "Saved key " + (p.key_hint ? "••••" + p.key_hint : "found") + " — blank keeps it" : "Paste the provider key"; $("pid").scrollIntoView({behavior: "smooth", block: "center"}); }; });
@@ -2910,16 +2925,24 @@ function drawAI() {
   [].forEach.call(document.querySelectorAll("[data-re]"), function (b) { b.onclick = function () { EDIT.route = rt.filter(function (x) { return x.id === +b.dataset.re; })[0]; drawAI(); $("mform").scrollIntoView({behavior: "smooth", block: "center"}); }; });
   [].forEach.call(document.querySelectorAll("[data-rd]"), function (b) { armed(b, "Tap again to delete", function () { post("/admin/api/route/delete", {id: b.dataset.rd}).then(function () { toast("Model deleted"); pgAI(); }).catch(fail); }); });
   [].forEach.call(document.querySelectorAll("[data-ts]"), function (b) { b.onclick = function () { return testOne(+b.dataset.ts); }; });
+  $("rprov").onchange = function () { $("rmodel").value = ""; pickModels(); };
+  $("rpick").onchange = function () { if (this.value) $("rmodel").value = this.value; };
+  pickModels();
+  $("offbad").onclick = function () {
+    var bad = rt.filter(function (r) { return r.enabled && FAILED[r.id]; });
+    if (!bad.length) return toast("Pehle Test all dabao. Abhi koi fail model nahi.");
+    Promise.all(bad.map(function (r) { return post("/admin/api/route", {id: r.id, provider: r.provider, model: r.model, plan: r.plan, task: r.task || "all", priority: r.priority, vision: r.vision, enabled: 0}); })).then(function () { toast(bad.length + " model band kiye"); pgAI(); }).catch(fail);
+  };
   $("testall").onclick = function () { var b = this; b.disabled = true; var ids = rt.filter(function (r) { return r.enabled; }).map(function (r) { return r.id; }), i = 0; (function nx() { if (i >= ids.length) { b.disabled = false; toast("Tested " + ids.length + " model" + (ids.length === 1 ? "" : "s")); return; } testOne(ids[i++]).then(nx, nx); })(); };
 }
 function testOne(id) {
   var o = $("res" + id); if (!o) return Promise.resolve(); o.className = "res muted"; o.textContent = "Testing…";
-  return post("/admin/api/test", {id: id}).then(function (t) { o.textContent = t.ok ? "Works. It said “" + t.said + "” in " + t.ms + " ms." : "Failed: " + [t.kind, t.status, t.why].filter(Boolean).join(" · "); o.className = "res " + (t.ok ? "ok" : "no"); }).catch(function (e) { o.textContent = "Failed: " + e.message; o.className = "res no"; });
+  return post("/admin/api/test", {id: id}).then(function (t) { FAILED[id] = !t.ok && t.status !== 429; o.textContent = t.ok ? "Works. It said “" + t.said + "” in " + t.ms + " ms." : "Failed: " + [t.kind, t.status, t.why].filter(Boolean).join(" · "); o.className = "res " + (t.ok ? "ok" : "no"); }).catch(function (e) { o.textContent = "Failed: " + e.message; o.className = "res no"; });
 }
 
 /* ---------- System ---------- */
 function pgSys() {
-  $("view").innerHTML = head("System", "System <em>health.</em>") + '<div class="card empty">Loading…</div>';
+  loading(head("System", "System <em>health.</em>"));
   Promise.all([api("/admin/api/health"), api("/admin/api/stats")]).then(function (r) { D.health = r[0]; D.stats = r[1]; drawSys(); }).catch(fail);
 }
 function drawSys() {

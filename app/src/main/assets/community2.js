@@ -4,7 +4,11 @@ const KIND={discussion:'Discussion',question:'Question',poll:'Poll',showcase:'Sh
 const kn=n=>n>=1000?(Math.floor(n/100)/10)+'K+':String(n|0);
 const st={qz:[0,1,2].map(()=>({q:'',o:['','','',''],a:0})),cid:0,tab:'feed',day:'all',nb:0,mb:0,comms:[],wait:0,cur:null,f:'all',k:'discussion',posts:[],ok:false,opts:['',''],prog:30};
 const signed=()=>{try{return !!(S.auth&&Android.hasSession())}catch(e){return false}};
-const api=(m,p,b)=>LVSRV.call(m,p,b);
+const GC={};
+const api=async(m,p,b)=>{if(m!=='GET'){for(const k in GC)delete GC[k];return LVSRV.call(m,p,b)}
+ if(/thread|message|chat|notifs/.test(p))return LVSRV.call(m,p,b);
+ const h=GC[p];if(h&&Date.now()-h.at<60000)return JSON.parse(h.v);
+ const r=await LVSRV.call(m,p,b);if(r&&!r.error)GC[p]={at:Date.now(),v:JSON.stringify(r)};return r};
 const me=()=>{try{return Android.myUid()}catch(e){return''}};
 const hash=s=>{let a=0;String(s||'x').split('').forEach(c=>a+=c.charCodeAt(0));return a};
 const ago=t=>{const d=(Date.now()-t)/1000;return d<60?'now':d<3600?Math.floor(d/60)+'m':d<86400?Math.floor(d/3600)+'h':Math.floor(d/86400)+'d'};

@@ -1739,8 +1739,10 @@ function introGo(el){var ob=el.querySelector('.ob');if(!ob)return;ob.classList.a
   onReset:function(){var b=$('#screens .ob');if(b)b.classList.add('intro')},
   onSettle:function(){var b=$('#screens .ob');if(b){b.classList.remove('intro');[].forEach.call(b.querySelectorAll('.hero1,.hero2,.ob>*'),function(c){c.style.opacity=''});}}});
  if(!lvIv)ob.classList.remove('intro')}
+let LASTTAB='';
 function render(){
  const el=$('#screens');
+ if(S.tab===LASTTAB){const y=window.scrollY;setTimeout(()=>{if(S.tab===LASTTAB&&window.scrollY<y)window.scrollTo(0,y)},0)}LASTTAB=S.tab;
  if(!S.auth){el.innerHTML=signin();$('#nav').classList.add('hide');if(INTRO){INTRO=false;introGo(el)}else if(lvIv&&!lvIv.settled){var ob0=el.querySelector('.ob');if(ob0)ob0.classList.add('intro')}return}
  if(lvIv){lvIv.kill();lvIv=null}
  if(!S.ob){el.innerHTML=onboarding();$('#nav').classList.add('hide');return}
