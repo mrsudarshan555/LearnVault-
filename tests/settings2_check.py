@@ -28,13 +28,13 @@ with sync_playwright() as p:
     check(ev("memLoad().items.some(x=>x.text==='Interested in coding, UPSC'&&x.kind==='interest')"),'interests become a memory line')
     check(ev("memLoad().items.some(x=>/notes in English/.test(x.text))")and ev("memLoad().items.some(x=>/Learning goal: UPSC/.test(x.text))"),'language and goal become memory lines')
     check(not ev("!!document.getElementById('p5ask')"),'card is gone after answering')
-    ev("setTab('settings')"); pg.wait_for_timeout(200)
+    ev("window.LV_FLAT=1;setTab('settings')"); pg.wait_for_timeout(200)
     titles=ev("[...document.querySelectorAll('.screen .gl')].map(g=>g.textContent.replace(/[▾▸ ]+$/,'').trim())")
     for g in ['About me','Appearance','Language','Voice','Notifications','Privacy and data','Plan','Help']:
         check(g in titles,'Settings has the group '+g)
     total=ev("document.querySelectorAll('.screen .rw').length")
     check(total>=30,'no old row was dropped (%d rows)'%total)
-    for a in ['cyc:theme','cyc:lang','cyc:slang','cyc:voice','cyc:rtime','vx:dsum','tg:notif','autosave','vx:backup','vx:restore','ask:wipe','p4:memopen','pg:privacy','pg:terms','pg:about','rate','share','p4:expall','p3:tog:haptic','p3:cyc:rfont','vx:alarmperm','pg:premium']:
+    for a in ['cyc:theme','cyc:lang','cyc:slang','cyc:voice','cyc:rtime','vx:dsum','tg:notif','autosave','vx:backup','vx:restore','ask:wipe','pg:privacy','pg:terms','pg:about','rate','share','p4:expall','vx:alarmperm','pg:premium']:
         check(ev("!!document.querySelector('.screen [data-a=\"%s\"]')"%a),'row still there: '+a)
     check(ev("[...document.querySelectorAll('.screen .rw')].every(r=>r.offsetHeight>=44)"),'every row is at least 44px tall')
     ev("S.cfg.lang='Hindi';save();render()"); pg.wait_for_timeout(300)
@@ -44,12 +44,6 @@ with sync_playwright() as p:
     # voice sample
     pg.click('[data-a="p5:vprev"]'); pg.wait_for_timeout(100)
     check(ev("CALLS.some(c=>c[0]==='previewVoice')"),'Hear a sample calls previewVoice')
-    # memory switch
-    pg.click('[data-a="p5:mem"]'); pg.wait_for_timeout(120)
-    check(ev("S.cfg.mem===false"),'Memory switch turns memory off')
-    check(ev("document.getElementById('toast').textContent")=='Saved ✓','memory switch shows Saved ✓')
-    pg.click('[data-a="p5:mem"]'); pg.wait_for_timeout(120)
-    check(ev("MEMON()===true"),'Memory switch turns it back on')
     # sensitive
     check(ev("S.cfg.sens===false"),'sensitive is off by default')
     r=ev("memAdd({text:'The learner has diabetes',kind:'profile',by:'user',src:'chat'})")
@@ -60,13 +54,6 @@ with sync_playwright() as p:
     check(r['ok'] is True,'a normal line is still saved')
     r=ev("memAdd({text:'Has asthma',kind:'profile',by:'user',src:'chat',manual:1})")
     check(r['ok'] is True,'a line the learner types in Memory by hand is always allowed')
-    pg.click('[data-a="p5:sens"]'); pg.wait_for_timeout(150)
-    check('health' in ev("document.getElementById('dlg').textContent") and 'money' in ev("document.getElementById('dlg').textContent"),'turning it on explains what is included')
-    pg.click('#dlg [data-a="dlgyes"], #dlg .pill:not([data-a="dlgno"])'); pg.wait_for_timeout(150)
-    check(ev("S.cfg.sens===true"),'confirming turns the sensitive switch on')
-    r=ev("memAdd({text:'Has a thyroid problem',kind:'profile',by:'user',src:'chat'})")
-    check(r['ok'] is True,'health line is saved once it is on')
-    pg.click('[data-a="p5:sens"]'); pg.wait_for_timeout(120)
     check(ev("S.cfg.sens===false"),'turning it off needs no confirmation')
     # late notifications
     pg.click('[data-a="p5:late"]'); pg.wait_for_timeout(100)

@@ -1,9 +1,9 @@
 name: Deploy Worker
-# Runs only when the Worker file (or wrangler.toml) changes on main, or when you press "Run workflow". The APK build is not affected.
+# Runs only when the Worker file, the website page (website/index.html) or wrangler.toml changes on main, or when you press "Run workflow". The APK build is not affected.
 on:
   push:
     branches: [main]
-    paths: ['worker_admin_v2.js', 'wrangler.toml']
+    paths: ['worker_admin_v2.js', 'wrangler.toml', 'website/index.html', 'tools/build_site.py']
   workflow_dispatch: {}
 jobs:
   deploy:
@@ -15,6 +15,8 @@ jobs:
       - name: Stop if wrangler.toml is not filled in yet
         run: |
           if grep -q "CHANGE-ME" wrangler.toml; then echo "wrangler.toml still has CHANGE-ME lines. Fill them in first (see the comments in that file)."; exit 1; fi
+      - name: Put the website into the Worker
+        run: python3 tools/build_site.py
       - name: Check the Worker file
         run: node --check worker_admin_v2.js
       - name: Deploy to Cloudflare

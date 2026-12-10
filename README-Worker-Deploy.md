@@ -155,3 +155,22 @@ binding = "AI"
 3. **ऐप में:** Community खोलो। पोस्ट पर अब लेखक का नाम और फोटो दिखें, और किसी के नाम पर दबाने पर प्रोफ़ाइल खुले।
 4. **फोटो कब दिखेगा:** हर सदस्य का फोटो तब सेव होता है जब वह नई ऐप में Community खोलता है (या दोबारा साइन-इन करता है)। इसलिए पुराने सदस्यों के फोटो उनके पहली बार खोलने के बाद आएँगे, तब तक अक्षर वाला गोला दिखेगा।
 5. **अगर फिर भी न दिखे:** Cloudflare → Workers & Pages → अपना Worker → **Logs** में "SCHEMA failed" या "postsV2 failed" वाली लाइन देखो और मुझे भेज दो।
+
+---
+
+## v4.115: credits, referral, weekly, monitor
+
+- नए endpoints: `GET /community/referral`, `POST /community/referral/redeem`, `POST /community/monitor`.
+- `/community/usage` में अब `credits {used,limit,left,base,bonus}`, `slow`, `slowLeft`, `welcome`, `referralUsed`, `referralCode`, `planUntil` आते हैं।
+- `usage` में `credits`/`slow_calls`, `users` में `referred_by`/`ref_until` अपने आप बनते हैं; पुराना D1 डेटा सुरक्षित रहता है।
+- Plan names: `free`, `weekly` (ऐप में week), `monthly`, `yearly`, `pro`. Play product: `lv_weekly`.
+- Env से बदलें: `DAILY_CREDITS_FREE`, `DAILY_CREDITS_WEEKLY/MONTHLY/YEARLY/PRO`, `MULT_*`, `DAILY_CALLS_*`, `DAILY_LIVE_SEC_*`.
+- Slow mode: सबसे कम प्राथमिकता वाला route, `maxOutputTokens 1600`, 10 धीमे काम/दिन; PDF/gemOnly पर 402 credits.
+- Monitor: `POST /community/monitor` बिना login, 20/IP/दिन, सिर्फ़ `kind/ms/line`; कोई text/uid नहीं।
+
+Deploy के बाद जाँच:
+
+```bash
+curl -s https://<worker>/community/usage -H "authorization: Bearer <token>"
+curl -s -X POST https://<worker>/community/monitor -H 'content-type: application/json' -d '{"kind":"js","ms":10,"line":1}'
+```

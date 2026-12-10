@@ -19,7 +19,7 @@ with sync_playwright() as p:
     pg.on('pageerror',lambda e:errs.append(str(e))); pg.on('dialog',lambda d:d.dismiss())
     ctx.add_init_script(STUB+SEED)
     pg.goto(URL); pg.wait_for_timeout(400); ev=pg.evaluate
-    ev("setTab('settings')"); pg.wait_for_timeout(200)
+    ev("window.LV_FLAT=1;setTab('settings')"); pg.wait_for_timeout(200)
     check(ev("!!document.getElementById('p5q')"),'search box is on Settings')
     check(ev("document.getElementById('p5q').getBoundingClientRect().height>=44"),'search box is at least 44px tall')
     total=ev("document.querySelectorAll('.screen .rw').length")
@@ -33,10 +33,7 @@ with sync_playwright() as p:
     pg.click('[data-a="p5:clear"]'); pg.wait_for_timeout(150)
     check(ev("document.getElementById('p5q').value")=='','clear empties the search')
     check(ev("[...document.querySelectorAll('.screen .rw')].every(r=>r.style.display!=='none')"),'all rows are back after clear')
-    # fold a group
-    ev("document.querySelector('.screen .gl').click()"); pg.wait_for_timeout(80)
-    check(ev("document.querySelector('.screen .gl').nextElementSibling.style.display==='none'"),'tapping a group title folds it')
-    ev("document.querySelector('.screen .gl').click()")
+    check(ev("!document.querySelector('.gl.p5f')"),'group titles no longer fold (no triangle)')
     # Saved toast
     pg.click('.screen .rw[data-a^="tg:"]'); pg.wait_for_timeout(120)
     check(ev("document.getElementById('toast').textContent")=='Saved ✓','a switch shows "Saved ✓"')
@@ -45,7 +42,7 @@ with sync_playwright() as p:
     ev("pg('about')"); pg.wait_for_timeout(150)
     for _ in range(7): pg.click('[data-a="p5:ver"]')
     check(ev("S.cfg.dev===true"),'7 taps on Version turn Developer on')
-    ev("pg(null);setTab('settings')"); pg.wait_for_timeout(200)
+    ev("pg(null);window.LV_FLAT=1;setTab('settings')"); pg.wait_for_timeout(200)
     check(ev("[...document.querySelectorAll('.screen .gl')].some(g=>g.textContent.indexOf('Developer')>=0)"),'Developer group is now shown')
     pg.click('[data-a="p5:times"]'); pg.wait_for_timeout(100)
     check('1200ms' in ev("document.getElementById('dlg').textContent"),'connect times dialog shows the times')

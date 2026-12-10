@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit
  * Call it from a background thread. Returns false if anything fails, so the caller can fall back to the old writer.
  */
 object LvPdfPrint {
-    fun render(ctx: Context, html: String, out: File, marginMils: Int = 562, timeoutMs: Long = 30000): Boolean {
+    fun render(ctx: Context, html: String, out: File, marginMils: Int = 396, timeoutMs: Long = 30000): Boolean {
         if (Looper.myLooper() == Looper.getMainLooper()) return false
         val latch = CountDownLatch(1)
         val ok = BooleanArray(1)
@@ -36,7 +36,7 @@ object LvPdfPrint {
                         }, 350)
                     }
                 }
-                v.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+                v.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null)
             } catch (e: Throwable) { latch.countDown(); try { wv?.destroy() } catch (x: Throwable) { } }
         }
         latch.await(timeoutMs, TimeUnit.MILLISECONDS)
@@ -45,7 +45,7 @@ object LvPdfPrint {
 
     private fun print(v: WebView, out: File, mm: Int, done: (Boolean) -> Unit) {
         val attrs = PrintAttributes.Builder()
-            .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+            .setMediaSize(PrintAttributes.MediaSize.NA_LETTER)
             .setResolution(PrintAttributes.Resolution("pdf", "pdf", 600, 600))
             .setMinMargins(PrintAttributes.Margins(mm, mm, mm, mm))
             .build()

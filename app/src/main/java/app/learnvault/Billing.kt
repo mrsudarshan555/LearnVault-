@@ -15,13 +15,13 @@ import org.json.JSONObject
 
 /**
  * Google Play subscriptions. Create these three subscriptions in Play Console > Monetize > Subscriptions, with exactly these product ids
- * (each with one base plan and its price): lv_monthly, lv_yearly, lv_pro.
+ * (each with one base plan and its price): lv_weekly, lv_monthly, lv_yearly, lv_pro.
  * Flow: buy -> Play confirms -> the server checks the purchase with Google (/account/verify-purchase) and sets the plan -> we acknowledge -> the page is told.
  * Nothing is unlocked on the phone's word alone.
  */
 class Billing(private val act: Activity, private val store: Store, private val toPage: (String) -> Unit, private val toast: (String) -> Unit) {
     companion object {
-        val IDS = mapOf("month" to "lv_monthly", "year" to "lv_yearly", "pro" to "lv_pro")
+        val IDS = mapOf("week" to "lv_weekly", "month" to "lv_monthly", "year" to "lv_yearly", "pro" to "lv_pro")
         fun planOf(productId: String): String = IDS.entries.firstOrNull { it.value == productId }?.key ?: "free"
     }
 
@@ -47,7 +47,7 @@ class Billing(private val act: Activity, private val store: Store, private val t
         })
     }
 
-    /** Opens the Play purchase sheet for the plan ("month", "year" or "pro"). */
+    /** Opens the Play purchase sheet for the plan ("week", "month", "year" or "pro"). */
     fun buy(plan: String) {
         val id = IDS[plan] ?: return
         // Do not take money from someone the server cannot link the purchase to.

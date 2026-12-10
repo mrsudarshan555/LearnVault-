@@ -1,7 +1,8 @@
 /* LearnVault Community v2, Patch-style. Phases 1-6: post types, communities, profiles, projects, tools; post types (discussion, question, poll, showcase), likes, comments, saves, polls. */
 (function(){
-const KIND={discussion:'Discussion',question:'Question',poll:'Poll',showcase:'Showcase'};
-const st={cid:0,tab:'feed',day:'all',nb:0,mb:0,comms:[],wait:0,cur:null,f:'all',k:'discussion',posts:[],ok:false,opts:['',''],prog:30};
+const KIND={discussion:'Discussion',question:'Question',poll:'Poll',showcase:'Showcase',quiz:'Quiz'};
+const kn=n=>n>=1000?(Math.floor(n/100)/10)+'K+':String(n|0);
+const st={qz:[0,1,2].map(()=>({q:'',o:['','','',''],a:0})),cid:0,tab:'feed',day:'all',nb:0,mb:0,comms:[],wait:0,cur:null,f:'all',k:'discussion',posts:[],ok:false,opts:['',''],prog:30};
 const signed=()=>{try{return !!(S.auth&&Android.hasSession())}catch(e){return false}};
 const api=(m,p,b)=>LVSRV.call(m,p,b);
 const me=()=>{try{return Android.myUid()}catch(e){return''}};
@@ -59,15 +60,25 @@ const css=document.createElement('style');css.textContent=`
 .pt-chip{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}.pt-ib svg,.pt-bm svg,.pt-sh svg{display:block}
 .pt-dot{position:absolute;top:6px;right:6px;min-width:18px;height:18px;border-radius:9px;background:#e5484d;color:#fff;font:600 11px/18px var(--sans);text-align:center;padding:0 4px}
 .pt-dot[hidden]{display:none}
+
+.pt-fc{display:inline-flex}.pt-fc>span{margin-left:-9px;border-radius:50%;box-shadow:0 0 0 2px #fbfbfa;line-height:0}.pt-fc>span:first-child{margin-left:0}
+.pt-ft2 button{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}.pt-ft2{flex-wrap:nowrap}.pt-mem{white-space:nowrap;display:inline-flex;align-items:center;gap:8px;font:12.5px var(--sans);color:#777;padding-left:2px}.pt-mem em{font-style:normal}
+.pt-sec{font-family:var(--serif);font-size:20px;color:var(--ink);margin:26px 4px 0}
+.pt-g.qz .pt-pill{margin-top:18px;height:48px}.pt-qp{text-align:center;font:12.5px var(--sans);color:#777;margin-top:12px}
+.pt-qb{margin-top:12px;padding:12px;border-radius:18px;background:var(--chip)}.pt-qb .qq{width:100%;margin-bottom:6px}
+.pt-qb .qo{display:flex;align-items:center;gap:8px;margin-top:6px}.pt-qb .qo input[type=radio]{flex:none;width:18px;height:18px;accent-color:#0b0b0b}.pt-qb .qop{flex:1;min-width:0}
+.qzq{font-family:var(--serif);font-size:21px;line-height:1.25;margin:6px 0 14px}.qzo{display:block;width:100%;text-align:left;padding:13px 14px;border-radius:16px;background:var(--chip);margin-top:8px;font:15px var(--sans);color:var(--ink)}
+.qzo.ok{background:#d9f0e0;color:#14532d}.qzo.bad{background:#fbdcdc;color:#7f1d1d}.qzo.dim{opacity:.55}
 `;document.head.appendChild(css);
 const chip=(k,l,on,a)=>`<button class="pt-chip${on?' on':''}" data-p="${a}:${k}">${l}</button>`;
 function signCard(){return `<div class='pt-card'><div class='pt-t' style='margin:0'>Sign in to join</div><div class='pt-b'>Posts, polls, likes and comments are shared with everyone, so you need a Google sign-in first.</div><div class='pt-ft'><button class='on' data-p='signin'>Sign in with Google</button></div></div>`}
 function composer(){
  const k=st.k;
  return `<div class='pt-card' id='ptc'><div class='pt-chips' style='margin:0 0 4px'>${Object.keys(KIND).map(x=>chip(x,KIND[x],k===x,'kind')).join('')}</div>
- ${commSel()}<input id='ptit' maxlength='80' placeholder='${k==='question'?'Your question':k==='showcase'?'Project name':k==='poll'?'Poll question':'Title'}' autocomplete='off'>
+ ${commSel()}<input id='ptit' maxlength='80' placeholder='${k==='question'?'Your question':k==='showcase'?'Project name':k==='poll'?'Poll question':k==='quiz'?'Quiz title':'Title'}' autocomplete='off'>
  <textarea id='ptxt' rows='3' maxlength='2000' placeholder='${k==='showcase'?'What it does, what is done so far, what is next…':k==='question'?'Explain your problem, add the error if any…':'Write here…'}' style='resize:none'></textarea>
  ${k==='poll'?st.opts.map((o,i)=>`<input class='ptopt' data-i='${i}' maxlength='60' placeholder='Option ${i+1}' value='${esc(o)}'>`).join('')+(st.opts.length<4?`<div class='pt-ft'><button data-p='addopt'>+ Add option</button></div>`:''):''}
+ ${k==='quiz'?st.qz.map((z,i)=>`<div class='pt-qb'><input class='qq' maxlength='240' placeholder='Question ${i+1}' value='${esc(z.q)}'>${z.o.map((o,j)=>`<label class='qo'><input type='radio' name='qa${i}' value='${j}'${z.a===j?' checked':''}><input class='qop' maxlength='80' placeholder='Option ${j+1}${j===0?" (tick the right one)":""}' value='${esc(o)}'></label>`).join('')}</div>`).join('')+(st.qz.length<10?`<div class='pt-ft'><button data-p='addq'>+ Add question</button></div>`:''):''}
  ${k==='showcase'?`<div class='pt-sub' style='margin-top:10px'>Progress: <b id='ptpv'>${st.prog}</b>%</div><input id='ptpr' type='range' min='0' max='100' value='${st.prog}' style='padding:0'><input id='ptlk' maxlength='200' placeholder='Demo or project link (https://…, optional)' autocomplete='off'>`:''}
  <div id='pfname'></div><div class='pt-ft'><button data-a='attach' aria-label='Attach'>📎 File</button><span class='sp'></span><button class='on' id='ptbtn' data-p='post'>Post</button></div>
  <input type='file' id='pfile' hidden accept='image/*,.pdf,.txt,.md,.csv,.json'></div>`}
@@ -103,11 +114,25 @@ function card(p){
  const lb=p.cname&&!st.cid?`<button data-p='opencm:${esc(p.cid)}'>${esc(p.cname)}</button>`:esc(KIND[p.kind]||'Discussion');
  const who=`<button data-p='user:${esc(p.uid)}'>${esc(p.name||'Learner')}</button>`;
  const body=(p.text?`<div class='pt-b'>${esc(p.text)}</div>`:'')+fh+(p.poll?pollHtml(p):'')+(p.kind==='showcase'?`<div class='pt-bar'><i style='width:${p.progress|0}%'></i></div><div class='pt-sub' style='margin-top:4px'>${p.progress|0}% done${p.link?` · <a href='${esc(p.link)}' target='_blank' rel='noopener'>Open demo</a>`:''}</div>`:'');
+ if(p.quiz)return quizCard(p,lb,who);
+ const mem=p.members&&p.members.n>0?`<span class='pt-mem'><span class='pt-fc'>${(p.members.faces||[]).map(f=>`<span>${cav(f.uid,26,f.name,f.photo)}</span>`).join('')}</span><em>${kn(p.members.n)} Member${p.members.n===1?'':'s'}</em></span>`:'';
  return `<div class='pt-g' id='pc${esc(p.id)}'><div class='pt-hd'><button data-p='user:${esc(p.uid)}' style='border:0;background:none;padding:0;flex:none;line-height:0' aria-label='Open profile'>${cav(p.uid,42,p.name,p.photo)}</button><div style='flex:1;min-width:0'><div class='pt-lb'>${lb} · ${p.title?who+' · ':''}${ago(p.at)}</div><div class='pt-ttl2'>${p.title?esc(p.title):`<span class='pt-nm'>${who}</span>`}</div></div><button class='pt-bm${p.saved?' on':''}' data-p='save:${esc(p.id)}' aria-label='Save'>${I('bm')}</button></div>
  ${body?`<div class='pt-in'>${body}</div>`:''}
- <div class='pt-ft2'><button class='${p.liked?'on':''}' data-p='like:${esc(p.id)}'>${p.liked?'♥':'♡'} ${p.likes|0}</button><button data-p='com:${esc(p.id)}'>💬 ${p.ncom|0}</button><span class='sp'></span>${mine?`<button data-p='del:${esc(p.id)}' aria-label='Delete'>🗑</button>`:`<button data-p='more:${esc(p.id)}:${esc(p.uid)}' aria-label='More'>⋯</button>`}<button class='pt-sh' data-p='share:${esc(p.id)}' aria-label='Share'>${I('share')}</button></div></div>`}
+ <div class='pt-ft2'>${mem}<button class='${p.liked?'on':''}' data-p='like:${esc(p.id)}'>${p.liked?'♥':'♡'} ${p.likes|0}</button><button data-p='com:${esc(p.id)}'>💬 ${p.ncom|0}</button><span class='sp'></span>${mine?`<button data-p='del:${esc(p.id)}' aria-label='Delete'>🗑</button>`:`<button data-p='more:${esc(p.id)}:${esc(p.uid)}' aria-label='More'>⋯</button>`}<button class='pt-sh' data-p='share:${esc(p.id)}' aria-label='Share'>${I('share')}</button></div></div>`}
+function quizCard(p,lb,who){const q=p.quiz,mine=p.uid===me();
+ return `<div class='pt-g qz' id='pc${esc(p.id)}'><div class='pt-hd'><button data-p='user:${esc(p.uid)}' style='border:0;background:none;padding:0;flex:none;line-height:0' aria-label='Open profile'>${cav(p.uid,42,p.name,p.photo)}</button><div style='flex:1;min-width:0'><div class='pt-lb'>${q.n} Questions · ${who}${p.cname&&!st.cid?' · '+esc(p.cname):''}</div><div class='pt-ttl2'>${esc(p.title||'Quiz')}</div></div>${mine?`<button data-p='del:${esc(p.id)}' aria-label='Delete' style='width:36px;height:36px;border-radius:50%;color:#777'>🗑</button>`:`<button data-p='more:${esc(p.id)}:${esc(p.uid)}' aria-label='More' style='width:36px;height:36px;border-radius:50%;color:#777;font-size:20px'>⋮</button>`}</div>
+ <button class='pt-pill' data-p='play:${esc(p.id)}'>${q.mine>=0?'Play again · best '+q.mine+'%':'Play Now'}</button>${q.plays>0?`<div class='pt-qp'>${kn(q.plays)} play${q.plays===1?'':'s'}</div>`:''}</div>`}
+let QZ=null;
+function qzPaint(){const e=$('#qzb');if(!e||!QZ)return;const p=QZ.p,qs=p.quiz.qs;
+ if(QZ.i>=qs.length){const pc=Math.round(QZ.sc*100/qs.length);e.innerHTML=`<div class='serif' style='font-size:26px'>${pc}%</div><div class='pt-sub' style='margin:6px 0 4px'>${QZ.sc} of ${qs.length} right</div>`;return}
+ const z=qs[QZ.i];e.innerHTML=`<div class='pt-sub'>Question ${QZ.i+1} of ${qs.length}</div><div class='qzq'>${esc(z.q)}</div>${z.o.map((o,j)=>{const c=QZ.pick<0?'':j===z.a?' ok':j===QZ.pick?' bad':' dim';return `<button class='qzo${c}' data-p='qpick:${j}'>${esc(o)}</button>`}).join('')}${QZ.pick>=0?`<button class='pt-pill' data-p='qnext' style='margin-top:14px'>${QZ.i+1>=qs.length?'See result':'Next'}</button>`:''}`}
+function openQuiz(p){QZ={p,i:0,sc:0,pick:-1};sheet(`<div id='qzb'></div>`);qzPaint()}
+async function qzNext(){const qs=QZ.p.quiz.qs;QZ.i++;QZ.pick=-1;qzPaint();
+ if(QZ.i>=qs.length){const pc=Math.round(QZ.sc*100/qs.length),p=QZ.p;try{const r=await api('POST','/community/quiz/play',{id:p.id,score:pc});upd(p.id,x=>{x.quiz.plays=r.plays|0;x.quiz.mine=pc})}catch(e){}}}
+function readQz(){return [...document.querySelectorAll('.pt-qb')].map(b=>{const c=b.querySelector('input[type=radio]:checked');return{q:b.querySelector('.qq').value.trim(),o:[...b.querySelectorAll('.qop')].map(i=>i.value.trim()),a:c?+c.value:0}})}
 function paintList(){const l=$('#ptl');if(!l)return;const v=st.day==='all'?st.posts:st.posts.filter(p=>dayOf(p.at)===+st.day);
- l.innerHTML=v.length?v.map(card).join(''):`<div class='pt-g'><div class='pt-sub'>${st.ok?(st.day!=='all'?'No posts on this day.':st.f==='saved'?'Nothing saved yet.':'No posts yet. Be the first to share.'):'Loading…'}</div></div>`;if(typeof cmLoadImgs==='function')cmLoadImgs()}
+ const _n=v.filter(x=>!x.quiz),_q=v.filter(x=>x.quiz).sort((a,b)=>(b.quiz.plays|0)-(a.quiz.plays|0));
+ l.innerHTML=v.length?_n.map(card).join('')+(_q.length?`<div class='pt-sec'>Popular Quizzes</div>`+_q.map(card).join(''):''):`<div class='pt-g'><div class='pt-sub'>${st.ok?(st.day!=='all'?'No posts on this day.':st.f==='saved'?'Nothing saved yet.':'No posts yet. Be the first to share.'):'Loading…'}</div></div>`;if(typeof cmLoadImgs==='function')cmLoadImgs()}
 function build(){const f=$('#feed');if(!f)return;
  if(!signed()){f.innerHTML=signCard();return}
  const T={proj:'Projects',champ:'Champions',tools:'Tools'};
@@ -195,10 +220,11 @@ async function doPost(){const ti=($('#ptit')||{}).value.trim(),t=($('#ptxt')||{}
  if(!t&&!ti&&!FILE){toast('Write something first');return}
  const body={kind:k,title:ti||t.split('\n')[0].slice(0,50),text:t};body.cid=st.cid||(+(($('#ptcs')||{}).value))||0;
  if(k==='poll'){const o=[...document.querySelectorAll('.ptopt')].map(x=>x.value.trim()).filter(Boolean);if(o.length<2){toast('Add at least 2 options');return}body.poll=o}
+ if(k==='quiz'){const qz=readQz().map(z=>{const o=[];let a=-1;z.o.forEach((t,j)=>{if(t){if(j===z.a)a=o.length;o.push(t)}});return{q:z.q,o,a}}).filter(z=>z.q&&z.o.length>=2&&z.a>=0);if(qz.length<3){toast('Add at least 3 complete questions, each with the right option ticked');return}body.quiz=qz}
  if(k==='showcase'){body.progress=+($('#ptpr')||{}).value||0;body.link=($('#ptlk')||{}).value.trim()}
  const b=$('#ptbtn');b.disabled=true;
  try{if(FILE){try{body.file=await cmPrepFile(FILE)}catch(e){toast(typeof e==='string'?e:'Could not read the file');b.disabled=false;return}}
-  await api('POST','/community/post',body);FILE=null;st.opts=['',''];st.prog=30;toast('Posted');$('#dlg').classList.remove('open');showFile();st.f='all';await load()}
+  await api('POST','/community/post',body);FILE=null;st.opts=['',''];st.prog=30;st.qz=[0,1,2].map(()=>({q:'',o:['','','',''],a:0}));toast('Posted');$('#dlg').classList.remove('open');showFile();st.f='all';await load()}
  catch(e){const er=e&&e.body&&e.body.error;toast(er==='not_member'?'Join this community first':er==='daily_limit'?'Daily post limit reached':er==='file_too_big'?'File is too big (max 700 KB)':'Could not post, try again')}
  const b2=$('#ptbtn');if(b2)b2.disabled=false}
 /* Phase 3: profile, follow, notifications. Phase 4: project pages, tools. */
@@ -366,6 +392,10 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-p]')
  try{
  if(a==='flt'){st.f=id;chips();st.ok=false;paintList();load()}
  else if(a==='kind'){st.k=id;$('#ptcw').innerHTML=composer()}
+ else if(a==='addq'){st.qz=readQz();st.qz.push({q:'',o:['','','',''],a:0});$('#ptcw').innerHTML=composer()}
+ else if(a==='play'){const p=st.posts.find(x=>x.id===id);if(p&&p.quiz)openQuiz(p)}
+ else if(a==='qpick'){if(QZ&&QZ.pick<0){QZ.pick=+id;if(QZ.p.quiz.qs[QZ.i].a===QZ.pick)QZ.sc++;qzPaint()}}
+ else if(a==='qnext'){if(QZ)qzNext()}
  else if(a==='addopt'){st.opts=[...document.querySelectorAll('.ptopt')].map(i=>i.value);if(st.opts.length<4)st.opts.push('');$('#ptcw').innerHTML=composer()}
  else if(a==='post')doPost();
  else if(a==='tab'){$('#dlg').classList.remove('open');st.tab=id;st.cid=0;st.cur=null;st.f='all';build()}

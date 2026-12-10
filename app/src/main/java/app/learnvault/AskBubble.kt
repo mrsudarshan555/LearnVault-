@@ -66,6 +66,9 @@ class AskBubbleService : Service() {
         @Volatile var inst: AskBubbleService? = null
         /** A feature the learner asked for before the talk was connected: "cam" or "screen". Started as soon as it is live. */
         @Volatile var pending = ""
+        /** v4.118: true while the learner is inside the LearnVault app. The floating circle and its bars stay hidden then and appear by themselves the moment the app is left. */
+        @Volatile var appFront = false
+        fun setFront(front: Boolean) { appFront = front; try { inst?.let { s -> s.main.post { s.applyFront() } } } catch (_: Throwable) { } }
         const val ACTION_TOOL = "app.learnvault.BUBBLE_TOOL"
         /** Sent by AskStartActivity after the learner allowed the camera / the screen capture. */
         const val ACTION_CAM = "app.learnvault.ASK_CAM"
@@ -414,7 +417,7 @@ class AskBubbleService : Service() {
     private fun greet() {
         if (greeted) return
         greeted = true
-        main.postDelayed({ try { live?.sendText("The learner just tapped you. Say hello in one short, warm, casual Hinglish sentence and ask what they want to know or revise.") } catch (_: Exception) { } }, 500)
+        main.postDelayed({ try { live?.sendText("The learner just tapped you. Say hello in one short, warm, casual sentence, in the language the learner chose (or the language of their phone if none is chosen), and ask what they want to know or revise.") } catch (_: Exception) { } }, 500)
     }
 
     /** After an error: close the old connection and open a new one. */
@@ -477,6 +480,7 @@ class AskBubbleService : Service() {
         lp.x = x0; lp.y = y0
         bubbleLp = lp
         try { wm?.addView(box, lp) } catch (e: Exception) { Toast.makeText(applicationContext, "Could not show ${Ai.NAME} over other apps", Toast.LENGTH_LONG).show(); shutdown(); return }
+        applyFront()
 
         d.scaleX = 0.4f; d.scaleY = 0.4f
         val an = ValueAnimator.ofFloat(0f, 1f)
@@ -551,8 +555,15 @@ class AskBubbleService : Service() {
     private val RED = Color.parseColor("#E5484D")
     private val GLASS = Color.parseColor("#33FFFFFF")
 
-    private fun addWin(v: View, lp: WindowManager.LayoutParams): Boolean = try { wm?.addView(v, lp); true } catch (_: Exception) { false }
-    private fun removeWin(v: View?) { try { if (v != null && v.isAttachedToWindow) wm?.removeViewImmediate(v) } catch (_: Exception) { } }
+    private val extraWins = ArrayList<View>()
+    /** Hides every floating window while the app is open; shows them when the app is left. */
+    private fun applyFront() {
+        val vis = if (appFront) View.INVISIBLE else View.VISIBLE
+        try { bubble?.visibility = vis } catch (_: Throwable) { }
+        for (w in ArrayList(extraWins)) { try { w.visibility = vis } catch (_: Throwable) { } }
+    }
+    private fun addWin(v: View, lp: WindowManager.LayoutParams): Boolean = try { wm?.addView(v, lp); extraWins.add(v); if (appFront) v.visibility = View.INVISIBLE; true } catch (_: Exception) { false }
+    private fun removeWin(v: View?) { try { if (v != null) extraWins.remove(v); if (v != null && v.isAttachedToWindow) wm?.removeViewImmediate(v) } catch (_: Exception) { } }
 
     private fun iconBtn(res: Int, size: Int = 44, bg: Int = GLASS, click: () -> Unit): ImageView {
         val b = ImageView(this)
@@ -576,14 +587,14 @@ class AskBubbleService : Service() {
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
-        row.setPadding(dp(10), dp(8), dp(10), dp(8))
-        row.background = GradientDrawable().apply { setColor(Color.parseColor("#F2161619")); cornerRadius = dp(32).toFloat(); setStroke(dp(1), Color.parseColor("#33FFFFFF")) }
+        row.setPadding(dp(12), dp(10), dp(12), dp(10))
+        row.background = GradientDrawable().apply { setColor(Color.parseColor("#F0141418")); cornerRadius = dp(40).toFloat(); setStroke(dp(1), Color.parseColor("#2AFFFFFF")) }
         val cam = iconBtn(R.drawable.ov_video, bg = if (camFeed != null) ORANGE else GLASS) { toggleCamera() }
         val scr = iconBtn(R.drawable.ov_screen, bg = if (screenFeed != null) RED else GLASS) { toggleScreen() }
         val mic = iconBtn(if (live?.muted == true) R.drawable.ov_mic_off else R.drawable.ov_mic, bg = if (live?.muted == true) RED else GLASS) { toggleMute() }
         val kb = iconBtn(R.drawable.ov_keyboard) { showType() }
-        val x = iconBtn(R.drawable.ov_close, 48, Color.parseColor("#4DFFFFFF")) { shutdown() }
-        val gap = { LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(10) } }
+        val x = iconBtn(R.drawable.ov_close, 48, Color.parseColor("#E5484D")) { shutdown() }
+        val gap = { LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginEnd = dp(10) } }
         row.addView(cam, gap()); row.addView(scr, gap())
         row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         row.addView(mic, gap()); row.addView(kb, gap())
@@ -595,7 +606,11 @@ class AskBubbleService : Service() {
         if (!addWin(row, lp)) return
         bar = row
         row.alpha = 0f; row.translationY = dp(60).toFloat()
-        row.animate().alpha(1f).translationY(0f).setDuration(220).setInterpolator(OvershootInterpolator(0.9f)).start()
+        row.animate().alpha(1f).translationY(0f).setDuration(260).setInterpolator(OvershootInterpolator(1.0f)).start()
+        row.elevation = dp(12).toFloat()
+        // the buttons pop in one after the other
+        var k = 0
+        for (i in 0 until row.childCount) { val c = row.getChildAt(i); if (c is ImageView) { c.scaleX = 0.5f; c.scaleY = 0.5f; c.alpha = 0f; c.animate().scaleX(1f).scaleY(1f).alpha(1f).setStartDelay(60L + 40L * k).setDuration(220).setInterpolator(OvershootInterpolator(1.4f)).start(); k++ } }
         moveCaps()
         camCard?.let { moveCam() }
     }
@@ -603,7 +618,7 @@ class AskBubbleService : Service() {
     private fun hideBar() {
         val b = bar ?: return
         bar = null; barMic = null; barCam = null; barScr = null
-        removeWin(b)
+        try { b.animate().alpha(0f).translationY(dp(40).toFloat()).setDuration(160).withEndAction { removeWin(b) }.start() } catch (_: Throwable) { removeWin(b) }
         moveCaps()
         camCard?.let { moveCam() }
     }
@@ -688,7 +703,7 @@ class AskBubbleService : Service() {
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
         row.setPadding(dp(18), dp(6), dp(8), dp(6))
-        row.background = GradientDrawable().apply { setColor(Color.parseColor("#F2161619")); cornerRadius = dp(32).toFloat(); setStroke(dp(1), Color.parseColor("#33FFFFFF")) }
+        row.background = GradientDrawable().apply { setColor(Color.parseColor("#F0141418")); cornerRadius = dp(40).toFloat(); setStroke(dp(1), Color.parseColor("#2AFFFFFF")) }
         val et = EditText(this)
         et.hint = "Type to ${Ai.NAME}…"
         et.setHintTextColor(Color.parseColor("#99FFFFFF"))
@@ -848,7 +863,21 @@ class AskBubbleService : Service() {
 
     // ---------- stop ----------
 
+    private var leaving = false
+    /** v4.109: the orb shrinks and fades away (about a quarter of a second) before the service really stops. */
     private fun shutdown() {
+        if (closing || leaving) return
+        val b = bubble
+        if (b == null || !b.isAttachedToWindow) { shutdownNow(); return }
+        leaving = true
+        try { hideType(); hideBar(); hideCaps(); live?.stop() } catch (_: Throwable) { }
+        try {
+            b.animate().alpha(0f).scaleX(0.4f).scaleY(0.4f).translationY(dp(36).toFloat()).setDuration(240)
+                .setInterpolator(android.view.animation.AccelerateInterpolator()).withEndAction { shutdownNow() }.start()
+        } catch (_: Throwable) { shutdownNow() }
+    }
+
+    private fun shutdownNow() {
         if (closing) return
         closing = true
         chatClose()

@@ -1,4 +1,3 @@
-import java.net.URL
 
 plugins {
     id("com.android.application")
@@ -13,7 +12,7 @@ android {
         targetSdk = 36
         // versionCode goes up by itself on every GitHub build (run number), so every new APK installs over the old one as an update.
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
-        versionName = "4.108"
+        versionName = "4.118"
         // Vosk and JNA ship native libraries for 4 processor types. Phones need only these two: this cuts the app by about half.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
@@ -85,19 +84,4 @@ dependencies {
 }
 
 // The speech model is NOT packed into the app any more (that was 40 MB of the APK): the learner's language model downloads on demand (see Models in Transcriber.kt).
-// The PDF title font (Instrument Serif, the same one the page uses for titles) is fetched at BUILD time too.
-// If it cannot be fetched the PDF title simply uses the phone's serif font.
-val titleFont = layout.projectDirectory.file("src/main/assets/fonts/InstrumentSerif-Regular.ttf").asFile
-tasks.register("fetchTitleFont") {
-    outputs.file(titleFont)
-    doLast {
-        if (titleFont.exists() && titleFont.length() > 20_000L) return@doLast
-        try {
-            titleFont.parentFile.mkdirs()
-            val tmp = File(titleFont.path + ".part")
-            URL("https://github.com/google/fonts/raw/main/ofl/instrumentserif/InstrumentSerif-Regular.ttf").openStream().use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
-            if (tmp.length() > 20_000L) tmp.renameTo(titleFont) else tmp.delete()
-        } catch (e: Exception) { println("WARNING: could not fetch the title font (" + e.message + "). PDF titles will use the phone's serif font.") }
-    }
-}
-tasks.matching { it.name == "preBuild" }.configureEach { dependsOn("fetchTitleFont") }
+// v4.115: no unused title font in assets. PDF headings use the two Noto Serif files that are actually embedded by Exporter.kt.

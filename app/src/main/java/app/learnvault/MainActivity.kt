@@ -2,6 +2,7 @@ package app.learnvault
 
 import android.annotation.SuppressLint
 import android.Manifest
+import android.app.KeyguardManager
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -133,6 +134,10 @@ class MainActivity : AppCompatActivity() {
     private var pdfFile: File? = null
     private val pdfPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) loadPdf(uri) }
     private val restorePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) restoreFrom(uri) else js("toast('No file chosen')") }
+    /** Phase 8 app lock: Android's own confirm-credential screen (fingerprint, face or phone PIN). */
+    private val keyguardAuth = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        js("window.p8BioResult&&p8BioResult(" + (r.resultCode == android.app.Activity.RESULT_OK) + ")")
+    }
 
     /** Reads at most [max] bytes; throws instead of filling memory with an unexpected huge file. */
     private fun readAtMost(input: InputStream, max: Long): ByteArray {
@@ -282,6 +287,7 @@ class MainActivity : AppCompatActivity() {
 
     // ---------- live voice talk + photos ----------
     private var live: LiveSession? = null
+    private var handedToBubble = false
     private var liveCtx = ""
     private var imgMode = "live"          // live = send to the talk, note = turn into a note
     private var camUri: Uri? = null
@@ -333,6 +339,7 @@ class MainActivity : AppCompatActivity() {
         override fun onTurnEnd() { js("window.lvLiveTurn&&lvLiveTurn()") }
         override fun onTool(id: String, name: String, args: JSONObject) {
             if (Connectors.handles(name)) { io.execute { val r = Connectors.run(applicationContext, name, args); try { live?.sendToolResult(id, name, r) } catch (_: Exception) { } }; return }
+            if (P8Tools.handles(name)) { io.execute { val r = P8Tools.run(applicationContext, store.key, name, args); try { live?.sendToolResult(id, name, r) } catch (_: Exception) { } }; return }
             js("window.lvLiveTool&&lvLiveTool(" + q(id) + "," + q(name) + "," + q(args.toString()) + ")")
         }
         override fun onLevel(level: Float, speaking: Boolean) { js("window.lvLiveLevel&&lvLiveLevel(" + level + "," + speaking + ")") }
@@ -353,11 +360,21 @@ class MainActivity : AppCompatActivity() {
         s?.stop()
     }
 
+    override fun onStart() {
+        super.onStart()
+        AskBubbleService.setFront(true)      // v4.118: inside the app the floating circle is hidden
+    }
+
     override fun onStop() {
         super.onStop()
+        if (!isChangingConfigurations) AskBubbleService.setFront(false)      // v4.118: app left, the floating circle shows by itself
         // leaving the app (or locking the phone) ends the talk; opening the photo picker does not.
         // The page reconnects by itself in onResume (lvResume) or when the person taps the circle
-        if (!pickingImage && live != null) stopLive()
+        if (!pickingImage && live != null) {
+            stopLive()
+            // v4.109: the talk was started inside the app and the learner now leaves: carry on as the floating circle
+            if (canOverlay() && store.key.isNotBlank() && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED && !isChangingConfigurations) { handedToBubble = true; startBubble() }
+        }
     }
 
     /** Photo -> small JPEG (right way up). */
@@ -435,6 +452,8 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = Store(applicationContext)
+        try { Ai.warmUp() } catch (e: Throwable) { }   // open the connection to the server and Google right away
+        try { if (store.key.isNotBlank()) LiveSession.warm(store.key) } catch (e: Throwable) { }   // and the voice (WebSocket) client too
         try { Alarms.scheduleNext(applicationContext); StudyPlan.scheduleNext(applicationContext); AlarmVoice.prepareAsync(applicationContext) } catch (e: Throwable) { }
         // unpack the speech model that came inside the app, quietly, so tracking starts at once
         Thread { try { if (Models.bundled(applicationContext, store.speechLang)) Models.ensure(applicationContext, store.speechLang) { _, _, _ -> } } catch (e: Throwable) { } }.start()
@@ -632,6 +651,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // coming back: the floating circle that took over when we left closes, the in-app talk is used again
+        if (handedToBubble) { handedToBubble = false; try { startService(Intent(applicationContext, AskBubbleService::class.java).setAction(AskBubbleService.ACTION_CLOSE)) } catch (_: Throwable) { } }
+        try { Ai.warmUp(); if (store.key.isNotBlank()) LiveSession.warm(store.key) } catch (e: Throwable) { }   // back in the app: keep the connection warm
         try { BuddyWidget.opened(this) } catch (e: Throwable) { }
         if (!billingSynced && store.session.isNotBlank()) { billingSynced = true; try { billing().restore(true) } catch (e: Throwable) { } }
         LockCover.hide()
@@ -786,6 +808,11 @@ class MainActivity : AppCompatActivity() {
 
     /** Share-to-Learn: a link shared from YouTube/Instagram/etc. is counted as one item. */
     private fun handleIntent(i: Intent?) {
+        // v4.109: an old widget/share intent must never run again. When the phone re-opens the app from Recents, or the screen is
+        // made again after the phone stopped it, Android hands back the ORIGINAL launch intent, which used to open the AI by itself.
+        if (i != null && (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) { i.action = null; return }
+        if (i != null && i.getBooleanExtra("lv_done", false)) { i.action = null; return }
+        i?.putExtra("lv_done", true)
         // a tool the floating Saathi (opened from the widget) wants run by the page
         if (i != null && i.action == AskBubbleService.ACTION_TOOL) {
             val tid = i.getStringExtra("tid") ?: ""
@@ -795,6 +822,15 @@ class MainActivity : AppCompatActivity() {
             i.action = null
             if (!trusted) return
             bubbleToolId = tid
+            if (P8Tools.handles(tn)) {
+                val args = try { JSONObject(ta) } catch (e: Exception) { JSONObject() }
+                io.execute {
+                    val r = P8Tools.run(applicationContext, store.key, tn, args)
+                    try { (AskBubbleService.liveRef ?: live)?.sendToolResult(tid, tn, r) } catch (_: Exception) { }
+                    if (tid == bubbleToolId) bubbleToolId = ""
+                }
+                return
+            }
             js("window.lvLiveTool&&lvLiveTool(" + JSONObject.quote(tid) + "," + JSONObject.quote(tn) + "," + JSONObject.quote(ta) + ")")
             return
         }
@@ -850,7 +886,7 @@ class MainActivity : AppCompatActivity() {
     private fun netIsOk(): Boolean = try {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val c = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
-        c != null && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        c != null && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)   // Wi-Fi or mobile, either works; "validated" is not required (it is often false on a Wi-Fi that works)
     } catch (e: Throwable) { true }
 
     private fun onWifi(): Boolean = try {
@@ -1043,7 +1079,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 // the red / green bar at the top of the app follows the real state of the internet, not just "Wi-Fi is connected"
                 override fun onCapabilitiesChanged(network: android.net.Network, caps: NetworkCapabilities) {
-                    val ok = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    val ok = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                     js("window.lvNet&&lvNet(" + ok + ")")
                 }
                 override fun onLost(network: android.net.Network) { js("window.lvNet&&lvNet(false)") }
@@ -1493,7 +1529,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun focusSchedSet(json: String): String = FocusSched.set(applicationContext, json) ?: "ok"
 
         // ---- Read an AI answer aloud, or send it to another app ----
-        @JavascriptInterface fun speakText(t: String) { try { Speaker.speak(applicationContext, t) } catch (e: Throwable) { } }
+        @JavascriptInterface fun speakText(t: String) { try { Speaker.onEnd = { js("window.lvSpeakEnd&&lvSpeakEnd()") }; Speaker.onFail = { why -> js("window.lvSpeakFail&&lvSpeakFail(" + JSONObject.quote(why) + ")") }; Speaker.speak(applicationContext, t) } catch (e: Throwable) { } }
         @JavascriptInterface fun stopSpeak() { try { Speaker.stop() } catch (e: Throwable) { } }
         @JavascriptInterface fun shareText(t: String) {
             runOnUiThread {
@@ -1502,6 +1538,63 @@ class MainActivity : AppCompatActivity() {
                     startActivity(Intent.createChooser(i, "Send").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 } catch (e: Throwable) { }
             }
+        }
+
+        // ---- Phase 8: app lock, phone actions and Do Not Disturb ----
+        /** Shows Android's own confirm screen. The page gets true/false through p8BioResult. */
+        @JavascriptInterface fun confirmDeviceCredential() {
+            runOnUiThread {
+                try {
+                    val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+                    if (!km.isDeviceSecure) { js("window.p8BioResult&&p8BioResult(true)"); return@runOnUiThread }
+                    val i = km.createConfirmDeviceCredentialIntent("LearnVault is locked", "Confirm it is you to open your notes")
+                    if (i != null) keyguardAuth.launch(i) else js("window.p8BioResult&&p8BioResult(true)")
+                } catch (e: Throwable) { js("window.p8BioResult&&p8BioResult(true)") }
+            }
+        }
+
+        /** A contact name or a number becomes one dial target. The page already asked the learner to confirm. */
+        private fun phoneTarget(q: String): String? {
+            val t = q.trim()
+            if (t.isEmpty()) return null
+            val digits = t.filter { it.isDigit() }
+            if (digits.length >= 3 && t.none { it.isLetter() }) return t
+            val hit = try { LockCall.findContacts(applicationContext, t).firstOrNull() } catch (e: Throwable) { null }
+            return hit?.number
+        }
+
+        @JavascriptInterface fun callNumber(q: String): String {
+            val target = phoneTarget(q) ?: return "No saved contact matches that name. Say the full name or the number."
+            val err = try { LockCall.dial(applicationContext, target) } catch (e: Throwable) { "The call could not be placed." }
+            return err ?: "ok"
+        }
+
+        @JavascriptInterface fun sendSms(to: String, text: String): String {
+            val target = phoneTarget(to) ?: return "No saved contact matches that name. Say the full name or the number."
+            return try {
+                runOnUiThread {
+                    val i = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(target)))
+                        .putExtra("sms_body", text.take(2000))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(i)
+                }
+                "ok"
+            } catch (e: Throwable) { "The message app could not open." }
+        }
+
+        @JavascriptInterface fun setDnd(on: Boolean): String {
+            return try {
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                if (!nm.isNotificationPolicyAccessGranted) {
+                    runOnUiThread {
+                        try { startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Throwable) { }
+                        js("toast('Allow notification access once, then ask again')")
+                    }
+                    return "needs access"
+                }
+                nm.setInterruptionFilter(if (on) android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY else android.app.NotificationManager.INTERRUPTION_FILTER_ALL)
+                "ok"
+            } catch (e: Throwable) { "Android did not allow Do Not Disturb." }
         }
 
         // ---- Daily app limits (AppLimits) ----
@@ -1794,7 +1887,7 @@ class MainActivity : AppCompatActivity() {
             if (store.key.isBlank()) return "nokey"
             if (!networkOk()) return "wifi"
             liveCtx = ctxJson
-            val bubble = this@MainActivity.canOverlay()      // floating Saathi: stays on in every screen until the learner stops it
+            val bubble = false      // v4.109: started inside the app = no floating circle. It appears only when the learner leaves the app (see onStop)
             runOnUiThread {
                 val mic = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                 if (bubble) { if (mic) startBubble() else bubbleMicPerm.launch(Manifest.permission.RECORD_AUDIO) }

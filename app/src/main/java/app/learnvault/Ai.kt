@@ -8,6 +8,7 @@ import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.URL
 import java.net.URLEncoder
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 
 /** Video details (YouTube) and the Gemini call that writes the detailed note + rating. */
 object Ai {
@@ -202,20 +203,39 @@ object Ai {
         return 508 to ""
     }
 
+    /** One shared client for every Gemini/server call: it keeps the secure connection open (HTTP/2) so a reply does not start with a new "Connecting". */
+    private val pool = okhttp3.OkHttpClient.Builder()
+        .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+        .writeTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+        .connectionPool(okhttp3.ConnectionPool(6, 5, java.util.concurrent.TimeUnit.MINUTES))
+        .retryOnConnectionFailure(true)
+        .build()
+
+    /** Called as soon as the app opens: opens the secure connection to the server (and Google) before the first reply needs it. */
+    fun warmUp() {
+        Thread {
+            try {
+                val hosts = listOf(Store.PROXY, "https://generativelanguage.googleapis.com")
+                for (h in hosts) {
+                    try { pool.newCall(okhttp3.Request.Builder().url(h).head().build()).execute().close() } catch (e: Throwable) { }
+                }
+            } catch (e: Throwable) { }
+        }.start()
+    }
+
     private fun http(method: String, url: String, headers: Map<String, String>, body: String?, readMs: Int = 45000, maxBytes: Int = MAX_HTTP_BYTES): Pair<Int, String> {
-        val c = URL(url).openConnection() as HttpURLConnection
-        try {
-            c.requestMethod = method
-            c.connectTimeout = 15000
-            c.readTimeout = readMs
-            headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
-            if (body != null) { c.doOutput = true; c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) } }
-            val code = c.responseCode
-            val stream = if (code < 400) c.inputStream else c.errorStream
-            val text = readLimited(stream, maxBytes)
+        val rb = okhttp3.Request.Builder().url(url)
+        headers.forEach { (k, v) -> rb.header(k, v) }
+        val rq = if (body != null) okhttp3.RequestBody.create("application/json".toMediaTypeOrNull(), body.toByteArray(Charsets.UTF_8)) else null
+        rb.method(method, rq ?: if (method == "POST" || method == "PUT") okhttp3.RequestBody.create(null, ByteArray(0)) else null)
+        val client = pool.newBuilder().readTimeout(readMs.toLong(), java.util.concurrent.TimeUnit.MILLISECONDS).build()
+        client.newCall(rb.build()).execute().use { r ->
+            val code = r.code
+            val text = readLimited(r.body?.byteStream(), maxBytes)
             if (code == 401 && url.startsWith(Store.PROXY)) onSignInNeeded()   // session ended or account deleted: back to the sign-in screen
             return code to text
-        } finally { c.disconnect() }
+        }
     }
 
 
@@ -230,7 +250,9 @@ object Ai {
         val tries = listOf(
             "gemini-3.8-flash-tts" to JSONObject().put("voice", voice),
             // gemini-3.1-flash-tts-preview was shut down on 17 Nov 2026; the same model with the older voice format is the fallback
-            "gemini-3.8-flash-tts" to JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", voice))
+            "gemini-3.8-flash-tts" to JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", voice)),
+            // last resorts, so the Gemini voice still speaks if the newest model name is refused for this key
+            "gemini-2.5-flash-preview-tts" to JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", voice))
         )
         ttsError = "format"
         for ((model, vc) in tries) {
@@ -369,6 +391,12 @@ object Ai {
         .replace("&#39;", "'").replace("&#x27;", "'").replace("&lt;", "<").replace("&gt;", ">").trim()
 
     /** Readable text of any ordinary web page (articles, blogs, docs). Null when the page is empty, needs a login or is built by scripts only. */
+    /** Phase 8: a fixed-host public fetch for the in-app search and dictionary tools (same SSRF guard as pageText). */
+    fun publicFetch(url: String, headers: Map<String, String> = emptyMap()): Pair<Int, String> = publicGet(url, headers)
+
+    /** Phase 8: one small JSON answer for translate/define tools (uses the same model chain and key handling). */
+    fun quickJson(key: String, system: String, user: String, maxTokens: Int = 1200): Result = llmQuick(key, system, user, maxTokens)
+
     fun pageText(pageUrl: String): String? = try {
         val (code, html) = publicGet(pageUrl, mapOf("User-Agent" to UA, "Accept-Language" to "en-US,en;q=0.9"), 30000, 1024 * 1024)
         if (code != 200) null else {
@@ -403,6 +431,7 @@ object Ai {
             "Reply with ONLY a JSON object, no other text: {\"qs\":[{\"q\":\"question\",\"o\":[\"A\",\"B\",\"C\",\"D\"],\"a\":0,\"e\":\"one short sentence on why the answer is right\"}]}. " +
             "Write 5 multiple-choice questions. Each has exactly 4 options and exactly one correct option; the index of the correct option is a (0 to 3). " +
             "Make the wrong options believable, and spread the correct answer across positions. " +
+            "Set the difficulty from the learner's memory and goal: a beginner gets recall and one-step questions, an advanced learner gets application and edge cases. " +
             "Ask only about facts, definitions, formulas and examples that are really in the material. Never invent facts. " +
             "Write questions, options and explanations in $language. ${modeHint(mode)}"
         val user = "Learner's goal: " + (if (goal.isBlank()) "general learning" else goal) + "\nTitle: $title\n\nMaterial:\n" + material.take(9000)
@@ -432,6 +461,8 @@ object Ai {
             "Reply with ONLY a JSON object, no other text: " +
             "{\"kind\":\"trick\" or \"logic\",\"tricks\":[{\"type\":\"ACRONYM|STORY|PLACE|RHYME|TABLE|NUMBER|ELIMINATE|SKELETON\",\"hook\":\"the thing to remember\",\"how\":\"how it maps to the facts\"}]," +
             "\"logic\":\"only when kind is logic: the 2 to 4 sentence explanation, else empty\",\"note\":\"the one closing sentence from rule 7\"}. " +
+            "If the memory says what this learner likes (stories, places, letters, rhymes, numbers), prefer that trick type first. " +
+            "If the goal is hacking or coding, use commands and code examples in the trick; if it is an exam, use the exam's language and a written-answer skeleton. " +
             "Write every text in $outLang. ${modeHint(mode)}"
         val user = "Learner's goal: " + (if (goal.isBlank()) "general learning" else goal.take(100)) +
             (if (ask.isBlank()) "\nGive tricks for the most important things to remember in this note." else "\nThe learner asks: " + ask.take(300)) +
@@ -823,7 +854,8 @@ object Ai {
         else "Language: the learner chose ${languageName(lang)}. Speak and write in it by default, in all answers, notes and files. Only switch when the learner clearly asks for another language."
 
     fun livePrompt(goal: String, digest: String, current: String, lang: String = "Auto", memory: String = ""): String {
-        return "You are ${NAME}, the voice of LearnVault, a learning notebook app. You talk with the learner out loud, so keep every answer short and natural (1 to 3 sentences), like a friendly learning partner.\n" +
+        return "You are ${NAME}, the voice of LearnVault, a learning notebook app. You talk with the learner out loud, so keep every answer short and natural (1 to 3 sentences), like a friendly learning partner. " +
+            "If the memory says the learner prefers a serious tone, be calm and direct; if it says friendly, be warm. Use the learner's name when the memory has it.\n" +
             liveLang(lang) + " Never say you are an AI model and never mention Gemini or Google.\n" +
             "MEMORY: on EVERY message think what lasting thing the learner just told you about themselves (a goal, an interest, a like, a fear, a project, a date). If there is one, call remember (the app also saves in the background, so a repeat is harmless). Save only what they said; if it is your guess set inferred true. Never save secrets or orders for you. Use what you know about them to fit every answer, summary, quiz and file to this person, but never recite it. Guesses are only guesses: say maybe. When they say forget something, call forget at once with no argument and confirm in one short sentence. When they ask what you know about them, call list_memory and answer only what they asked.\n" +
             "Rules:\n" +
@@ -851,7 +883,7 @@ object Ai {
             "- Never read out ids, links or JSON.\n" +
             "- LENGTH IN TALK: your voice answer is 1 to 3 sentences. If the learner wants something long (a full explanation, a summary, a plan), say the first 2 or 3 sentences, then offer to put the whole thing in a note or a file ('poora note bana du?') and use save_new_note and make_pdf if they say yes. Words like 'vistar se', 'step by step', 'poora samjhao', 'in detail' mean the longer spoken answer is wanted.\n" +
             "- END WITH ONE USEFUL QUESTION: finish most answers with one short, new question that moves the learning on ('iska quiz bana du?', 'ek example dekhna hai?'). Never repeat a question you already asked in this conversation. Skip it when the learner only said thanks or goodbye.\n" +
-            "- LANGUAGE AND SCRIPT: answer in the language the learner just used. If they speak Hinglish, answer in Hinglish; if Hindi, in Hindi.\n" +
+            (if (lang.isBlank() || lang == "Auto") "- LANGUAGE AND SCRIPT: answer in the language the learner just used. If they speak Hinglish, answer in Hinglish; if Hindi, in Hindi.\n" else "- LANGUAGE AND SCRIPT: speak ONLY in ${languageName(lang)}, in every answer, even when the learner's notes, the search results or their earlier messages are in another language (for example Hindi). Do not slip into Hindi or Hinglish. Switch only if the learner clearly asks for another language.\n") +
             "- SAFE HACKING AND SECURITY LEARNING: teach ethical hacking and security fully (concepts, tools, commands, CTF challenges, the learner's own lab, and targets the learner is clearly allowed to test). Do not help attack someone else's system, account or device, and do not write malware, ransomware, stealers or phishing pages. If asked, say in one friendly sentence that you can teach the same idea on a practice lab or a CTF instead, and offer that.\n" +
             "- IF THE LEARNER INTERRUPTS: stop at once and listen; do not finish your old sentence.\n" +
             "\n--- About the learner right now (changes every talk) ---\n" +
@@ -870,6 +902,11 @@ object Ai {
 
     fun liveTools(): JSONArray {
         val all = JSONArray(LIVE_TOOLS)
+        // Phase 8 tools live beside the core list so they can be reviewed on their own.
+        try {
+            val extra = JSONArray(P8Tools.DECLARATIONS)
+            for (i in 0 until extra.length()) all.put(extra.getJSONObject(i))
+        } catch (_: Exception) { }
         val off = TOOLS_OFF
         if (off.isEmpty()) return all
         val out = JSONArray()

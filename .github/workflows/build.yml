@@ -3,6 +3,7 @@ on: { push: { branches: [main] }, workflow_dispatch: {} }
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions: { contents: write }   # v4.112: lets the build publish a Release for the download page
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -55,3 +56,15 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with: { name: LearnVault-signed-apk, path: app/build/outputs/apk/release/*.apk }
+
+      # v4.112: the newest APK also goes into a GitHub Release, so the /download page of the Worker can hand it out
+      - name: Publish Release for the download page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          cp "$APK" "LearnVault-$VER.apk"
+          NOTES="LearnVault $VER (build ${{ github.run_number }})"
+          if [ -f "CHANGES-v$VER.md" ]; then NOTES="$(head -c 1500 "CHANGES-v$VER.md")"; fi
+          gh release create "v$VER-b${{ github.run_number }}" "LearnVault-$VER.apk" --title "LearnVault $VER" --notes "$NOTES" --latest
