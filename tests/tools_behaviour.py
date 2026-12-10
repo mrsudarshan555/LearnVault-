@@ -19,7 +19,7 @@ window.Android=new Proxy({},{get:(t,k)=>(...a)=>{k=String(k);window.__calls.push
  if(/^(has|is|reelWatchOn|canOverlay)/.test(k))return true;
  if(/Needs$/.test(k))return '[]'; if(k==='myUid')return 'u1'; return 'ok'}});
 """
-SEED="localStorage.setItem('lv',JSON.stringify({ob:true,goal:'UPSC',auth:true,prof:{name:'Ravi'},notes:[{id:'n1',title:'Polity',t:Date.now(),body:'x',summary:'abc'}]}));"
+SEED="localStorage.setItem('lv',JSON.stringify({ob:true,goal:'UPSC',auth:true,prof:{name:'Ravi'},notes:[{id:'n1',title:'Polity',t:Date.now(),body:'x',summary:'abc',tags:['seed']}]}));"
 bad=0
 def clk(a): pg.evaluate('a=>document.querySelector(\'[data-a="\'+a+\'"]\').click()',a)
 def chk(c,m):
@@ -163,8 +163,10 @@ with sync_playwright() as p:
     pg.evaluate("deleteTag('gs1 new')")
     chk(pg.evaluate("(function(){var x=(window.__items||[]).find(i=>i.id==='v9');return x&&x.tags.join(',')==='history'})()"),'deleteTag removes it from the video note')
     chk(pg.evaluate("notesListHtml(docs()).indexOf('All notes')>=0||notesListHtml(docs()).indexOf('Pinned')>=0"),'notes list has pinned/all sections')
-    chk(pg.evaluate("(function(){NTAGS=['polity'];var f=tagFilter(docs());return f.length===1&&f[0].id==='"+nid+"'})()"),'tagFilter keeps only notes with every chosen tag')
+    chk(pg.evaluate("(function(){NTAGS=['polity','gs2'];var f=tagFilter(docs());return f.length===1&&f[0].id==='"+nid+"'})()"),'tagFilter keeps only notes with every chosen tag')
     pg.evaluate("NTAGS=[]")
+    chk(pg.evaluate("(function(){window.lvBooted=1;return homeGoals().indexOf('Streak')>=0})()"),'Home Today card builds when notes have tags')
+    chk(pg.evaluate("(function(){deleteTag('seed');recompute();return S.notes.find(n=>n.id==='n1').tags.length===0})()"),'a deleted tag is not added back by auto-tag')
     pg.evaluate("lvUserSaid('ruko')")
     r=tool('g9','start_pomodoro',{});chk(r['ok']==False,'pomodoro refused after ruko')
     r=tool('g10','update_alarm',{'id':3,'paused':False});chk(r['ok']==False,'update_alarm refused after ruko')
