@@ -1529,7 +1529,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun focusSchedSet(json: String): String = FocusSched.set(applicationContext, json) ?: "ok"
 
         // ---- Read an AI answer aloud, or send it to another app ----
-        @JavascriptInterface fun speakText(t: String) { try { Speaker.onEnd = { js("window.lvSpeakEnd&&lvSpeakEnd()") }; Speaker.onFail = { why -> js("window.lvSpeakFail&&lvSpeakFail(" + JSONObject.quote(why) + ")") }; Speaker.speak(applicationContext, t) } catch (e: Throwable) { } }
+        @JavascriptInterface fun speakText(t: String) { try { Speaker.onStart = { js("window.lvSpeakStart&&lvSpeakStart()") }; Speaker.onEnd = { js("window.lvSpeakEnd&&lvSpeakEnd()") }; Speaker.onFail = { why -> js("window.lvSpeakFail&&lvSpeakFail(" + JSONObject.quote(why) + ")") }; Speaker.speak(applicationContext, t) } catch (e: Throwable) { } }
         @JavascriptInterface fun stopSpeak() { try { Speaker.stop() } catch (e: Throwable) { } }
         @JavascriptInterface fun shareText(t: String) {
             runOnUiThread {

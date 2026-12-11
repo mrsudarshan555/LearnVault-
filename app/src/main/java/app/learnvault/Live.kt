@@ -64,8 +64,8 @@ class LiveSession(
          * Phase 2: was 7 s x 3 tries (over 20 s in the worst case). The first try now waits about 3.5 s; later tries
          * (slow network) wait 5 s. Worst case is about 14 s, and the layout that worked last time is tried first.
          */
-        private const val FIRST_WAIT_MS = 3500L
-        private const val RETRY_WAIT_MS = 5000L
+        private const val FIRST_WAIT_MS = 9000L   // v4.123: 3.5 s cut off slow but healthy handshakes (3.8-live needs 4-7 s on mobile data), so every try failed
+        private const val RETRY_WAIT_MS = 7000L
         private const val PREF_LAYOUT = "live_layout"
         private const val PREF_TIMES = "live_ms"
         private val http = OkHttpClient.Builder()
@@ -177,7 +177,7 @@ class LiveSession(
             if (silentTries >= 3) {
                 ws = null   // the cancelled socket's callbacks are then ignored, so they cannot hide the message below
                 try { me?.cancel() } catch (e: Exception) { }
-                fatal("Google did not answer the setup (3 layouts tried). Check Cloudflare Observability for the line starting LIVE google.")
+                fatal("Voice could not connect (the server did not answer). Tap to retry. If it keeps happening, open Admin > Assistant: it shows the Live voice check.")
             } else {
                 try { me?.cancel() } catch (e: Exception) { }   // lands in onFailure, which retries once more
             }

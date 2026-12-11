@@ -14,6 +14,10 @@ workers_dev = true
 # Text variables and secrets you already set in the dashboard stay as they are.
 keep_vars = true
 
+# v4.123: the AI manager (autopilot) wakes up every 30 minutes. Switch it on in the admin page (AI engine page, AI manager card).
+[triggers]
+crons = ["*/30 * * * *"]
+
 [[d1_databases]]
 binding = "DB"                            # the code uses env.DB, do not rename
 database_name = "learnvault-db" # <-- 2a  (the D1 database's name)

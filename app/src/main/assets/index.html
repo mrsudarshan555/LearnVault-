@@ -880,8 +880,7 @@ details{background:var(--card);border:1px solid var(--line);border-radius:18px;p
 .sheetcard,#sheet.full .sheetcard,#sheet.full.chat .sheetcard{padding-top:calc(60px + env(safe-area-inset-top,0px))}
 .sheetcard{padding-top:60px}
 /* the chat sits on its own panel with curved top corners, like Claude */
-#sheet.full.chat .sheetcard{background:linear-gradient(var(--hdbg),var(--hdbg)) 0 0/100% calc(60px + env(safe-area-inset-top,0px) + 30px) no-repeat,var(--panel)!important}
-#sheet.full.chat #schat{background:var(--panel);margin:0 -16px;padding:16px 16px 0;border-radius:28px 28px 0 0;box-shadow:0 -1px 0 var(--line)}
+/* v4.123: the grey header + curved panel of the full-screen chat were removed; see the light-orange rule at the end */
 /* the AI mark and its glow go away with an effect when the chat starts */
 .orb{transition:opacity .35s ease,transform .5s cubic-bezier(.2,.8,.2,1),height .5s cubic-bezier(.2,.8,.2,1),margin .5s cubic-bezier(.2,.8,.2,1)}
 #sheet.chat .orb,#sheet.full.chat .orb{opacity:0;transform:scale(.35) translateY(-24px);height:0!important;margin:0!important;overflow:hidden;pointer-events:none}
@@ -4286,7 +4285,7 @@ function p3MsgHtml(m,i,ro,isLast){
  if(long)h+='<div class="p3more">'+(clamp?'<button data-a="p3:expand:'+i+'">Read all</button>':'')+'<button data-a="p3:txt:'+i+'">Save as .txt</button></div>';
  if(url)h+='<button class="p3link" data-a="p3:url:'+encodeURIComponent(url)+'" aria-label="Open link"><span>'+cds('globe',18)+'</span><span><b>'+esc(p3Host(url))+'</b><small>Tap to open</small></span></button>';
   if(!ro&&m.t){const b2=(a,l,svg,on,x)=>'<button class="p3b'+(on?' on':'')+'" data-a="p3:'+a+':'+i+(x?':'+x:'')+'" aria-label="'+l+'">'+svg+'</button>';
-   h+='<div class="lvf p3act">'+b2('copy','Copy',p3Ic('copy'))+b2('share','Share',p3Ic('share'))+b2('speak','Read aloud','<svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M8 5.5l10 6.5-10 6.5z"/></svg>')+b2('fb','Good response',p3Ic('up'),m.fb===1,1)+b2('fb','Bad response',p3Ic('down'),m.fb===-1,-1)+(isLast?b2('regen','Try again',cds('arrow_clockwise',18)):'')+'</div>'}
+   h+='<div class="lvf p3act">'+b2('copy','Copy',p3Ic('copy'))+b2('speak','Read aloud','<svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M8 5.5l10 6.5-10 6.5z"/></svg>')+(isLast?b2('regen','Try again',cds('arrow_clockwise',18)):'')+'</div>'}
   return h+'</div>'}
 function p3Msgs(ms,ro){P3.arr=ms;let out='',last='';const li=(()=>{for(let k=ms.length-1;k>=0;k--){if(ms[k].r==='m')return k;if(ms[k].r==='u')return -1}return -1})();
  ms.forEach((m,i)=>{out+=p3MsgHtml(m,i,ro,i===li)});return out}
@@ -4434,6 +4433,7 @@ function p3MsgMenu(i){const m=P3.arr[i];if(!m||m.r==='t')return;P3.menuIdx=i;con
  if(m.r==='u'&&m.t&&!live)it.push(['edit','Edit','p3:edit:'+i]);
  if(m.r==='m'){it.push(['note','Make a note','p3:note:'+i],['note','Make a PDF','p3:pdf:'+i],['txt','Make a .txt file','p3:txt:'+i],['quiz','Make a quiz','p3:ask:Make me a 5-question quiz on this.'])}
  it.push(['mem','Remember this','p3:remember:'+i]);
+ try{it.push(['star',(P8.stars&&P8.stars[p8StarKey(i)])?'Remove star':'Star message','p8:star:'+i]);if(m.r==='m')it.push(['branch','Branch here','p8:branch:'+i],['canvas','Open canvas','p8:canvas:'+i])}catch(e){}
  p3Menu(String(m.t||'').replace(/\s+/g,' ').slice(0,60),it)}
 (function(){const sl=$('#slog');if(!sl)return;let t0=0,x0=0,y0=0;
  const arm=e=>{const b=e.target.closest&&e.target.closest('.lvm[data-i]');if(!b||e.target.closest('button,a,.p3code'))return;const p=e.touches?e.touches[0]:e;x0=p.clientX;y0=p.clientY;clearTimeout(t0);t0=setTimeout(()=>{p3Hap();p3MsgMenu(+b.dataset.i)},480)};
@@ -4487,7 +4487,7 @@ document.addEventListener('click',e=>{const bt=e.target.closest&&e.target.closes
   case 'ask':{lvTextSend(rest);break}
   case 'copy':{if(m&&m.t){try{Android.copyText(m.t);toast('Copied')}catch(er){try{navigator.clipboard.writeText(m.t);toast('Copied')}catch(e2){toast('Could not copy')}}}break}
   case 'copycode':{const pre=b.closest('.p3code').querySelector('pre'),t=pre?pre.textContent:'';try{Android.copyText(t);toast('Code copied')}catch(er){try{navigator.clipboard.writeText(t);toast('Code copied')}catch(e2){}}break}
-  case 'speak':{if(m&&m.t){try{Android.stopSpeak();Android.speakText(m.t.replace(/```[\s\S]*?```/g,' '))}catch(er){toast('Reading aloud works in the Android app')}}break}
+  case 'speak':{if(m&&m.t){try{window.lvSpkTap(b,m.t.replace(/```[\s\S]*?```/g,' '))}catch(er){toast('Reading aloud works in the Android app')}}break}
   case 'share':{if(m&&m.t){try{Android.shareText(m.t)}catch(er){try{navigator.clipboard.writeText(m.t);toast('Copied')}catch(e2){}}}break}
   case 'fb':{if(m){const v=+p[3];m.fb=m.fb===v?0:v;lvLog();chStore(true);toast(m.fb===1?'Thanks. Marked as good':m.fb===-1?'Thanks. Marked as not good':'Feedback removed')}break}
   case 'more':p3MsgMenu(i);break;
@@ -5378,6 +5378,14 @@ document.addEventListener('touchend',function(e){if(!ok)return;ok=false;var c=e.
 /* चैट का ऊपरी किनारा: पतली सफ़ेद/भूरी लकीर हटी, टेक्स्ट ग्रे हिस्से के निचले किनारे पर साफ़ कटता है */
 #sheet.full.chat #schat{box-shadow:none!important;overflow:hidden}
 #sheet.full.chat #slog{padding-top:0!important}
+
+/* v4.123: loading spinner on the play button */
+@keyframes lvspin{to{transform:rotate(360deg)}}
+.p3b.ld svg{animation:lvspin .8s linear infinite;transform-origin:50% 50%}
+.p3b.on{color:var(--ink)}
+/* v4.123: full screen looks like the small sheet: soft light orange on white, no grey header and no separate panel */
+#sheet.full .sheetcard,#sheet.full.chat .sheetcard{background-color:#fff!important;background-repeat:no-repeat!important;background-size:auto!important;background-image:radial-gradient(120% 34% at 50% -6%,rgba(255,176,120,.34),rgba(255,176,120,0) 64%),radial-gradient(70% 26% at 105% 105%,rgba(140,190,255,.22),rgba(140,190,255,0) 70%)!important}
+#sheet.full.chat #schat,#sheet.full #schat{background:transparent!important;margin:0!important;padding:16px 0 0!important;border-radius:0!important;box-shadow:none!important}
 </style>
 <script>
 (function(){
@@ -5388,7 +5396,22 @@ window.lvSpkOn=function(b,txt){if(!b)return;cur=b;b.classList.add('on');setIcon(
 /* ऐप से आवाज़ ख़त्म होने की ख़बर आए तो आइकन तुरंत वापस */
 window.lvSpeakEnd=function(){window.lvSpkReset()};
 /* Gemini की आवाज़ न चले तो चुप-चाप फ़ोन की आवाज़ नहीं, वजह बताओ */
-window.lvSpeakFail=function(w){window.lvSpkReset();var m={key:'Gemini key नहीं मिली',rate:'Gemini अभी busy है',network:'नेट नहीं चल रहा'}[w]||'Gemini आवाज़ नहीं बनी ('+w+')';try{toast(m+', फ़ोन की आवाज़ चल रही है')}catch(e){}};
+window.lvSpeakFail=function(w){window.lvSpkReset();var m={key:'Gemini key नहीं मिली',rate:'Gemini अभी busy है',network:'नेट नहीं चल रहा'}[w]||'Gemini आवाज़ नहीं बनी ('+w+')';try{toast(m+'. फिर से दबाओ')}catch(e){}};
+/* v4.123: play button. Tap = the icon turns into a spinner at once, then into pause when the Gemini voice starts. Tap again = stop. Never the phone's voice. */
+var LD='<path d="M12 3a9 9 0 1 0 9 9" stroke-linecap="round" stroke-width="2.2"/>',st='',curA='',guard=0;
+function curBtn(){return curA?document.querySelector('[data-a="'+curA+'"]'):null}
+function paint(b,html,cls){if(!b)return;var s=b.querySelector('svg');if(s)s.innerHTML=html;b.classList.remove('ld','on');if(cls)b.classList.add('on'),cls==='ld'&&b.classList.add('ld')}
+var origReset=window.lvSpkReset;
+window.lvSpkReset=function(){clearTimeout(guard);var b=curBtn();if(b){paint(b,'<path d="M8 5.5l10 6.5-10 6.5z"/>','');b.classList.remove('sw')}st='';curA='';origReset()};
+window.lvSpkTap=function(b,text){
+ var a=b.getAttribute('data-a');
+ if(st&&curA===a){try{Android.stopSpeak()}catch(e){};window.lvSpkReset();return}
+ try{Android.stopSpeak()}catch(e){}
+ window.lvSpkReset();
+ curA=a;st='ld';paint(b,LD,'ld');
+ clearTimeout(guard);guard=setTimeout(function(){if(st==='ld'){try{Android.stopSpeak()}catch(e){};window.lvSpkReset();try{toast('आवाज़ में देर हो रही है. फिर से दबाओ')}catch(e){}}},40000);
+ Android.speakText(text)};
+window.lvSpeakStart=function(){var b=curBtn();if(!b||st!=='ld')return;st='play';paint(b,PAU,'on');clearTimeout(guard);guard=setTimeout(window.lvSpkReset,180000)};
 })();
 </script>
 <style id="p8css">
@@ -5735,12 +5758,8 @@ p3Send=function(){const t=$('#stxt');if(t){if(p8Slash(t.value))return;const v=t.
 /* star, branch and canvas actions on message rows */
 P3I.star=P3I.star||'<path d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1.1 6.2L12 17.4l-5.6 2.9 1.1-6.2L3 9.7l6.2-.9z"/>';P3I.branch=P3I.branch||'<path d="M6 3v12a3 3 0 0 0 3 3h9M15 15l3 3-3 3M6 7h5"/>';P3I.canvas=P3I.canvas||'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h7M7 16h5"/>';
 const _p8msg=p3MsgHtml;
-p3MsgHtml=function(m,i,ro,last){let h=_p8msg(m,i,ro,last);if(!m||!m.t)return h;const star=P8.stars&&P8.stars[p8StarKey(i)];const extra=''+
- '<button class="p3b'+(star?' on':'')+'" data-a="p8:star:'+i+'" aria-label="Star message">'+p3Ic('star')+'</button>'+
- '<button class="p3b" data-a="p8:retry:'+i+'" aria-label="Answer another way">↻</button>'+
- (m.r==='m'?'<button class="p3b" data-a="p8:branch:'+i+'" aria-label="Branch here">'+p3Ic('branch')+'</button>':'')+
- (m.r==='m'?'<button class="p3b" data-a="p8:canvas:'+i+'" aria-label="Open canvas">'+p3Ic('canvas')+'</button>':'');
- const pos=h.lastIndexOf('</div></div>');return pos>=0?h.slice(0,pos)+extra+'</div></div>'+h.slice(pos+12):h};
+p3MsgHtml=function(m,i,ro,last){let h=_p8msg(m,i,ro,last);if(!m||!m.t)return h;/* v4.123: star, answer another way, branch and canvas are no longer drawn under every answer (too many icons); they are in the long-press menu */
+ return h};
 
 /* P8 actions */
 function p8act(raw){const a=raw.split(':'),k=a[0],v=a.slice(1).join(':');

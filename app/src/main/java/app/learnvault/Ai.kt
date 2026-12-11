@@ -247,12 +247,10 @@ object Ai {
      * The newer speech model takes the voice as voiceConfig.voice; the older one wants prebuiltVoiceConfig.voiceName, so both are tried.
      */
     fun tts(key: String, voice: String, text: String): ByteArray? {
+        // The Worker already tries the other voice format, the other key and the lighter speech model, so the phone asks once or twice only.
         val tries = listOf(
             "gemini-3.8-flash-tts" to JSONObject().put("voice", voice),
-            // gemini-3.1-flash-tts-preview was shut down on 17 Nov 2026; the same model with the older voice format is the fallback
-            "gemini-3.8-flash-tts" to JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", voice)),
-            // last resorts, so the Gemini voice still speaks if the newest model name is refused for this key
-            "gemini-2.5-flash-preview-tts" to JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", voice))
+            "gemini-3.8-flash-tts" to JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", voice))
         )
         ttsError = "format"
         for ((model, vc) in tries) {
@@ -264,10 +262,10 @@ object Ai {
                         .put("speechConfig", JSONObject().put("voiceConfig", vc)))
                     .toString()
                 val (code, resp) = http("POST", gUrl(key, model),
-                    gHeaders(key), body, 60000)
+                    gHeaders(key), body, 30000)
                 if (code == 401 || code == 403 || (code == 400 && resp.contains("API_KEY_INVALID"))) { ttsError = "key"; return null }
                 if (code == 429 || code == 402) { ttsError = "rate"; return null }
-                if (code != 200) { ttsError = "http $code"; continue }
+                if (code != 200) { ttsError = "http $code"; if (code >= 500 || code == 408) return null; continue }
                 val data = JSONObject(resp).optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")
                     ?.optJSONArray("parts")?.optJSONObject(0)?.optJSONObject("inlineData")?.optString("data") ?: ""
                 if (data.isEmpty()) { ttsError = "format"; continue }

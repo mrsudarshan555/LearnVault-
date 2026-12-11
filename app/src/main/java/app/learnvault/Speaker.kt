@@ -15,6 +15,7 @@ object Speaker {
 
     @Volatile private var gen = 0
     @Volatile var onEnd: (() -> Unit)? = null
+    @Volatile var onStart: (() -> Unit)? = null   // the first sound is about to play: the screen changes the button from "loading" to "playing"
     @Volatile var onFail: ((String) -> Unit)? = null
     @Volatile private var track: AudioTrack? = null
 
@@ -23,7 +24,7 @@ object Speaker {
         if (t.isEmpty()) return
         val app = ctx.applicationContext
         val key = try { Store(app).key } catch (e: Throwable) { "" }
-        if (key.isBlank()) { try { onFail?.invoke("key") } catch (x: Throwable) { }; phone(app, t); return }
+        if (key.isBlank()) { try { onFail?.invoke("key") } catch (x: Throwable) { }; return }
         val voice = try { Store(app).voice } catch (e: Throwable) { "Aoede" }
         val my = ++gen
         stopTrack()
@@ -33,9 +34,9 @@ object Speaker {
                 val parts = ArrayList<String>()
                 var i = 0
                 while (i < t.length) {
-                    val limit = if (i == 0) 240 else 700
+                    val limit = if (i == 0) 120 else if (i < 400) 380 else 700
                     var end = minOf(t.length, i + limit)
-                    if (end < t.length) { val c = t.lastIndexOfAny(charArrayOf('.', '?', '!', '।', ','), end); if (c > i + 60) end = c + 1 }
+                    if (end < t.length) { val c = t.lastIndexOfAny(charArrayOf('.', '?', '!', '।', ','), end); if (c > i + 40) end = c + 1 }
                     parts.add(t.substring(i, end).trim()); i = end
                 }
                 fun make(p: String): ByteArray? {
@@ -53,21 +54,17 @@ object Speaker {
                         val pcm = next!!.get()
                         if (my != gen) return@Thread
                         if (pcm == null || pcm.size < 2000) {
-                            if (!played) {
-                                // do not stay silent about it: say why the Gemini voice did not speak, then use the phone voice
-                                val why = Ai.ttsError
-                                onFail?.invoke(why)
-                                phone(app, t)
-                            }
+                            // the phone's own voice is never used: tell the screen why the Gemini voice did not speak
+                            if (my == gen) { try { onFail?.invoke(Ai.ttsError) } catch (x: Throwable) { } }
                             return@Thread
                         }
-                        played = true
+                        if (!played) { played = true; try { onStart?.invoke() } catch (x: Throwable) { } }
                         if (idx + 1 < parts.size) { val nx = parts[idx + 1]; next = ex.submit(java.util.concurrent.Callable<ByteArray?> { make(nx) }) }
                         play(pcm, my)
                     }
                 } finally { ex.shutdownNow() }
                 if (my == gen) try { onEnd?.invoke() } catch (x: Throwable) { }
-            } catch (e: Throwable) { if (my == gen) { try { onFail?.invoke("error") } catch (x: Throwable) { }; phone(app, t) } }
+            } catch (e: Throwable) { if (my == gen) { try { onFail?.invoke("error") } catch (x: Throwable) { } } }
         }.start()
     }
 

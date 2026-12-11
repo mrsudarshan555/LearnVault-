@@ -204,6 +204,15 @@ async function generate(request, env, ctx, model, day) {
     slow = true;
   }
 
+  if (info.speech && (/tts/i.test(model) || /AUDIO/i.test(JSON.stringify((bodyObj.generationConfig || {}).responseModalities || [])))) {
+    const sp = await speechGenerate(env, bodyObj, model);
+    if (sp.ok) return new Response(sp.text, { status: 200, headers: { "content-type": "application/json", "x-lv-route": "gemini/" + sp.model, "x-lv-slow": "0" } });
+    if (sp.kind === "rate") return json({ error: "rate" }, 429);
+    if (sp.kind === "key") return json({ error: "server_key" }, 502);
+    if (sp.kind === "busy") return json({ error: "busy" }, 503);
+    return json({ error: "ai_failed" }, 502);
+  }
+
   // A PDF: only Gemini can read the file itself. If the Workers AI binding "AI" exists, the PDF is turned into text once and the
   // other models (DeepSeek and friends) can answer from that text. Gemini still gets the original PDF. No binding / failure = Gemini only.
   if (info.pdf) {
@@ -238,6 +247,68 @@ async function generate(request, env, ctx, model, day) {
 }
 
 
+// v4.123: Gemini voice (read aloud). Its own short path: only Gemini keys, the key the Live voice uses first, the other voice format and a
+// spare speech model tried here on the server, every try with a time limit. Before this the voice went through the model routes
+// like a chat answer (no time limit, wrong providers first) and the phone gave up and used its own voice.
+const TTS_SPARE = ["gemini-2.5-flash-preview-tts"];
+function ttsOtherFormat(bodyObj) {
+  try {
+    const o = JSON.parse(JSON.stringify(bodyObj));
+    const sc = o.generationConfig && o.generationConfig.speechConfig;
+    const vc = sc && sc.voiceConfig;
+    if (!vc) return null;
+    if (vc.voice) { sc.voiceConfig = { prebuiltVoiceConfig: { voiceName: String(vc.voice) } }; return o; }
+    if (vc.prebuiltVoiceConfig && vc.prebuiltVoiceConfig.voiceName) { sc.voiceConfig = { voice: String(vc.prebuiltVoiceConfig.voiceName) }; return o; }
+  } catch (e) { }
+  return null;
+}
+async function geminiKeysAll(env) {
+  const out = [], seen = new Set();
+  const add = (raw) => String(raw || "").split(",").map((k) => k.trim()).filter(Boolean).forEach((k) => { if (!seen.has(k)) { seen.add(k); out.push(k); } });
+  add(env.GEMINI_API_KEY);
+  try {
+    const hasKey = await ensureProviderKeyColumn(env);
+    const rows = (await env.DB.prepare("SELECT key_env" + (hasKey ? ",api_key" : "") + " FROM ai_providers WHERE kind='gemini' AND enabled=1").all()).results || [];
+    for (const r of rows) add(r.api_key || env[r.key_env]);
+  } catch (e) { }
+  return out;
+}
+async function speechGenerate(env, bodyObj, model) {
+  const keys = (await geminiKeysAll(env)).slice(0, 3);
+  if (!keys.length) return { ok: false, kind: "key" };
+  const models = [model, ...TTS_SPARE.filter((m) => m !== model)];
+  const t0 = Date.now();
+  let worst = "busy";
+  for (const key of keys) {
+    for (let mi = 0; mi < models.length; mi++) {
+      if (Date.now() - t0 > 40000) return { ok: false, kind: worst };
+      const bodies = [bodyObj];
+      const alt = ttsOtherFormat(bodyObj);
+      if (alt) bodies.push(alt);
+      for (let bi = 0; bi < bodies.length; bi++) {
+        try {
+          const res = await fetch(GEMINI + "/v1beta/models/" + encodeURIComponent(models[mi]) + ":generateContent", {
+            method: "POST", headers: { "x-goog-api-key": key, "content-type": "application/json" },
+            body: JSON.stringify(bodies[bi]), signal: AbortSignal.timeout(18000),
+          });
+          if (res.status === 200) {
+            const text = await res.text();
+            if (/"data"\s*:\s*"/.test(text)) return { ok: true, text, model: models[mi] };
+            worst = "bad"; continue;
+          }
+          if (res.status === 429 || res.status === 402) { worst = "rate"; break; }                 // next key
+          if (res.status === 401 || res.status === 403) { worst = "key"; mi = models.length; break; }   // next key
+          if (res.status === 404 || res.status === 410) break;                                       // next model
+          if (res.status >= 500 || res.status === 408) { worst = "busy"; break; }
+          worst = "bad";                                                                              // 400: the other voice format
+        } catch (e) { worst = "busy"; break; }
+      }
+    }
+  }
+  console.log("SPEECH failed: " + worst);
+  return { ok: false, kind: worst };
+}
+
 async function live(request, env, ctx, url, day) {
   if (request.headers.get("Upgrade") !== "websocket") return json({ error: "websocket_only" }, 426);
   const uid = await authUser(env, request);
@@ -252,24 +323,33 @@ async function live(request, env, ctx, url, day) {
   const all = await addGlobal(env, day);
   if (all > num(env.GLOBAL_DAILY_CALLS, 3000)) return json({ error: "busy_today" }, 402);
 
-  const gkeys = String(env.GEMINI_API_KEY).split(",").map((k) => k.trim()).filter(Boolean);
-  const gkey = gkeys[Math.floor(Math.random() * gkeys.length)] || "";
-  const res = await fetch(`${GEMINI}${WS_PATH}?key=${encodeURIComponent(gkey)}`, { headers: { Upgrade: "websocket" } });
-  const upstream = res.webSocket;
-  if (!upstream) {
-    let body = ""; try { body = (await res.text()).slice(0, 300); } catch (e) { }
-    console.log("LIVE upstream refused: status=" + res.status + " body=" + body);
-    return json({ error: "upstream", status: res.status }, 502);
-  }
+  // v4.123: every Gemini key (the Secret and the keys saved in the admin page), not only the Secret. A key that Google refuses is skipped.
+  const gkeys = await geminiKeysAll(env);
+  if (!gkeys.length) return json({ error: "server_not_set_up" }, 500);
+  const first = Math.floor(Math.random() * gkeys.length);
+  let keyIx = 0;                       // how many keys were used so far
+  const openUp = async () => {
+    let lastStatus = 0, lastBody = "";
+    while (keyIx < gkeys.length) {
+      const gkey = gkeys[(first + keyIx) % gkeys.length];
+      keyIx++;
+      const r = await fetch(`${GEMINI}${WS_PATH}?key=${encodeURIComponent(gkey)}`, { headers: { Upgrade: "websocket" } });
+      if (r.webSocket) return { ws: r.webSocket };
+      lastStatus = r.status;
+      try { lastBody = (await r.text()).slice(0, 300); } catch (e) { }
+      console.log("LIVE upstream refused: status=" + lastStatus + " body=" + lastBody);
+      if (!(lastStatus === 400 || lastStatus === 401 || lastStatus === 403 || lastStatus === 429)) break;
+    }
+    return { ws: null, status: lastStatus };
+  };
+  const first1 = await openUp();
+  let upstream = first1.ws;
+  if (!upstream) return json({ error: "upstream", status: first1.status }, 502);
   console.log("LIVE upstream connected");
 
   const pair = new WebSocketPair();
   const client = pair[0], server = pair[1];
   server.accept();
-  upstream.accept();
-  // Google now sends its replies as binary frames. Workers hand those over as Blob by default, and a Blob can be neither read nor forwarded: that is why the phone sat on "Connecting".
-  try { upstream.binaryType = "arraybuffer"; } catch (e) { }
-  try { server.binaryType = "arraybuffer"; } catch (e) { }
 
   const t0 = Date.now();
   let done = false;
@@ -285,24 +365,45 @@ async function live(request, env, ctx, url, day) {
   };
   // cut the call when today's Live time is used up
   timer = setTimeout(finish, Math.max(5, maxSec - used) * 1000);
+  try { server.binaryType = "arraybuffer"; } catch (e) { }
 
-  let sent = 0;
+  let sent = 0, seen = 0, setupMsg = null, swapped = false;
+  // Google now sends its replies as binary frames. Workers hand those over as Blob by default, and a Blob can be neither read nor forwarded: that is why the phone sat on "Connecting".
+  const attach = (u) => {
+    u.accept();
+    try { u.binaryType = "arraybuffer"; } catch (e) { }
+    u.addEventListener("message", (e) => {
+      if (u !== upstream) return;
+      if (seen < 3) { try { const t = typeof e.data === "string" ? e.data : dec.decode(e.data); console.log("LIVE google says: " + t.slice(0, 200)); } catch (x) { } }
+      seen++;
+      try { server.send(e.data); } catch (x) { console.log("LIVE forward to phone failed: " + x); }
+    });
+    u.addEventListener("close", (e) => { if (u !== upstream) return; console.log("LIVE google closed code=" + e.code + " reason=" + e.reason); finish(); });
+    u.addEventListener("error", () => { if (u === upstream) finish(); });
+  };
+  attach(upstream);
+
   server.addEventListener("message", (e) => {
     sent++;
-    if (sent === 1) { try { const m = JSON.parse(String(e.data)); console.log("LIVE phone setup model=" + ((m.setup && m.setup.model) || "?")); } catch (x) { } }
+    if (sent === 1) { setupMsg = e.data; try { const m = JSON.parse(String(e.data)); console.log("LIVE phone setup model=" + ((m.setup && m.setup.model) || "?")); } catch (x) { } }
     try { upstream.send(e.data); } catch (x) { console.log("LIVE send to google failed: " + x); }
   });
-  let seen = 0;
-  // if Google says nothing after the setup, write it down (this is what a shut-down model looks like)
-  setTimeout(() => { if (!done && seen === 0) console.log("LIVE google silent for 8s, phone messages=" + sent); }, 8000);
-  upstream.addEventListener("message", (e) => {
-    if (seen < 3) { seen++; try { const t = typeof e.data === "string" ? e.data : dec.decode(e.data); console.log("LIVE google says: " + t.slice(0, 200)); } catch (x) { } }
-    try { server.send(e.data); } catch (x) { console.log("LIVE forward to phone failed: " + x); }
-  });
+  // Google silent for 6 s after the setup: try once more on the next key with the same setup (a key without Live access stays silent instead of erroring)
+  setTimeout(async () => {
+    if (done || seen > 0) return;
+    console.log("LIVE google silent for 6s, phone messages=" + sent);
+    if (swapped || setupMsg == null || keyIx >= gkeys.length) return;
+    swapped = true;
+    const nx = await openUp();
+    if (!nx.ws || done || seen > 0) { try { nx.ws && nx.ws.accept(); nx.ws && nx.ws.close(1000, "bye"); } catch (e) { } return; }
+    const old = upstream;
+    upstream = nx.ws;
+    attach(upstream);
+    try { old.close(1000, "swap"); } catch (e) { }
+    try { upstream.send(setupMsg); console.log("LIVE retried the setup on the next key"); } catch (x) { }
+  }, 6000);
   server.addEventListener("close", (e) => { console.log("LIVE phone closed code=" + e.code + " reason=" + e.reason); finish(); });
-  upstream.addEventListener("close", (e) => { console.log("LIVE google closed code=" + e.code + " reason=" + e.reason); finish(); });
   server.addEventListener("error", finish);
-  upstream.addEventListener("error", finish);
 
   return new Response(null, { status: 101, webSocket: client });
 }
@@ -1744,10 +1845,15 @@ function adminOk(env, request) {
   return d === 0;
 }
 
-async function adminApi(request, env, path, url) {
+async function adminApi(request, env, path, url, ctx) {
   if (!adminOk(env, request)) return json({ error: "admin_denied" }, 401);
   const m = request.method;
   const body = m === "POST" ? (await readJson(request, 20000)) || {} : {};
+
+  if (path.startsWith("/admin/api/agent")) {
+    const ar = await agentApi(request, env, ctx, path, body);
+    if (ar) return ar;
+  }
 
   if (m === "GET" && path === "/admin/api/state") {
     let providers = [], routes = [];
@@ -1797,6 +1903,8 @@ async function adminApi(request, env, path, url) {
     const dbKey = (clearKey && !newKey) ? "" : (newKey || String((old && old.api_key) || "").trim());
     const envKey = String(env[keyEnv] || "").trim();
     const active = dbKey || envKey;
+    // v4.123: a provider was added or changed: when the autopilot is on, it tests this provider's models, adds the best and sets the right job
+    if (active && ctx) { try { if (await agGet(env, "enabled", false)) ctx.waitUntil(agRun(env, { force: true, only: id, skipAi: true })); } catch (e) { } }
     return json({
       ok: true, key_set: !!active,
       key_source: active ? (dbKey ? "database" : "secret") : "",
@@ -1862,6 +1970,10 @@ async function adminApi(request, env, path, url) {
   }
 
   if (m === "POST" && path === "/admin/api/route/delete") {
+    try {   // a model you delete by hand is not added again by the agent
+      const old = await env.DB.prepare("SELECT provider,model FROM ai_routes WHERE id=?1").bind(parseInt(body.id, 10) || 0).first();
+      if (old) { await agEnsure(env); const st = (await agGet(env, "state", null)) || {}; st.ignored = st.ignored || {}; st.ignored[old.provider + "/" + old.model] = Date.now(); await agSet(env, "state", st); }
+    } catch (e) { }
     await env.DB.prepare("DELETE FROM ai_routes WHERE id=?1").bind(parseInt(body.id, 10) || 0).run();
     return json({ ok: true }, 200);
   }
@@ -2177,6 +2289,28 @@ main{min-width:0;padding-block:20px 120px;padding-left:max(16px,env(safe-area-in
 
 /* surfaces */
 .card{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:20px;box-shadow:var(--shadow);min-width:0}
+/* AI manager (top of every page) */
+#agent{margin-bottom:22px}
+.agc{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:18px 18px 14px;box-shadow:var(--shadow);background-image:radial-gradient(120% 90% at 0% -20%,rgba(255,122,26,.14),rgba(255,122,26,0) 60%)}
+.agc .agh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.agc .agh b{font-size:15px;font-weight:600}
+.agc .agdot{width:9px;height:9px;border-radius:50%;background:var(--grey)}
+.agc.on .agdot{background:var(--good);box-shadow:0 0 0 4px rgba(46,158,91,.18)}
+.agc .agsp{flex:1}
+.agc .agmeta{font-size:12px;color:var(--grey);margin:4px 0 10px}
+.agc .sg{display:flex;gap:10px;align-items:flex-start;padding:11px 12px;border-radius:16px;background:var(--chip);border:1px solid var(--line);margin-top:8px}
+.agc .sg i{flex:none;width:8px;height:8px;border-radius:50%;margin-top:6px;background:var(--grey)}
+.agc .sg.urgent i{background:var(--bad)}.agc .sg.warn i{background:var(--warn)}.agc .sg.tip i{background:var(--orange)}
+.agc .sg .tx{flex:1;min-width:0}.agc .sg b{display:block;font-size:13.5px;font-weight:600}.agc .sg span{display:block;font-size:12.5px;color:var(--grey);margin-top:2px;line-height:1.45}
+.agc .sg a{display:inline-block;margin-top:6px;font-size:12.5px;font-weight:600;color:var(--orange);text-decoration:none}
+.agc .sg button.x{flex:none;background:none;border:0;color:var(--grey);font-size:18px;line-height:1;cursor:pointer;padding:0 2px}
+.agc .vo{font-size:12.5px;margin-top:10px;color:var(--grey)}.agc .vo em{font-style:normal;font-weight:600}.agc .vo .g{color:var(--good)}.agc .vo .r{color:var(--bad)}
+.agc details{margin-top:10px}.agc summary{cursor:pointer;font-size:13px;font-weight:600;padding:6px 0}
+.agc .chat{display:flex;flex-direction:column;gap:8px;max-height:340px;overflow:auto;padding:4px 0}
+.agc .chat div{padding:9px 12px;border-radius:14px;font-size:13px;line-height:1.5;white-space:pre-wrap;word-break:break-word;max-width:92%}
+.agc .chat .me{align-self:flex-end;background:var(--peach)}.agc .chat .ai{align-self:flex-start;background:var(--chip);border:1px solid var(--line)}
+.agc .cin{display:flex;gap:8px;margin-top:8px}.agc .cin input{flex:1;min-width:0;height:40px;border-radius:999px;border:1px solid var(--line);background:var(--chip);color:var(--ink);padding:0 14px;font:inherit;font-size:13.5px}
+.agc .lg{font-size:12px;color:var(--grey);max-height:220px;overflow:auto;line-height:1.55}.agc .lg div{padding:2px 0;border-bottom:1px solid var(--line)}
 .card h3{margin:0 0 4px;font-size:15px;font-weight:600}
 .card .sub{display:none}
 .grid{display:grid;gap:14px}
@@ -2364,6 +2498,7 @@ table.lim td{padding:12px 0;border-top:1px solid var(--line)}
       <button class="iconbtn" id="themeBtn2" type="button" aria-label="Switch theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg></button>
       <button class="iconbtn" id="outBtn2" type="button" aria-label="Sign out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H9M16 8l4 4-4 4M20 12H9"/></svg></button>
     </div>
+    <div id="agent"></div>
     <div id="view"></div>
   </main>
   <nav class="dock" id="dock" aria-label="Sections"></nav>
@@ -2468,7 +2603,8 @@ var MOCK = (function () {
 function mock(p, o) {
   var u = new URL(p, "http://x.invalid"), path = u.pathname, b = {}; try { b = o.body ? JSON.parse(o.body) : {}; } catch (e) {}
   var M = MOCK, res;
-  if (path === "/admin/api/state") res = {providers: M.providers, routes: M.routes};
+  if (path.indexOf("/admin/api/agent") === 0) res = path === "/admin/api/agent/chat" ? {reply: "Demo mode: yahan asli manager jawab dega."} : path === "/admin/api/agent" ? {enabled: true, last_run: Date.now() - 600000, done: {probed: 6, off: 1, on: 0, added: 1}, voice: {at: Date.now() - 900000, tts: {ok: true}, live: {ok: false, note: "Google was silent for 9 seconds"}}, suggestions: [{id: "d1", level: "urgent", title: "Live talk is not working", body: "Sample suggestion."}, {id: "d2", level: "tip", title: "Get a free Groq key", body: "Free plan, very fast.", url: "https://console.groq.com/keys"}], log: [{t: Date.now() - 600000, m: "OFF groq/dead-model: missing 404"}]} : {ok: true};
+  else if (path === "/admin/api/state") res = {providers: M.providers, routes: M.routes};
   else if (path === "/admin/api/stats") { var t = M.stats.totals; t.banned = M.users.filter(function (x) { return x.banned; }).length; t.reports_open = M.posts.filter(function (x) { return x.n > 0 && !x.hidden; }).length; res = M.stats; }
   else if (path === "/admin/api/health") res = M.health;
   else if (path === "/admin/api/users") {
@@ -2577,12 +2713,49 @@ function pickModels() {
   sel.innerHTML = '<option value="">Models aa rahe hain…</option>';
   post("/admin/api/provider/models", {id: id}).then(function (r) { MCACHE[id] = r.models || []; fill(MCACHE[id]); }).catch(function () { fill([]); });
 }
+/* ---------- AI manager (autopilot) ---------- */
+var AG = {data: null, chat: [], busy: false, open: {}};
+function agoText(ms) { if (!ms) return "kabhi nahi"; var s = Math.round((Date.now() - ms) / 1000); return s < 90 ? "abhi abhi" : s < 5400 ? Math.round(s / 60) + " min pehle" : s < 129600 ? Math.round(s / 3600) + " ghante pehle" : Math.round(s / 86400) + " din pehle"; }
+function drawAgent() {
+  var box = $("agent"); if (!box) return;
+  api("/admin/api/agent").then(function (d) { AG.data = d; renderAgent(); }).catch(function () { box.innerHTML = ""; });
+}
+function renderAgent() {
+  var d = AG.data, box = $("agent"); if (!d || !box) return;
+  var keep = {}; [].forEach.call(box.querySelectorAll("details"), function (x) { keep[x.getAttribute("data-k")] = x.open; }); AG.open = Object.assign(AG.open, keep);
+  var v = d.voice, vo = "";
+  if (v) vo = '<div class="vo">Gemini awaaz: padhke sunana <em class="' + (v.tts.ok ? "g" : "r") + '">' + (v.tts.ok ? "chal raha hai" : "band hai") + '</em> · Live baat <em class="' + (v.live.ok ? "g" : "r") + '">' + (v.live.ok ? "chal raha hai" : "nahi chal raha") + '</em>' + (v.live.ok ? "" : " (" + esc(v.live.note || "") + ")") + ' · check ' + agoText(v.at) + '</div>';
+  var sg = (d.suggestions || []).map(function (s, i) {
+    return '<div class="sg ' + esc(s.level) + '"><i></i><div class="tx"><b>' + esc(s.title) + '</b><span>' + esc(s.body) + '</span>' + (s.url ? '<a href="' + esc(s.url) + '" target="_blank" rel="noopener">Key yahan se lo →</a>' : "") + '</div><button class="x" data-agx="' + i + '" aria-label="Hatao">×</button></div>';
+  }).join("") || '<div class="sg"><i></i><div class="tx"><b>Sab theek lag raha hai</b><span>Abhi koi sujhav nahi.</span></div></div>';
+  var chat = AG.chat.map(function (m) { return '<div class="' + (m.role === "user" ? "me" : "ai") + '">' + esc(m.text) + '</div>'; }).join("");
+  var lg = (d.log || []).map(function (l) { return '<div>' + esc(agoText(l.t)) + ' · ' + esc(l.m) + '</div>'; }).join("") || "<div>Abhi kuch nahi kiya.</div>";
+  box.innerHTML = '<div class="agc' + (d.enabled ? " on" : "") + '"><div class="agh"><span class="agdot"></span><b>AI manager</b><span class="agsp"></span>' +
+    '<button class="btn sm ghost" id="agrun">Abhi chalao</button><button class="btn sm" id="agtog">' + (d.enabled ? "Autopilot band karo" : "Autopilot chalu karo") + '</button></div>' +
+    '<div class="agmeta">' + (d.enabled ? "Autopilot chalu hai: har 30 min models test karta hai, kharab ko band, theek ko chalu, naye achhe models jodta hai." : "Autopilot band hai.") + ' Pichhli baar: ' + agoText(d.last_run) + (d.done ? " · tested " + d.done.probed + ", band " + d.done.off + ", chalu " + d.done.on + ", naye " + d.done.added : "") + '</div>' +
+    sg + vo +
+    '<details data-k="chat"' + (AG.open.chat ? " open" : "") + '><summary>Manager se baat karo</summary><div class="chat" id="agchat">' + (chat || '<div class="ai">Poochho: kaun sa provider free hai, kaun sa model kis kaam ke liye achha hai, ya kya kharab hai.</div>') + '</div><div class="cin"><input id="agin" type="text" placeholder="Yahan likho…" autocomplete="off"><button class="btn sm" id="agsend">Bhejo</button></div></details>' +
+    '<details data-k="log"' + (AG.open.log ? " open" : "") + '><summary>Usne kya kiya (log)</summary><div class="lg">' + lg + '</div></details></div>';
+  $("agtog").onclick = function () { post("/admin/api/agent/toggle", {enabled: !d.enabled}).then(function () { toast(d.enabled ? "Autopilot band" : "Autopilot chalu. Pehli jaanch ho rahi hai…"); setTimeout(drawAgent, d.enabled ? 100 : 6000); drawAgent(); }).catch(fail); };
+  $("agrun").onclick = function () { var b = this; b.disabled = true; b.textContent = "Chal raha hai…"; post("/admin/api/agent/run", {}).then(function () { toast("Jaanch poori hui"); drawAgent(); if (ROUTE === "ai") pgAI(); }).catch(function (e) { fail(e); }).then(function () { b.disabled = false; }); };
+  [].forEach.call(box.querySelectorAll("[data-agx]"), function (b) { b.onclick = function () { var s = d.suggestions[+b.dataset.agx]; post("/admin/api/agent/dismiss", {id: s.id}).then(drawAgent).catch(fail); }; });
+  function send() {
+    var inp = $("agin"), t = inp.value.trim(); if (!t || AG.busy) return;
+    AG.busy = true; AG.open.chat = true; AG.chat.push({role: "user", text: t}); renderAgent(); AG.chat.push({role: "model", text: "Soch raha hoon…"}); renderAgent();
+    var hist = AG.chat.slice(0, -2).slice(-8);
+    post("/admin/api/agent/chat", {message: t, history: hist}).then(function (r) { AG.chat[AG.chat.length - 1].text = r.reply || "…"; }).catch(function () { AG.chat[AG.chat.length - 1].text = "Jawab nahi aaya. Dobara try karo."; }).then(function () { AG.busy = false; renderAgent(); var c = $("agchat"); if (c) c.scrollTop = c.scrollHeight; });
+  }
+  $("agsend").onclick = send; $("agin").onkeydown = function (e) { if (e.key === "Enter") send(); };
+  var c = $("agchat"); if (c) c.scrollTop = c.scrollHeight;
+}
 function route() {
   var h = (location.hash || "").replace("#", "");
   ROUTE = PAGES.some(function (p) { return p[0] === h; }) ? h : "overview";
   buildNav(); if (SHOWN !== ROUTE) { SHOWN = ""; window.scrollTo(0, 0); }
   var v = $("view"); v.className = "fade"; void v.offsetWidth;
   ({overview: pgOverview, users: pgUsers, moderation: pgMod, ai: pgAI, system: pgSys})[ROUTE]();
+  var ag = $("agent"); ag.style.display = ROUTE === "ai" ? "" : "none";   // the AI manager lives on the AI engine page only
+  if (ROUTE === "ai") drawAgent();
 }
 
 /* ---------- Overview ---------- */
@@ -3267,7 +3440,432 @@ function webSite() {
   return new Response(WEB_SITE, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" } });
 }
 
+// ======================= AI manager (autopilot) — v4.123 =======================
+// An agent that never sits still. Every 30 minutes (Cloudflare cron) and on the "Run now" button it:
+//   1. tests the models (a tiny real call): turns the failing / too slow ones OFF and brings them back ON when they recover,
+//   2. reads every provider's model list, finds new good models, tests them and adds them,
+//   3. puts every model on the right job (heavy = PDFs and long notes, chat = quick answers) and orders them best first,
+//   4. checks the Gemini voice (read aloud + Live talk) and writes what it found,
+//   5. writes suggestions for the top of the admin page (which free provider to get a key from, what is broken),
+//   6. answers questions in the admin chat.
+// It only touches the models/priorities it can prove are wrong; a route you switched off yourself stays off (only routes the agent
+// switched off are switched on again by it). Every action is written in the log. It is OFF until you switch it on.
+const AG_FREE = [
+  // Free limits change often: the agent says "check on the sign-up page". id = the provider name used in this admin page.
+  { id: "groq", name: "Groq", kind: "openai", base: "https://api.groq.com/openai/v1", keyEnv: "GROQ_API_KEY", url: "https://console.groq.com/keys", free: "Free plan, very fast (about 30 requests/min)", good: "llama-3.3-70b-versatile" },
+  { id: "openrouter", name: "OpenRouter", kind: "openai", base: "https://openrouter.ai/api/v1", keyEnv: "OPENROUTER_API_KEY", url: "https://openrouter.ai/settings/keys", free: "Many models ending in :free (about 20 requests/min, 50/day without top-up)", good: "meta-llama/llama-3.3-70b-instruct:free, openai/gpt-oss-120b:free" },
+  { id: "cerebras", name: "Cerebras", kind: "openai", base: "https://api.cerebras.ai/v1", keyEnv: "CEREBRAS_API_KEY", url: "https://cloud.cerebras.ai", free: "Free tier, about 1M tokens/day, extremely fast", good: "llama-3.3-70b" },
+  { id: "nvidia", name: "NVIDIA NIM", kind: "openai", base: "https://integrate.api.nvidia.com/v1", keyEnv: "NVIDIA_API_KEY", url: "https://build.nvidia.com", free: "Free credits/requests for developers, many big open models", good: "nemotron and llama models" },
+  { id: "mistral", name: "Mistral", kind: "openai", base: "https://api.mistral.ai/v1", keyEnv: "MISTRAL_API_KEY", url: "https://console.mistral.ai/api-keys", free: "Free 'Experiment' plan (needs a phone number)", good: "mistral-small, mistral-large" },
+  { id: "gemini", name: "Google AI Studio", kind: "gemini", base: "https://generativelanguage.googleapis.com", keyEnv: "GEMINI_API_KEY", url: "https://aistudio.google.com/apikey", free: "Free keys (small daily limit); a second key from another Google account doubles it", good: "gemini flash models" },
+];
+
+const AG_SKIP_RE = /whisper|tts|embed|guard|rerank|moderation|audio|speech|orpheus|imagen|veo|image-gen|vision-preview|safety|transcribe|realtime|live|dall|diffusion|stable|flux/;
+function agWordHas(s, w) { return new RegExp("(^|[-_/:. ])(" + w + ")($|[-_/:. ])").test(s); }
+// What kind of job a model name is good for. cls: "heavy" (big / thinking), "chat" (fast / small), "mid" (ordinary). ver = its version number.
+function agClassify(model) {
+  const s = String(model || "").toLowerCase();
+  if (AG_SKIP_RE.test(s)) return { skip: true, cls: "mid", ver: 0, q: -1000 };
+  let ver = 0;
+  const nums = s.replace(/[0-9]+[bk]($|[^a-z])/g, " ").match(/[0-9]+([.][0-9]+)?/g) || [];
+  for (const n of nums) { if (+n < 20) { ver = +n; break; } }
+  const big = agWordHas(s, "pro|opus|large|max|70b|72b|90b|110b|120b|123b|235b|405b|480b|671b|r1|thinking|reasoner|ultra|sonnet");
+  const fast = agWordHas(s, "flash|mini|lite|instant|small|nano|turbo|haiku|8b|9b|20b|fast");
+  const cls = fast ? "chat" : big ? "heavy" : "mid";
+  let q = (cls === "heavy" ? 300 : cls === "mid" ? 150 : 200) + ver * 10;
+  if (agWordHas(s, "preview|beta|exp|experimental")) q -= 50;
+  return { skip: false, cls, ver, q };
+}
+const agNum = (v, d) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
+const AG_DAY = 86400000;
+
+async function agEnsure(env) {
+  await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS ai_agent (k TEXT PRIMARY KEY, v TEXT)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS ai_health (route_id INTEGER PRIMARY KEY, ok_n INTEGER DEFAULT 0, fail_n INTEGER DEFAULT 0, fail_streak INTEGER DEFAULT 0, ok_streak INTEGER DEFAULT 0, last_ms INTEGER DEFAULT 0, avg_ms INTEGER DEFAULT 0, last_kind TEXT DEFAULT '', last_status INTEGER DEFAULT 0, last_check INTEGER DEFAULT 0)"),
+  ]);
+}
+async function agGet(env, k, def) {
+  try { const r = await env.DB.prepare("SELECT v FROM ai_agent WHERE k=?1").bind(k).first(); return r && r.v != null ? JSON.parse(r.v) : def; } catch (e) { return def; }
+}
+async function agSet(env, k, v) {
+  await env.DB.prepare("INSERT INTO ai_agent(k,v) VALUES(?1,?2) ON CONFLICT(k) DO UPDATE SET v=?2").bind(k, JSON.stringify(v)).run();
+}
+async function agRoutes(env) {
+  const hasKey = await ensureProviderKeyColumn(env);
+  const sql = "SELECT r.id,r.provider,r.model,r.plan,r.priority,r.vision,r.enabled,r.task,p.kind,p.base_url,p.key_env,p.enabled AS penabled" + (hasKey ? ",p.api_key" : "") +
+    " FROM ai_routes r JOIN ai_providers p ON p.id=r.provider ORDER BY r.priority,r.id";
+  return (await env.DB.prepare(sql).all()).results || [];
+}
+async function agProviders(env) {
+  const hasKey = await ensureProviderKeyColumn(env);
+  return (await env.DB.prepare("SELECT id,kind,base_url,key_env,enabled" + (hasKey ? ",api_key" : "") + " FROM ai_providers ORDER BY id").all()).results || [];
+}
+
+async function agProbe(env, r) {
+  const req = { contents: [{ role: "user", parts: [{ text: "Reply with the single word: OK" }] }], generationConfig: { maxOutputTokens: 600 } };
+  const t0 = Date.now();
+  const x = await callRoute(env, r, req, JSON.stringify(req), "gemini-3.8-flash", 16000);
+  const empty = !x.ok && x.kind === "busy" && x.why === "empty answer";    // a thinking model used all tokens thinking: the model answered, so it is alive
+  return { ok: !!x.ok || empty, kind: x.ok || empty ? "" : (x.kind || "busy"), status: x.status || 0, ms: Date.now() - t0 };
+}
+
+// Does the Gemini voice work right now? (read aloud, and Live talk)
+async function agProbeVoice(env) {
+  const out = { at: Date.now(), tts: { ok: false }, live: { ok: false } };
+  try {
+    const body = { contents: [{ parts: [{ text: "Hello." }] }], generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { voice: "Aoede" } } } };
+    const t0 = Date.now();
+    const x = await speechGenerate(env, body, "gemini-3.8-flash-tts");
+    out.tts = { ok: !!x.ok, ms: Date.now() - t0, model: x.model || "", note: x.ok ? "" : "failed: " + (x.kind || "?") };
+  } catch (e) { out.tts = { ok: false, note: String(e).slice(0, 80) }; }
+  try {
+    const keys = await geminiKeysAll(env);
+    if (!keys.length) { out.live = { ok: false, note: "no Gemini key" }; return out; }
+    const model = "models/gemini-3.8-live";
+    const setups = [
+      { setup: { model, generationConfig: { responseModalities: ["AUDIO"] } } },
+      { setup: { model, responseModalities: ["AUDIO"] } },
+    ];
+    let note = "";
+    for (let i = 0; i < setups.length; i++) {
+      const t0 = Date.now();
+      const res = await fetch(`${GEMINI}${WS_PATH}?key=${encodeURIComponent(keys[0])}`, { headers: { Upgrade: "websocket" } });
+      if (!res.webSocket) { note = "Google refused the connection (HTTP " + res.status + ")"; break; }
+      const ws = res.webSocket;
+      ws.accept();
+      try { ws.binaryType = "arraybuffer"; } catch (e) { }
+      const got = await new Promise((resolve) => {
+        const to = setTimeout(() => resolve(null), 9000);
+        ws.addEventListener("message", (e) => { clearTimeout(to); try { resolve(typeof e.data === "string" ? e.data : dec.decode(e.data)); } catch (x) { resolve(""); } });
+        ws.addEventListener("close", (e) => { clearTimeout(to); resolve("CLOSE " + e.code + " " + e.reason); });
+        try { ws.send(JSON.stringify(setups[i])); } catch (x) { resolve("SEND FAILED"); }
+      });
+      try { ws.close(1000, "bye"); } catch (e) { }
+      if (got && /setupComplete/.test(got)) { out.live = { ok: true, ms: Date.now() - t0, layout: i, note: "" }; return out; }
+      note = got ? "Google said: " + String(got).slice(0, 140) : "Google was silent for 9 seconds";
+    }
+    out.live = { ok: false, note };
+  } catch (e) { out.live = { ok: false, note: String(e).slice(0, 100) }; }
+  return out;
+}
+
+function agSort(list, key) { return list.slice().sort((a, b) => key(b) - key(a)); }
+
+async function agRun(env, opt) {
+  opt = opt || {};
+  await agEnsure(env);
+  const st = (await agGet(env, "state", null)) || {};
+  st.auto_off = st.auto_off || {}; st.ignored = st.ignored || {}; st.dead = st.dead || {}; st.models = st.models || {}; st.log = st.log || [];
+  const enabled = await agGet(env, "enabled", false);
+  if (!enabled && !opt.force) return { skipped: "off" };
+  const now = Date.now();
+  const lock = await agGet(env, "lock", 0);
+  if (now - lock < 4 * 60000 && !opt.force) return { skipped: "busy" };
+  await agSet(env, "lock", now);
+  const log = (m) => { st.log.unshift({ t: now, m: String(m).slice(0, 220) }); };
+  let budget = agNum(env.AGENT_BUDGET, 22);      // outside calls per run (the free Workers plan allows 50)
+  const done = { probed: 0, off: 0, on: 0, added: 0, task: 0, order: 0 };
+
+  try {
+    // ---- 0. providers: obvious mistakes in how a provider was added
+    let providers = await agProviders(env);
+    for (const p of providers) {
+      if (p.kind === "openai" && /generativelanguage\.googleapis\.com/.test(String(p.base_url))) {
+        await env.DB.prepare("UPDATE ai_providers SET kind='gemini' WHERE id=?1").bind(p.id).run(); p.kind = "gemini";
+        log("Provider " + p.id + ": it is Google, kind changed to gemini");
+      }
+    }
+    const withKey = providers.filter((p) => p.enabled && routeKeys(env, p).length);
+
+    // ---- 1. model lists (a few providers per run, each list is kept for 6 hours)
+    const due = withKey.filter((p) => (opt.only ? p.id === opt.only : true) && (opt.only || !(st.models[p.id] && now - st.models[p.id].at < 6 * 3600000))).slice(0, 3);
+    for (const p of due) {
+      if (budget < 3) break;
+      let x = await fetchModelsWithKeys(env, p); budget -= 1;
+      if (!x.ok && p.kind === "openai" && (x.kind === "missing" || x.kind === "bad") && !/\/v1$/.test(String(p.base_url).replace(/\/+$/, "")) && budget > 1) {
+        const alt = Object.assign({}, p, { base_url: String(p.base_url).replace(/\/+$/, "") + "/v1" });
+        const y = await fetchModelsWithKeys(env, alt); budget -= 1;
+        if (y.ok) { x = y; await env.DB.prepare("UPDATE ai_providers SET base_url=?2 WHERE id=?1").bind(p.id, alt.base_url).run(); p.base_url = alt.base_url; log("Provider " + p.id + ": address fixed to " + alt.base_url); }
+      }
+      st.models[p.id] = { at: now, ok: !!x.ok, kind: x.kind || "", list: x.ok ? x.models.slice(0, 400) : ((st.models[p.id] && st.models[p.id].list) || []) };
+    }
+
+    // ---- 2. health tests: failing routes first-class, then the ones tested longest ago, and the ones the agent switched off (to bring them back)
+    let routes = await agRoutes(env);
+    const hrows = (await env.DB.prepare("SELECT * FROM ai_health").all()).results || [];
+    const H = {}; hrows.forEach((h) => { H[h.route_id] = h; });
+    const usable = routes.filter((r) => r.penabled && routeKeys(env, r).length && !(opt.only && r.provider !== opt.only));
+    const cand = usable.filter((r) => r.enabled || st.auto_off[r.id])
+      .sort((a, b) => agNum((H[a.id] || {}).last_check, 0) - agNum((H[b.id] || {}).last_check, 0));
+    const maxProbe = Math.min(cand.length, Math.max(0, Math.floor(budget * 0.6)), opt.force ? 30 : 14);
+    const batch = cand.slice(0, maxProbe);
+    const results = [];
+    for (let i = 0; i < batch.length; i += 4) {
+      const part = batch.slice(i, i + 4);
+      const rs = await Promise.all(part.map((r) => agProbe(env, r).catch(() => ({ ok: false, kind: "busy", status: 0, ms: 0 }))));
+      rs.forEach((x, j) => results.push([part[j], x]));
+      budget -= part.length;
+    }
+    const stmts = [];
+    for (const [r, x] of results) {
+      done.probed++;
+      const h = H[r.id] || { ok_n: 0, fail_n: 0, fail_streak: 0, ok_streak: 0, avg_ms: 0 };
+      if (x.ok) {
+        h.ok_n = agNum(h.ok_n, 0) + 1; h.ok_streak = agNum(h.ok_streak, 0) + 1; h.fail_streak = 0;
+        h.avg_ms = h.avg_ms ? Math.round(h.avg_ms * 0.7 + x.ms * 0.3) : x.ms;
+      } else if (x.kind !== "rate") {
+        h.fail_n = agNum(h.fail_n, 0) + 1; h.fail_streak = agNum(h.fail_streak, 0) + 1; h.ok_streak = 0;
+      }
+      h.last_ms = x.ms; h.last_kind = x.ok ? "" : x.kind; h.last_status = x.status; h.last_check = now;
+      H[r.id] = h;
+      stmts.push(env.DB.prepare("INSERT INTO ai_health(route_id,ok_n,fail_n,fail_streak,ok_streak,last_ms,avg_ms,last_kind,last_status,last_check) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT(route_id) DO UPDATE SET ok_n=?2,fail_n=?3,fail_streak=?4,ok_streak=?5,last_ms=?6,avg_ms=?7,last_kind=?8,last_status=?9,last_check=?10")
+        .bind(r.id, h.ok_n, h.fail_n, h.fail_streak, h.ok_streak, h.last_ms, h.avg_ms, h.last_kind, h.last_status, h.last_check));
+      const label = r.provider + "/" + r.model;
+      const lim = x.kind === "gone" || x.kind === "missing" ? 2 : x.kind === "key" ? 3 : x.kind === "busy" ? 4 : 3;
+      const slow = h.avg_ms > 15000 && agNum(h.ok_n, 0) >= 3 && agClassify(r.model).cls !== "heavy";
+      if (r.enabled && ((!x.ok && x.kind !== "rate" && h.fail_streak >= lim) || slow)) {
+        stmts.push(env.DB.prepare("UPDATE ai_routes SET enabled=0 WHERE id=?1").bind(r.id));
+        st.auto_off[r.id] = { at: now, why: slow ? "too slow (" + Math.round(h.avg_ms / 1000) + " s)" : (x.kind + " " + x.status) };
+        if (x.kind === "gone" || x.kind === "missing") st.dead[label] = now;
+        r.enabled = 0; done.off++;
+        log("OFF " + label + ": " + st.auto_off[r.id].why);
+      } else if (!r.enabled && st.auto_off[r.id] && x.ok && h.ok_streak >= 2 && !(h.avg_ms > 12000)) {
+        stmts.push(env.DB.prepare("UPDATE ai_routes SET enabled=1 WHERE id=?1").bind(r.id));
+        delete st.auto_off[r.id]; r.enabled = 1; done.on++;
+        log("ON again " + label + ": working (" + x.ms + " ms)");
+      }
+    }
+    for (let i = 0; i < stmts.length; i += 40) await env.DB.batch(stmts.slice(i, i + 40));
+
+    // ---- 3. new models: the best 1 heavy + 1 chat per provider that is not there yet; added only after a real test call
+    let addedNow = 0;
+    const have = new Set(routes.map((r) => r.provider + "/" + r.model));
+    for (const p of withKey) {
+      if (opt.only && p.id !== opt.only) continue;
+      const lst = ((st.models[p.id] || {}).list) || [];
+      if (!lst.length || budget < 3 || addedNow >= 4) continue;
+      const mine = routes.filter((r) => r.provider === p.id);
+      if (mine.length >= 8) continue;
+      const fresh = lst.filter((m) => !have.has(p.id + "/" + m) && !st.ignored[p.id + "/" + m] && !(st.dead[p.id + "/" + m] && now - st.dead[p.id + "/" + m] < 3 * AG_DAY))
+        .map((m) => [m, agClassify(m)]).filter((x) => !x[1].skip);
+      const bestHeavy = agSort(fresh.filter((x) => x[1].cls === "heavy"), (x) => x[1].q)[0];
+      const bestChat = agSort(fresh.filter((x) => x[1].cls === "chat" || x[1].cls === "mid"), (x) => x[1].q + (x[1].cls === "chat" ? 40 : 0))[0];
+      for (const pick of [bestHeavy, bestChat]) {
+        if (!pick || budget < 2) continue;
+        // only add when it is a real upgrade or the provider has no model of that kind yet
+        const same = mine.filter((r) => r.enabled && agClassify(r.model).cls === pick[1].cls);
+        const bestHave = same.reduce((m, r) => Math.max(m, agClassify(r.model).q), -1);
+        if (same.length && pick[1].q <= bestHave) continue;
+        const rr = Object.assign({}, p, { provider: p.id, model: pick[0], vision: p.kind === "gemini" ? 1 : 0 });
+        const x = await agProbe(env, rr); budget -= 1;
+        if (!x.ok) { st.dead[p.id + "/" + pick[0]] = now; log("Tested new model " + p.id + "/" + pick[0] + ": not working (" + x.kind + " " + x.status + "), skipped"); continue; }
+        const task = pick[1].cls === "heavy" ? "heavy" : pick[1].cls === "chat" ? "chat" : "all";
+        await env.DB.prepare("INSERT INTO ai_routes(provider,model,plan,priority,vision,enabled,task) VALUES(?1,?2,'all',500,?3,1,?4)").bind(p.id, pick[0], rr.vision, task).run();
+        have.add(p.id + "/" + pick[0]); addedNow++; done.added++;
+        log("NEW model added: " + p.id + "/" + pick[0] + " for " + task + " (" + x.ms + " ms)");
+      }
+    }
+
+    // ---- 4. right job + best first
+    routes = await agRoutes(env);
+    const H2 = {}; ((await env.DB.prepare("SELECT * FROM ai_health").all()).results || []).forEach((h) => { H2[h.route_id] = h; });
+    const covers = (list, t) => list.filter((r) => r.enabled && r.penabled && (r.task === "all" || r.task === t)).length;
+    const upd = [];
+    for (const r of routes) {
+      const c = agClassify(r.model);
+      if (c.skip) continue;
+      let want = null;
+      if (c.cls === "heavy" && r.task === "chat") want = "heavy";
+      else if (c.cls === "chat" && r.task === "heavy") want = "chat";
+      if (!want) continue;
+      // never leave a job without any model: moving a model is fine only when another enabled model still serves the job it leaves
+      if (r.enabled && covers(routes.filter((x) => x.id !== r.id), r.task) === 0) continue;
+      upd.push(env.DB.prepare("UPDATE ai_routes SET task=?2 WHERE id=?1").bind(r.id, want));
+      log("JOB fixed: " + r.provider + "/" + r.model + " was for " + r.task + ", now " + want);
+      r.task = want; done.task++;
+    }
+    const pen = (r) => { const h = H2[r.id] || {}; return (agNum(h.fail_streak, 0) > 0 ? 400 : 0) + (r.penabled ? 0 : 2000) + (r.enabled ? 0 : 1000); };
+    const lat = (r) => Math.min(agNum((H2[r.id] || {}).avg_ms, 0), 20000) / 150;
+    const chatKey = (r) => { const c = agClassify(r.model); return (c.cls === "chat" ? 300 : c.cls === "mid" ? 200 : 100) + c.ver * 6 - lat(r) - pen(r); };
+    const heavyKey = (r) => { const c = agClassify(r.model); return (c.cls === "heavy" ? 300 : c.cls === "mid" ? 200 : 100) + c.ver * 6 - lat(r) / 3 - pen(r); };
+    const want = new Map();
+    const chatList = agSort(routes.filter((r) => r.task === "chat" || r.task === "all"), chatKey);
+    chatList.forEach((r, i) => want.set(r.id, 100 + i * 10));   // chat requests only see chat + all models; heavy requests see heavy first (10..), then these
+    const heavyList = agSort(routes.filter((r) => r.task === "heavy"), heavyKey);
+    heavyList.forEach((r, i) => want.set(r.id, 10 + i * 10));
+    for (const r of routes) { const w = want.get(r.id); if (w != null && agNum(r.priority, 0) !== w) { upd.push(env.DB.prepare("UPDATE ai_routes SET priority=?2 WHERE id=?1").bind(r.id, w)); done.order++; } }
+    for (let i = 0; i < upd.length; i += 40) await env.DB.batch(upd.slice(i, i + 40));
+    if (done.order) log("ORDER: " + done.order + " model(s) moved so the best and fastest come first");
+
+    // ---- 5. the Gemini voice (once an hour)
+    const vlast = (await agGet(env, "voice", null)) || { at: 0 };
+    if ((opt.force || now - vlast.at > 55 * 60000) && budget > 6) {
+      const v = await agProbeVoice(env);
+      await agSet(env, "voice", v);
+      if (!v.tts.ok || !v.live.ok) log("VOICE check: read-aloud " + (v.tts.ok ? "ok" : "FAILED " + (v.tts.note || "")) + ", Live " + (v.live.ok ? "ok" : "FAILED " + (v.live.note || "")));
+    }
+
+    // ---- 6. suggestions
+    routes = await agRoutes(env);
+    const H3 = {}; ((await env.DB.prepare("SELECT * FROM ai_health").all()).results || []).forEach((h) => { H3[h.route_id] = h; });
+    providers = await agProviders(env);
+    const voice = await agGet(env, "voice", null);
+    const sug = agSuggest(env, providers, routes, H3, st, voice, enabled);
+    st.suggestions = sug.concat((st.suggestions || []).filter((s) => s.ai && now - (s.at || 0) < 8 * 3600000));
+    if (!opt.skipAi && (opt.force || now - agNum(st.ai_at, 0) > 6 * 3600000) && budget > 2) {
+      const ai = await agThink(env, providers, routes, H3, st, voice).catch(() => null);
+      st.ai_at = now;
+      if (ai && ai.length) st.suggestions = st.suggestions.filter((s) => !s.ai).concat(ai.map((s) => Object.assign({ ai: true, at: now }, s)));
+    }
+    st.last_run = now; st.last_done = done;
+    st.log = st.log.slice(0, 80);
+    for (const k of Object.keys(st.dead)) if (now - st.dead[k] > 7 * AG_DAY) delete st.dead[k];
+    await agSet(env, "state", st);
+    await agSet(env, "lock", 0);
+    return { ok: true, done };
+  } catch (e) {
+    log("Agent error: " + String((e && e.message) || e).slice(0, 150));
+    st.log = st.log.slice(0, 80);
+    try { await agSet(env, "state", st); await agSet(env, "lock", 0); } catch (x) { }
+    return { ok: false, error: String(e).slice(0, 150) };
+  }
+}
+
+function agSuggest(env, providers, routes, H, st, voice, enabled) {
+  const out = []; let n = 0;
+  const add = (level, title, body, extra) => out.push(Object.assign({ id: "r" + (n++) + ":" + title.slice(0, 24), level, title, body }, extra || {}));
+  if (!enabled) add("info", "Autopilot is OFF", "Switch it on (top right). It will keep testing, switching models on/off, adding better ones and ordering them without you.");
+  if (voice) {
+    if (!voice.live.ok) add("urgent", "Live talk is not working", "Google's Live voice did not answer my test: " + (voice.live.note || "no answer") + ". The phone shows 'Voice could not connect' because of this. Check the Gemini key (Google AI Studio) has Live access.");
+    if (!voice.tts.ok) add("urgent", "Read aloud (Gemini voice) is not working", "My test of the Gemini speech model failed (" + (voice.tts.note || "?") + "). Check the Gemini key and quota. The phone's own voice is never used, so reading aloud stays silent until this works.");
+  }
+  const okProv = new Set(), badProv = [];
+  for (const p of providers) {
+    if (!p.enabled) continue;
+    const keys = routeKeys(env, p).length;
+    if (!keys) { badProv.push(p.id); add("warn", p.id + " has no key", "Provider " + p.id + " is added but no API key is saved, so none of its models can work. Paste the key in AI engine > Add provider.", {}); continue; }
+    const mine = routes.filter((r) => r.provider === p.id && r.enabled);
+    if (mine.some((r) => !(H[r.id] && H[r.id].fail_streak > 0))) okProv.add(p.id);
+  }
+  const live = routes.filter((r) => r.enabled && r.penabled && !(H[r.id] && H[r.id].fail_streak > 0));
+  const heavyOk = live.filter((r) => r.task === "heavy" || r.task === "all").length;
+  const chatOk = live.filter((r) => r.task === "chat" || r.task === "all").length;
+  if (!chatOk) add("urgent", "No working model for chat", "Every chat model is off or failing. Users see errors now. Add a key for a provider below or turn a model on.");
+  if (!heavyOk) add("urgent", "No working model for heavy work", "PDFs and long notes have no working model. Add a big model (Pro / 70B+ / thinking) or a key.");
+  const off = Object.keys(st.auto_off || {}).length;
+  if (off) add("info", off + " model(s) switched off by me", "I switch them back on by myself when they pass 2 tests in a row. See the log below.");
+  if (okProv.size < 2) {
+    const missing = AG_FREE.filter((f) => !providers.some((p) => p.id === f.id && routeKeys(env, p).length));
+    add("warn", "Only " + okProv.size + " provider working: this is why users wait", "With one provider, every limit or outage slows the app. Get a free key from another provider (below), paste it in AI engine, and I will test its models and add the best ones.");
+    missing.slice(0, 3).forEach((f) => add("tip", "Get a free " + f.name + " key", f.free + ". Best models: " + f.good + ". Limits change often, check on the page.", { url: f.url }));
+  } else {
+    const missing = AG_FREE.filter((f) => !providers.some((p) => p.id === f.id)).slice(0, 2);
+    missing.forEach((f) => add("tip", "More speed: add " + f.name, f.free + ". Best models: " + f.good + ".", { url: f.url }));
+  }
+  const ord = { urgent: 0, warn: 1, tip: 2, info: 3 };
+  return out.sort((a, b) => ord[a.level] - ord[b.level]);
+}
+
+// The best working model across all providers (heavy first). Used for thinking and for the admin chat.
+function agBest(routes, H, kind) {
+  const ok = routes.filter((r) => r.enabled && r.penabled && !(H[r.id] && H[r.id].fail_streak > 0) && !agClassify(r.model).skip);
+  const key = (r) => { const c = agClassify(r.model); return (kind === "heavy" ? (c.cls === "heavy" ? 300 : c.cls === "mid" ? 200 : 100) : (c.cls === "chat" ? 300 : c.cls === "mid" ? 200 : 100)) + c.ver * 6; };
+  return agSort(ok, key)[0] || null;
+}
+async function agAsk(env, route, system, history, timeoutMs) {
+  const contents = history.map((m) => ({ role: m.role === "model" ? "model" : "user", parts: [{ text: String(m.text || "").slice(0, 3000) }] }));
+  const req = { systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { maxOutputTokens: 1800, temperature: 0.4 } };
+  const x = await callRoute(env, route, req, JSON.stringify(req), "gemini-3.8-flash", timeoutMs || 40000);
+  if (!x.ok) return null;
+  try { return JSON.parse(x.text).candidates[0].content.parts.map((p) => p.text || "").join("").trim(); } catch (e) { return null; }
+}
+function agSnapshot(env, providers, routes, H, st, voice) {
+  const pv = providers.map((p) => p.id + " (" + p.kind + ", key " + (routeKeys(env, p).length ? "yes" : "NO") + ", " + (p.enabled ? "on" : "off") + ")").join("; ");
+  const rt = routes.map((r) => {
+    const h = H[r.id] || {};
+    return r.provider + "/" + r.model + " task=" + r.task + " " + (r.enabled ? "ON" : "off") + " prio=" + r.priority + (h.last_check ? " last=" + (h.last_kind || "ok") + " " + h.last_ms + "ms avg=" + h.avg_ms + "ms fails_in_row=" + h.fail_streak : " untested");
+  }).join("\n");
+  const lg = (st.log || []).slice(0, 12).map((l) => new Date(l.t).toISOString().slice(5, 16) + " " + l.m).join("\n");
+  const vo = voice ? "read-aloud " + (voice.tts.ok ? "ok" : "FAILED " + (voice.tts.note || "")) + "; live talk " + (voice.live.ok ? "ok" : "FAILED " + (voice.live.note || "")) : "not checked yet";
+  return "PROVIDERS: " + pv + "\nMODELS:\n" + rt + "\nVOICE: " + vo + "\nRECENT LOG:\n" + lg + "\nKNOWN FREE PROVIDERS (verify limits on their page): " + AG_FREE.map((f) => f.name + " " + f.url + " [" + f.free + "]").join(" | ");
+}
+// Suggestions written by the best model (every 6 hours). Plain text only, the agent code does the real changes.
+async function agThink(env, providers, routes, H, st, voice) {
+  const best = agBest(routes, H, "heavy");
+  if (!best) return null;
+  const sys = "You are the AI-engine manager of a study app (LearnVault) used by students in India. You see its AI providers, models and health tests. " +
+    "Write at most 4 short, concrete suggestions for the owner, most important first: what is slow or failing, which free provider/model to add and why, any wrongly assigned model. " +
+    "Never invent free limits you are not sure of: say 'check the page'. Reply ONLY with a JSON array like [{\"level\":\"warn\",\"title\":\"...\",\"body\":\"...\"}] with level one of urgent, warn, tip, info. Write in simple Hinglish (Hindi in Roman letters mixed with English).";
+  const txt = await agAsk(env, best, sys, [{ role: "user", text: agSnapshot(env, providers, routes, H, st, voice) }], 45000);
+  if (!txt) return null;
+  const m = /\[[\s\S]*\]/.exec(txt);
+  if (!m) return null;
+  try {
+    const arr = JSON.parse(m[0]);
+    return arr.filter((s) => s && s.title).slice(0, 4).map((s, i) => ({ id: "ai" + i + ":" + String(s.title).slice(0, 20), level: ["urgent", "warn", "tip", "info"].includes(s.level) ? s.level : "info", title: String(s.title).slice(0, 90), body: String(s.body || "").slice(0, 400) }));
+  } catch (e) { return null; }
+}
+
+async function agentApi(request, env, ctx, path, body) {
+  const m = request.method;
+  await agEnsure(env);
+  if (m === "GET" && path === "/admin/api/agent") {
+    const st = (await agGet(env, "state", null)) || {};
+    const dis = st.dismissed || {};
+    const enabled = await agGet(env, "enabled", false);
+    const voice = await agGet(env, "voice", null);
+    let health = [];
+    try { health = (await env.DB.prepare("SELECT route_id,ok_n,fail_n,fail_streak,last_ms,avg_ms,last_kind,last_check FROM ai_health").all()).results || []; } catch (e) { }
+    return json({
+      enabled, last_run: st.last_run || 0, done: st.last_done || null, voice,
+      suggestions: (st.suggestions || []).filter((s) => !dis[s.id]),
+      log: (st.log || []).slice(0, 40), auto_off: st.auto_off || {}, health,
+    }, 200);
+  }
+  if (m === "POST" && path === "/admin/api/agent/toggle") {
+    const on = !!body.enabled;
+    await agSet(env, "enabled", on);
+    if (on) ctx.waitUntil(agRun(env, { force: true, skipAi: false }));
+    return json({ ok: true, enabled: on }, 200);
+  }
+  if (m === "POST" && path === "/admin/api/agent/run") {
+    const r = await agRun(env, { force: true });
+    return json(r, 200);
+  }
+  if (m === "POST" && path === "/admin/api/agent/dismiss") {
+    const st = (await agGet(env, "state", null)) || {};
+    st.dismissed = st.dismissed || {};
+    st.dismissed[String(body.id || "").slice(0, 80)] = Date.now();
+    await agSet(env, "state", st);
+    return json({ ok: true }, 200);
+  }
+  if (m === "POST" && path === "/admin/api/agent/chat") {
+    const msg = String(body.message || "").trim().slice(0, 1500);
+    if (!msg) return json({ error: "empty" }, 400);
+    const providers = await agProviders(env), routes = await agRoutes(env);
+    const H = {}; ((await env.DB.prepare("SELECT * FROM ai_health").all()).results || []).forEach((h) => { H[h.route_id] = h; });
+    const st = (await agGet(env, "state", null)) || {};
+    const voice = await agGet(env, "voice", null);
+    const best = agBest(routes, H, "heavy");
+    if (!best) return json({ reply: "Abhi koi chalta hua model nahi mila, isliye main jawab nahi de pa raha. AI engine page par ek provider ka key daalo." }, 200);
+    const sys = "You are the manager of this app's AI engine and you talk to its owner (a solo developer in India). Answer in simple Hinglish, short and practical. " +
+      "You know the live state below. You can explain what is failing, which provider/model to use for chat vs heavy work, and where to get free API keys (use the known list; never state exact free limits as certain, tell him to check the page). " +
+      "You cannot press buttons yourself in this chat: for a change tell him which button to use (Run now, AI engine page) or that the autopilot will do it at its next run.\n\nLIVE STATE\n" + agSnapshot(env, providers, routes, H, st, voice);
+    const hist = (Array.isArray(body.history) ? body.history : []).slice(-8).map((x) => ({ role: x.role === "model" ? "model" : "user", text: String(x.text || "") }));
+    hist.push({ role: "user", text: msg });
+    const reply = await agAsk(env, best, sys, hist, 40000);
+    if (!reply) return json({ reply: "Jawab nahi aaya (model " + best.provider + "/" + best.model + " ne der ki). Dobara try karo." }, 200);
+    return json({ reply, model: best.provider + "/" + best.model }, 200);
+  }
+  return null;
+}
+
 export default {
+  async scheduled(event, env, ctx) {
+    if (!env.DB) return;
+    ctx.waitUntil(agRun(env, {}).catch((e) => console.log("AGENT cron error: " + e)));
+  },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -3288,10 +3886,9 @@ export default {
       if (request.method === "POST" && path === "/auth/google") return await authGoogle(request, env);
       if (request.method === "POST" && path === "/community/monitor") return await monitor(request, env);
       if (path.startsWith("/community/") || path === "/account" || path === "/account/plan" || path === "/account/verify-purchase") return await community(request, env, url, path);
-      if (path.startsWith("/admin/api/")) return await adminApi(request, env, path, url);
+      if (path.startsWith("/admin/api/")) return await adminApi(request, env, path, url, ctx);
       if (path === "/web/chat") return await webChat(request, env, ctx, day);
       if (path === "/live") {
-        if (!env.GEMINI_API_KEY) return json({ error: "server_not_set_up" }, 500);
         return await live(request, env, ctx, url, day);     // voice (the widget / Live) stays on Gemini: the other providers have no Live voice
       }
       const m = MODEL_PATH.exec(path);
