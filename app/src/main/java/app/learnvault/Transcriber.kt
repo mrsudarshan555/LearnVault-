@@ -39,11 +39,36 @@ object Models {
     const val EN_MB = 36
     private const val MIN_ZIP_BYTES = 10_000_000L
     private const val MIN_FINAL_BYTES = 100_000L
-    private const val MAX_MODEL_BYTES = 300L * 1024 * 1024
+    private const val MAX_MODEL_BYTES = 700L * 1024 * 1024
     private const val MAX_ZIP_ENTRIES = 2000
 
-    fun url(lang: String) = if (lang == "en") EN else HI
-    fun expectedMB(lang: String) = if (lang == "en") EN_MB else HI_MB
+    /** v4.123: one small offline model per language (alphacephei.com/vosk/models). The key is the language code the app uses. Hindi is the fallback. */
+    class Spec(val folder: String, val mb: Int, val label: String, val tag: String)
+    val SPECS: Map<String, Spec> = linkedMapOf(
+        "hi" to Spec("vosk-model-small-hi-0.22", 42, "Hindi / Hinglish", "hi-IN"),
+        "en" to Spec("vosk-model-small-en-in-0.4", 36, "English (India)", "en-IN"),
+        "gu" to Spec("vosk-model-small-gu-0.42", 100, "Gujarati", "gu-IN"),
+        "te" to Spec("vosk-model-small-te-0.42", 58, "Telugu", "te-IN"),
+        "es" to Spec("vosk-model-small-es-0.42", 39, "Spanish", "es-ES"),
+        "fr" to Spec("vosk-model-small-fr-0.22", 41, "French", "fr-FR"),
+        "de" to Spec("vosk-model-small-de-0.15", 45, "German", "de-DE"),
+        "pt" to Spec("vosk-model-small-pt-0.3", 31, "Portuguese", "pt-BR"),
+        "it" to Spec("vosk-model-small-it-0.22", 48, "Italian", "it-IT"),
+        "nl" to Spec("vosk-model-small-nl-0.22", 39, "Dutch", "nl-NL"),
+        "ru" to Spec("vosk-model-small-ru-0.22", 45, "Russian", "ru-RU"),
+        "pl" to Spec("vosk-model-small-pl-0.22", 50, "Polish", "pl-PL"),
+        "tr" to Spec("vosk-model-small-tr-0.3", 35, "Turkish", "tr-TR"),
+        "fa" to Spec("vosk-model-small-fa-0.42", 53, "Persian", "fa-IR"),
+        "zh" to Spec("vosk-model-small-cn-0.22", 42, "Chinese", "zh-CN"),
+        "ja" to Spec("vosk-model-small-ja-0.22", 48, "Japanese", "ja-JP"),
+        "ko" to Spec("vosk-model-small-ko-0.22", 82, "Korean", "ko-KR"),
+        "vi" to Spec("vosk-model-small-vn-0.4", 32, "Vietnamese", "vi-VN")
+    )
+    fun spec(lang: String): Spec = SPECS[lang] ?: SPECS["hi"]!!
+    /** The code to really use: the asked language when a model exists for it, else Hindi. */
+    fun code(lang: String): String = if (SPECS.containsKey(lang)) lang else "hi"
+    fun url(lang: String) = "https://alphacephei.com/vosk/models/" + spec(lang).folder + ".zip"
+    fun expectedMB(lang: String) = spec(lang).mb
     private fun name(url: String) = url.substringAfterLast('/').removeSuffix(".zip")
     private fun partFile(c: Context, lang: String) = File(c.filesDir, name(url(lang)) + ".part")
 

@@ -42,6 +42,8 @@ function pick(env, rel) {
   const pat = (env.ASSET_PATTERN || "").toLowerCase();
   let a = null;
   if (pat) a = assets.find(x => x.name.toLowerCase().includes(pat));
+  // v4.123: a release has a universal APK and two smaller single-processor ones. The universal one (no processor name in it) works on every phone.
+  if (!a) a = assets.find(x => /\.apk$/i.test(x.name) && !/arm64|armeabi|v7a|x86/i.test(x.name));
   if (!a) a = assets.find(x => x.name.toLowerCase().endsWith(".apk"));
   if (!a) a = assets.find(x => x.name.toLowerCase().endsWith(".zip"));
   if (!a) return { error: "The latest release has no APK or zip file yet." };

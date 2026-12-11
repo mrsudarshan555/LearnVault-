@@ -605,8 +605,16 @@ async function saveMeta(env, id, b, uid) {
     if (cid > 0) await env.DB.prepare("INSERT OR REPLACE INTO post_comm(post_id,cid) VALUES(?1,?2)").bind(id, cid).run();
   } catch (e) { console.log("saveMeta failed (run schema-community-v3.sql): " + String(e).slice(0, 160)); }
 }
+let editedCol = false;
+async function ensureEdited(env) {   // posts.edited (1 = the owner changed the post later); added once, safe to repeat
+  if (editedCol) return;
+  try { await env.DB.prepare("ALTER TABLE posts ADD COLUMN edited INTEGER DEFAULT 0").run(); } catch (e) { }
+  editedCol = true;
+}
+
 async function postsV2(env, uid, url) {
   await quizTable(env);
+  await ensureEdited(env);
   const f = url.searchParams.get("filter") || "all";
   let where = "p.hidden=0 AND p.uid NOT IN (SELECT blocked FROM blocks WHERE uid=?1)";
   if (f === "mine") where += " AND p.uid=?1";
@@ -617,7 +625,7 @@ async function postsV2(env, uid, url) {
   if (f === "saved") where += " AND p.id IN (SELECT post_id FROM saves WHERE uid=?1)";
   const phOk = await photoOk(env);
   const rs = await env.DB.prepare(
-    "SELECT p.id,p.uid,p.title,p.body,p.at,u.name AS uname," + (phOk ? "(SELECT photo FROM user_photo WHERE uid=p.uid) AS uphoto," : "") + "f.name AS fname,f.type AS ftype,f.size AS fsize," +
+    "SELECT p.id,p.uid,p.title,p.body,p.at,COALESCE(p.edited,0) AS edited,u.name AS uname," + (phOk ? "(SELECT photo FROM user_photo WHERE uid=p.uid) AS uphoto," : "") + "f.name AS fname,f.type AS ftype,f.size AS fsize," +
     "COALESCE(m.kind,'discussion') AS kind,m.poll,m.progress,m.link,pc.cid AS cid,cx.name AS cname," +
     "(SELECT COUNT(*) FROM likes l WHERE l.post_id=p.id) AS likes,(SELECT COUNT(*) FROM likes l WHERE l.post_id=p.id AND l.uid=?1) AS liked," +
     "(SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id) AS ncom,(SELECT COUNT(*) FROM saves s WHERE s.post_id=p.id AND s.uid=?1) AS saved," +
@@ -646,7 +654,7 @@ async function postsV2(env, uid, url) {
     if (r.poll && r.kind === "quiz") { try { const o = JSON.parse(r.poll); if (o && Array.isArray(o.qz)) quiz = { n: o.qz.length, qs: o.qz.map((x) => ({ q: x.q, o: x.o, a: x.a })), plays: r.plays | 0, mine: r.myscore == null ? -1 : r.myscore }; } catch (e) { } }
     if (r.poll && r.kind === "poll") { try { const o = JSON.parse(r.poll); poll = { options: o, counts: o.map((_, i) => (counts[r.id] && counts[r.id][i]) || 0), mine: r.myvote == null ? -1 : r.myvote }; } catch (e) { } }
     return {
-      id: String(r.id), uid: r.uid, name: r.uname || "", photo: r.uphoto || "", title: r.title, text: r.body, at: r.at, kind: r.kind, poll, progress: r.progress, link: r.link,
+      id: String(r.id), uid: r.uid, name: r.uname || "", photo: r.uphoto || "", title: r.title, text: r.body, edited: (r.edited | 0), at: r.at, kind: r.kind, poll, progress: r.progress, link: r.link,
       cid: r.cid ? String(r.cid) : "", cname: r.cname || "", likes: r.likes, liked: !!r.liked, ncom: r.ncom, saved: !!r.saved,
       file: r.fname ? { id: String(r.id), name: r.fname, type: r.ftype, size: r.fsize } : null,
       quiz, members: r.cid ? { n: r.nmem | 0, faces: faces[Number(r.cid)] || [] } : null,
@@ -655,6 +663,7 @@ async function postsV2(env, uid, url) {
 }
 // Profile tabs: a user's own posts, media posts, saved posts, and replies. Paged with ?before=<timestamp>.
 async function profilePosts(env, viewer, target, tab, before, limit) {
+  await ensureEdited(env);
   const phOk = await photoOk(env);
   const lim = Math.max(1, Math.min(30, limit || 20));
   const args = [viewer];
@@ -665,7 +674,7 @@ async function profilePosts(env, viewer, target, tab, before, limit) {
   args.push(target);
   if (before > 0) { where += " AND p.at < ?" + (args.length + 1); args.push(before); }
   const rs = await env.DB.prepare(
-    "SELECT p.id,p.uid,p.title,p.body,p.at,u.name AS uname," + (phOk ? "(SELECT photo FROM user_photo WHERE uid=p.uid) AS uphoto," : "") + "f.name AS fname,f.type AS ftype,f.size AS fsize," +
+    "SELECT p.id,p.uid,p.title,p.body,p.at,COALESCE(p.edited,0) AS edited,u.name AS uname," + (phOk ? "(SELECT photo FROM user_photo WHERE uid=p.uid) AS uphoto," : "") + "f.name AS fname,f.type AS ftype,f.size AS fsize," +
     "COALESCE(m.kind,'discussion') AS kind,m.poll,m.progress,m.link,pc.cid AS cid,cx.name AS cname," +
     "(SELECT COUNT(*) FROM likes l WHERE l.post_id=p.id) AS likes,(SELECT COUNT(*) FROM likes l WHERE l.post_id=p.id AND l.uid=?1) AS liked," +
     "(SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id) AS ncom,(SELECT COUNT(*) FROM saves s WHERE s.post_id=p.id AND s.uid=?1) AS saved," +
@@ -682,7 +691,7 @@ async function profilePosts(env, viewer, target, tab, before, limit) {
   return rows.map((r) => {
     let poll = null;
     if (r.poll) { try { const o = JSON.parse(r.poll); poll = { options: o, counts: o.map((_, i) => (counts[r.id] && counts[r.id][i]) || 0), mine: r.myvote == null ? -1 : r.myvote }; } catch (e) { } }
-    return { id: String(r.id), uid: r.uid, name: r.uname || "", photo: r.uphoto || "", title: r.title, text: r.body, at: r.at, kind: r.kind, poll, progress: r.progress, link: r.link,
+    return { id: String(r.id), uid: r.uid, name: r.uname || "", photo: r.uphoto || "", title: r.title, text: r.body, edited: (r.edited | 0), at: r.at, kind: r.kind, poll, progress: r.progress, link: r.link,
       cid: r.cid ? String(r.cid) : "", cname: r.cname || "", likes: r.likes, liked: !!r.liked, ncom: r.ncom, saved: !!r.saved,
       file: r.fname ? { id: String(r.id), name: r.fname, type: r.ftype, size: r.fsize } : null };
   });
@@ -1291,6 +1300,19 @@ async function community(request, env, url, path) {
     } catch (e) { row = null; }
     if (!row) return json({ error: "not_found" }, 404);
     return json({ name: row.name, type: row.type, size: row.size, data: row.data }, 200);
+  }
+
+  // The owner edits their own post (title and text). The phone app can only send GET/POST/DELETE, so this is a POST.
+  const ed = /^\/community\/post\/(\d+)\/edit$/.exec(path);
+  if (m === "POST" && ed) {
+    const b = await readJson(request, 20000);
+    const title = String((b && b.title) || "").trim().slice(0, 80);
+    const text = String((b && b.text) || "").trim().slice(0, 2000);
+    if (!title && !text) return json({ error: "empty" }, 400);
+    await ensureEdited(env);
+    const r = await env.DB.prepare("UPDATE posts SET title=?1, body=?2, edited=1 WHERE id=?3 AND uid=?4").bind(title, text, parseInt(ed[1], 10), uid).run();
+    if (!r || !r.meta || !r.meta.changes) return json({ error: "not_found" }, 404);
+    return json({ ok: true, title, text }, 200);
   }
 
   const d = /^\/community\/post\/(\d+)$/.exec(path);

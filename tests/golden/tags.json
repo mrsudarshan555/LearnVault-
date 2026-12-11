@@ -1,0 +1,333 @@
+{
+ "auto": [
+  {
+   "text": "",
+   "goal": "",
+   "expect": []
+  },
+  {
+   "text": "",
+   "goal": "UPSC polity",
+   "expect": [
+    "polity"
+   ]
+  },
+  {
+   "text": "",
+   "goal": "learn python",
+   "expect": [
+    "coding"
+   ]
+  },
+  {
+   "text": "",
+   "goal": "zzz",
+   "expect": []
+  },
+  {
+   "text": "Python code and an API",
+   "goal": "",
+   "expect": [
+    "coding"
+   ]
+  },
+  {
+   "text": "Python code and an API",
+   "goal": "UPSC polity",
+   "expect": [
+    "coding"
+   ]
+  },
+  {
+   "text": "Python code and an API",
+   "goal": "learn python",
+   "expect": [
+    "coding"
+   ]
+  },
+  {
+   "text": "Python code and an API",
+   "goal": "zzz",
+   "expect": [
+    "coding"
+   ]
+  },
+  {
+   "text": "Polity: the Constitution and Parliament",
+   "goal": "",
+   "expect": [
+    "polity"
+   ]
+  },
+  {
+   "text": "Polity: the Constitution and Parliament",
+   "goal": "UPSC polity",
+   "expect": [
+    "polity"
+   ]
+  },
+  {
+   "text": "Polity: the Constitution and Parliament",
+   "goal": "learn python",
+   "expect": [
+    "polity"
+   ]
+  },
+  {
+   "text": "Polity: the Constitution and Parliament",
+   "goal": "zzz",
+   "expect": [
+    "polity"
+   ]
+  },
+  {
+   "text": "nothing matching here",
+   "goal": "",
+   "expect": []
+  },
+  {
+   "text": "nothing matching here",
+   "goal": "UPSC polity",
+   "expect": [
+    "polity"
+   ]
+  },
+  {
+   "text": "nothing matching here",
+   "goal": "learn python",
+   "expect": [
+    "coding"
+   ]
+  },
+  {
+   "text": "nothing matching here",
+   "goal": "zzz",
+   "expect": []
+  },
+  {
+   "text": "EXAM revision, syllabus & MCQ test",
+   "goal": "",
+   "expect": [
+    "exam"
+   ]
+  },
+  {
+   "text": "EXAM revision, syllabus & MCQ test",
+   "goal": "UPSC polity",
+   "expect": [
+    "exam"
+   ]
+  },
+  {
+   "text": "EXAM revision, syllabus & MCQ test",
+   "goal": "learn python",
+   "expect": [
+    "exam"
+   ]
+  },
+  {
+   "text": "EXAM revision, syllabus & MCQ test",
+   "goal": "zzz",
+   "expect": [
+    "exam"
+   ]
+  },
+  {
+   "text": "Hack with nmap and burp",
+   "goal": "",
+   "expect": [
+    "hacking",
+    "geography"
+   ]
+  },
+  {
+   "text": "Hack with nmap and burp",
+   "goal": "UPSC polity",
+   "expect": [
+    "hacking",
+    "geography"
+   ]
+  },
+  {
+   "text": "Hack with nmap and burp",
+   "goal": "learn python",
+   "expect": [
+    "hacking",
+    "geography"
+   ]
+  },
+  {
+   "text": "Hack with nmap and burp",
+   "goal": "zzz",
+   "expect": [
+    "hacking",
+    "geography"
+   ]
+  },
+  {
+   "text": "History of the freedom movement; also geography of rivers and monsoon",
+   "goal": "",
+   "expect": [
+    "history",
+    "geography"
+   ]
+  },
+  {
+   "text": "History of the freedom movement; also geography of rivers and monsoon",
+   "goal": "UPSC polity",
+   "expect": [
+    "history",
+    "geography"
+   ]
+  },
+  {
+   "text": "History of the freedom movement; also geography of rivers and monsoon",
+   "goal": "learn python",
+   "expect": [
+    "history",
+    "geography"
+   ]
+  },
+  {
+   "text": "History of the freedom movement; also geography of rivers and monsoon",
+   "goal": "zzz",
+   "expect": [
+    "history",
+    "geography"
+   ]
+  },
+  {
+   "text": "math equation + algebra + number theory",
+   "goal": "",
+   "expect": [
+    "maths"
+   ]
+  },
+  {
+   "text": "math equation + algebra + number theory",
+   "goal": "UPSC polity",
+   "expect": [
+    "maths"
+   ]
+  },
+  {
+   "text": "math equation + algebra + number theory",
+   "goal": "learn python",
+   "expect": [
+    "maths"
+   ]
+  },
+  {
+   "text": "math equation + algebra + number theory",
+   "goal": "zzz",
+   "expect": [
+    "maths"
+   ]
+  },
+  {
+   "text": "Premiere editing, colour grade",
+   "goal": "",
+   "expect": [
+    "editing"
+   ]
+  },
+  {
+   "text": "Premiere editing, colour grade",
+   "goal": "UPSC polity",
+   "expect": [
+    "editing"
+   ]
+  },
+  {
+   "text": "Premiere editing, colour grade",
+   "goal": "learn python",
+   "expect": [
+    "editing"
+   ]
+  },
+  {
+   "text": "Premiere editing, colour grade",
+   "goal": "zzz",
+   "expect": [
+    "editing"
+   ]
+  },
+  {
+   "text": "हिंदी में कुछ",
+   "goal": "",
+   "expect": []
+  },
+  {
+   "text": "हिंदी में कुछ",
+   "goal": "UPSC polity",
+   "expect": [
+    "polity"
+   ]
+  },
+  {
+   "text": "हिंदी में कुछ",
+   "goal": "learn python",
+   "expect": [
+    "coding"
+   ]
+  },
+  {
+   "text": "हिंदी में कुछ",
+   "goal": "zzz",
+   "expect": []
+  }
+ ],
+ "tagsOf": [
+  {
+   "raw": [],
+   "expect": []
+  },
+  {
+   "raw": [
+    "#Polity",
+    "polity",
+    " Maths  ",
+    "##",
+    ""
+   ],
+   "expect": [
+    "polity",
+    "maths"
+   ]
+  },
+  {
+   "raw": [
+    "a",
+    "b",
+    "c",
+    "d",
+    "e",
+    "f",
+    "g",
+    "h",
+    "i",
+    "j"
+   ],
+   "expect": [
+    "a",
+    "b",
+    "c",
+    "d",
+    "e",
+    "f",
+    "g",
+    "h"
+   ]
+  },
+  {
+   "raw": [
+    "  Many   spaces  here ",
+    "#Tag#2"
+   ],
+   "expect": [
+    "many spaces here",
+    "tag#2"
+   ]
+  }
+ ]
+}

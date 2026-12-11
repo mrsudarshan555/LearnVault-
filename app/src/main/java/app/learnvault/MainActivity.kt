@@ -477,9 +477,32 @@ class MainActivity : AppCompatActivity() {
             v.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, ime.bottom))
             insets
         }
-        applyBar("system")
+        applyBar(getSharedPreferences("lv_native", MODE_PRIVATE).getString("bar_theme", "system") ?: "system")
+        // native cover (same colour + logo as the splash) until the page has drawn its first frame, so no web page loading is ever visible
+        try {
+            val night0 = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            val saved = getSharedPreferences("lv_native", MODE_PRIVATE).getString("bar_theme", "system")
+            val dk = if (saved == "dark") true else if (saved == "light") false else night0
+            val cv = android.widget.FrameLayout(this)
+            cv.setBackgroundColor(if (dk) Color.parseColor("#12110F") else Color.parseColor("#F7F6F4"))
+            val lg = android.widget.ImageView(this)
+            lg.setImageResource(R.drawable.splash_logo)
+            val sz = (96 * resources.displayMetrics.density).toInt()
+            cv.addView(lg, android.widget.FrameLayout.LayoutParams(sz, sz, android.view.Gravity.CENTER))
+            cv.isClickable = true
+            root.addView(cv, android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
+            cover = cv
+            cv.postDelayed({ hideCover() }, 4000)
+        } catch (e: Throwable) { }
 
+        web.overScrollMode = android.view.View.OVER_SCROLL_NEVER
+        web.isVerticalScrollBarEnabled = false
+        web.isHorizontalScrollBarEnabled = false
+        web.isHapticFeedbackEnabled = false
         val s = web.settings
+        s.textZoom = 100
+        s.setSupportZoom(false)
+        s.builtInZoomControls = false
         s.javaScriptEnabled = true
         s.domStorageEnabled = true
         s.allowFileAccess = false
@@ -1122,13 +1145,21 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Throwable) { }
     }
 
+    private var cover: android.view.View? = null
+    private fun hideCover() {
+        val c = cover ?: return
+        cover = null
+        c.animate().alpha(0f).setDuration(180).withEndAction { try { (c.parent as? android.view.ViewGroup)?.removeView(c) } catch (e: Throwable) { } }.start()
+    }
+
     private fun applyBar(theme: String) {
+        if (theme == "dark" || theme == "light") getSharedPreferences("lv_native", MODE_PRIVATE).edit().putString("bar_theme", theme).apply()
         val night = when (theme) {
             "dark" -> true
             "light" -> false
             else -> (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         }
-        val c = if (night) Color.BLACK else Color.parseColor("#F7F6F4")
+        val c = if (night) Color.parseColor("#12110F") else Color.parseColor("#F7F6F4")
         @Suppress("DEPRECATION") run { window.statusBarColor = c; window.navigationBarColor = c }
         if (this::root.isInitialized) root.setBackgroundColor(c)
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -1803,7 +1834,9 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun openAccessibility() { runOnUiThread { askAccessibility() } }
         @JavascriptInterface fun hasModel(): Boolean = Models.ready(applicationContext, store.speechLang)
         @JavascriptInterface fun speechLang(): String = store.speechLang
-        @JavascriptInterface fun setSpeechLang(l: String) { store.speechLang = if (l == "en") "en" else "hi" }
+        @JavascriptInterface fun setSpeechLang(l: String) { store.speechLang = Models.code(l) }
+        /** The language codes that have an offline speech model, so the page knows which notes languages can get one. */
+        @JavascriptInterface fun speechLangs(): String = Models.SPECS.keys.joinToString(",")
 
         /** Ready or not, how much space it takes, and whether the "Wi-Fi only" setting allows a download right now. */
         @JavascriptInterface fun modelInfo(): String {
@@ -1811,7 +1844,7 @@ class MainActivity : AppCompatActivity() {
             val dir = Models.existing(applicationContext, lang)
             return JSONObject()
                 .put("lang", lang)
-                .put("label", if (lang == "en") "English (India)" else "Hindi / Hinglish")
+                .put("label", Models.spec(lang).label)
                 .put("ready", dir != null)
                 .put("bundled", Models.bundled(applicationContext, lang))
                 .put("bytes", if (dir != null) Models.bytes(dir) else 0L)
@@ -1867,6 +1900,7 @@ class MainActivity : AppCompatActivity() {
             if (changed) { try { LvWidget.refresh(applicationContext) } catch (e: Throwable) { } }   // the widget words follow the chosen language at once
         }
 
+        @JavascriptInterface fun pageReady() { runOnUiThread { hideCover() } }
         @JavascriptInterface fun setBar(theme: String) { runOnUiThread { applyBar(theme) } }
 
         /** Folder, tags and favourite of one counted item. */

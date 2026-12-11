@@ -1,0 +1,2096 @@
+{
+ "tz": "Asia/Kolkata",
+ "now": 1796977800000,
+ "summary": [
+  {
+   "name": "empty",
+   "input": {
+    "items": [],
+    "notes": [],
+    "qlog": [],
+    "focus": {},
+    "running": 0,
+    "nativeTarget": null,
+    "dues": []
+   },
+   "expect": {
+    "day": "2026-12-11",
+    "focus": 0,
+    "running": 0,
+    "target": 60,
+    "pct": 0,
+    "notes": 0,
+    "videos": 0,
+    "answered": 0,
+    "right": 0,
+    "streak": 0,
+    "memory_line": "",
+    "due_now": 0,
+    "due_tomorrow": 0,
+    "active": false,
+    "days": []
+   }
+  },
+  {
+   "name": "today only",
+   "input": {
+    "items": [
+     1796931000000,
+     1796934600000,
+     1796938200000
+    ],
+    "notes": [
+     {
+      "t": 1796934600000,
+      "tags": []
+     }
+    ],
+    "qlog": [
+     [
+      1796929200000,
+      0
+     ],
+     [
+      1796931000000,
+      1
+     ]
+    ],
+    "focus": {
+     "2026-12-11": 25
+    },
+    "running": 0,
+    "nativeTarget": null,
+    "dues": [
+     1796862600000,
+     1796949000000,
+     1797035400000,
+     1797121800000
+    ]
+   },
+   "expect": {
+    "day": "2026-12-11",
+    "focus": 25,
+    "running": 0,
+    "target": 60,
+    "pct": 42,
+    "notes": 1,
+    "videos": 3,
+    "answered": 2,
+    "right": 1,
+    "streak": 1,
+    "memory_line": "Today: 1 note on #notes.",
+    "due_now": 2,
+    "due_tomorrow": 3,
+    "active": true,
+    "days": [
+     "2026-12-11"
+    ]
+   }
+  },
+  {
+   "name": "streak 5 with today",
+   "input": {
+    "items": [
+     1796931000000,
+     1796848200000,
+     1796765400000
+    ],
+    "notes": [
+     {
+      "t": 1796675400000,
+      "tags": []
+     }
+    ],
+    "qlog": [
+     [
+      1796583600000,
+      0
+     ]
+    ],
+    "focus": {
+     "2026-12-11": 10
+    },
+    "running": 0,
+    "nativeTarget": 45,
+    "dues": [
+     1796905800000
+    ]
+   },
+   "expect": {
+    "day": "2026-12-11",
+    "focus": 10,
+    "running": 0,
+    "target": 45,
+    "pct": 22,
+    "notes": 0,
+    "videos": 1,
+    "answered": 0,
+    "right": 0,
+    "streak": 5,
+    "memory_line": "Today: 1 video saved, no own note yet.",
+    "due_now": 1,
+    "due_tomorrow": 1,
+    "active": true,
+    "days": [
+     "2026-12-07",
+     "2026-12-08",
+     "2026-12-09",
+     "2026-12-10",
+     "2026-12-11"
+    ]
+   }
+  },
+  {
+   "name": "streak from yesterday, nothing today",
+   "input": {
+    "items": [
+     1796844600000,
+     1796761800000,
+     1796679000000,
+     1796596200000
+    ],
+    "notes": [],
+    "qlog": [],
+    "focus": {},
+    "running": 0,
+    "nativeTarget": 5,
+    "dues": [
+     1796970600000,
+     1797057000000
+    ]
+   },
+   "expect": {
+    "day": "2026-12-11",
+    "focus": 0,
+    "running": 0,
+    "target": 60,
+    "pct": 0,
+    "notes": 0,
+    "videos": 0,
+    "answered": 0,
+    "right": 0,
+    "streak": 4,
+    "memory_line": "",
+    "due_now": 1,
+    "due_tomorrow": 2,
+    "active": false,
+    "days": [
+     "2026-12-07",
+     "2026-12-08",
+     "2026-12-09",
+     "2026-12-10"
+    ]
+   }
+  },
+  {
+   "name": "gap breaks streak",
+   "input": {
+    "items": [
+     1796931000000,
+     1796848200000,
+     1796679000000,
+     1796596200000,
+     1796513400000
+    ],
+    "notes": [],
+    "qlog": [],
+    "focus": {
+     "2026-12-09": 0
+    },
+    "running": 0,
+    "nativeTarget": null,
+    "dues": []
+   },
+   "expect": {
+    "day": "2026-12-11",
+    "focus": 0,
+    "running": 0,
+    "target": 60,
+    "pct": 0,
+    "notes": 0,
+    "videos": 1,
+    "answered": 0,
+    "right": 0,
+    "streak": 2,
+    "memory_line": "Today: 1 video saved, no own note yet.",
+    "due_now": 0,
+    "due_tomorrow": 0,
+    "active": true,
+    "days": [
+     "2026-12-06",
+     "2026-12-07",
+     "2026-12-08",
+     "2026-12-10",
+     "2026-12-11"
+    ]
+   }
+  },
+  {
+   "name": "long streak 40 days",
+   "input": {
+    "items": [
+     1796931000000,
+     1796848200000,
+     1796765400000,
+     1796682600000,
+     1796599800000,
+     1796517000000,
+     1796434200000,
+     1796351400000,
+     1796268600000,
+     1796185800000,
+     1796103000000,
+     1796020200000,
+     1795937400000,
+     1795854600000,
+     1795771800000,
+     1795689000000,
+     1795606200000,
+     1795523400000,
+     1795440600000,
+     1795357800000,
+     1795203000000,
+     1795120200000,
+     1795037400000,
+     1794954600000,
+     1794871800000,
+     1794789000000,
+     1794706200000,
+     1794623400000,
+     1794540600000,
+     1794457800000,
+     1794375000000,
+     1794292200000,
+     1794209400000,
+     1794126600000,
+     1794043800000,
+     1793961000000,
+     1793878200000,
+     1793795400000,
+     1793712600000,
+     1793629800000
+    ],
+    "notes": [
+     {
+      "t": 1796934600000,
+      "tags": []
+     },
+     {
+      "t": 1796934600000,
+      "tags": [
+       "#Polity",
+       " Maths  "
+      ]
+     },
+     {
+      "t": 1796934600000,
+      "tags": []
+     }
+    ],
+    "qlog": [
+     [
+      1796929200000,
+      0
+     ]
+    ],
+    "focus": {
+     "2026-12-10": 90
+    },
+    "running": 12,
+    "nativeTarget": 120,
+    "dues": [
+     1796819400000,
+     1796841000000,
+     1796927400000,
+     1796992200000,
+     1797078600000
+    ]
+   },
+   "expect": {
+    "day": "2026-12-11",
+    "focus": 0,
+    "running": 12,
+    "target": 120,
+    "pct": 0,
+    "notes": 3,
+    "videos": 1,
+    "answered": 1,
+    "right": 0,
+    "streak": 40,
+    "memory_line": "Today: 3 notes on #notes.",
+    "due_now": 3,
+    "due_tomorrow": 5,
+    "active": true,
+    "days": [
+     "2026-11-02",
+     "2026-11-03",
+     "2026-11-04",
+     "2026-11-05",
+     "2026-11-06",
+     "2026-11-07",
+     "2026-11-08",
+     "2026-11-09",
+     "2026-11-10",
+     "2026-11-11",
+     "2026-11-12",
+     "2026-11-13",
+     "2026-11-14",
+     "2026-11-15",
+     "2026-11-16",
+     "2026-11-17",
+     "2026-11-18",
+     "2026-11-19",
+     "2026-11-20",
+     "2026-11-21",
+     "2026-11-22",
+     "2026-11-23",
+     "2026-11-24",
+     "2026-11-25",
+     "2026-11-26",
+     "2026-11-27",
+     "2026-11-28",
+     "2026-11-29",
+     "2026-11-30",
+     "2026-12-01",
+     "2026-12-02",
+     "2026-12-03",
+     "2026-12-04",
+     "2026-12-05",
+     "2026-12-06",
+     "2026-12-07",
+     "2026-12-08",
+     "2026-12-09",
+     "2026-12-10",
+     "2026-12-11"
+    ]
+   }
+  },
+  {
+   "name": "many items week",
+   "input": {
+    "items": [
+     1796931000000,
+     1796934600000,
+     1796592600000,
+     1796509800000,
+     1796340600000,
+     1796949000000,
+     1796693400000,
+     1796610600000,
+     1796614200000,
+     1796445000000,
+     1796967000000,
+     1796538600000,
+     1796369400000,
+     1796977800000,
+     1796549400000,
+     1796725800000,
+     1796729400000,
+     1796387400000,
+     1796736600000,
+     1796394600000,
+     1796326200000,
+     1796502600000,
+     1796679000000,
+     1796682600000,
+     1796772600000,
+     1796689800000,
+     1796520600000,
+     1796869800000,
+     1796959800000,
+     1796445000000,
+     1796794200000,
+     1796970600000,
+     1796715000000,
+     1796805000000,
+     1796635800000,
+     1796380200000,
+     1796988600000,
+     1796473800000,
+     1796823000000,
+     1796826600000,
+     1796326200000,
+     1796589000000,
+     1796506200000,
+     1796509800000,
+     1796599800000,
+     1796862600000,
+     1796347800000,
+     1796437800000,
+     1796700600000,
+     1796531400000,
+     1796794200000,
+     1796538600000,
+     1796628600000,
+     1796459400000,
+     1796722200000,
+     1796898600000,
+     1796729400000,
+     1796560200000,
+     1796650200000,
+     1796481000000
+    ],
+    "notes": [
+     {
+      "t": 1796675400000,
+      "tags": []
+     },
+     {
+      "t": 1796157000000,
+      "tags": [
+       "#Polity",
+       " Maths  "
+      ]
+     },
+     {
+      "t": 1796329800000,
+      "tags": []
+     },
+     {
+      "t": 1796848200000,
+      "tags": [
+       "#Polity",
+       " Maths  "
+      ]
+     },
+     {
+      "t": 1796416200000,
+      "tags": []
+     },
+     {
+      "t": 1796675400000,
+      "tags": [
+       "#Polity",
+       " Maths  "
+      ]
+     },
+     {
+      "t": 1796675400000,
+      "tags": []
+     },
+     {
+      "t": 1796329800000,
+      "tags": [
+       "#Polity",
+       " Maths  "
+      ]
+     },
+     {
+      "t": 1796329800000,
+      "tags": []
+     }
+    ],
+    "qlog": [
+     [
+      1796756400000,
+      0
+     ],
+     [
+      1796844600000,
+      1
+     ],
+     [
+      1796587200000,
+      1
+     ],
+     [
+      1796070600000,
+      0
+     ],
+     [
+      1796245200000,
+      1
+     ],
+     [
+      1796419800000,
+      1
+     ],
+     [
+      1796767200000,
+      0
+     ],
+     [
+      1796596200000,
+      1
+     ],
+     [
+      1796079600000,
+      1
+     ],
+     [
+      1796167800000,
+      0
+     ],
+     [
+      1796601600000,
+      1
+     ],
+     [
+      1796171400000,
+      1
+     ],
+     [
+      1796259600000,
+      0
+     ],
+     [
+      1796434200000,
+      1
+     ],
+     [
+      1796090400000,
+      1
+     ],
+     [
+      1796351400000,
+      0
+     ],
+     [
+      1796007600000,
+      1
+     ],
+     [
+      1796614200000,
+      1
+     ],
+     [
+      1796184000000,
+      0
+     ],
+     [
+      1796185800000,
+      1
+     ],
+     [
+      1796878800000,
+      1
+     ],
+     [
+      1796362200000,
+      0
+     ],
+     [
+      1796364000000,
+      1
+     ],
+     [
+      1796884200000,
+      1
+     ],
+     [
+      1796454000000,
+      0
+     ],
+     [
+      1796110200000,
+      1
+     ],
+     [
+      1796889600000,
+      1
+     ],
+     [
+      1796718600000,
+      0
+     ],
+     [
+      1796202000000,
+      1
+     ],
+     [
+      1796290200000,
+      1
+     ]
+    ],
+    "focus": {
+     "2026-12-11": 33,
+     "2026-12-10": 44,
+     "2026-12-06": 61
+    },
+    "running": 0,
+    "nativeTarget": null,
+    "dues": [
+     1796905800000,
+     1796819400000,
+     1796862600000,
+     1797121800000,
+     1796905800000,
+     1797078600000,
+     1797057000000,
+     1796776200000,
+     1797057000000,
+     1797100200000,
+     1796992200000,
+     1796841000000
+    ]
+   },
+   "expect": {
+    "day": "2026-12-11",
+    "focus": 33,
+    "running": 0,
+    "target": 60,
+    "pct": 55,
+    "notes": 0,
+    "videos": 8,
+    "answered": 0,
+    "right": 0,
+    "streak": 12,
+    "memory_line": "Today: 8 videos saved, no own note yet.",
+    "due_now": 6,
+    "due_tomorrow": 10,
+    "active": true,
+    "days": [
+     "2026-11-30",
+     "2026-12-01",
+     "2026-12-02",
+     "2026-12-03",
+     "2026-12-04",
+     "2026-12-05",
+     "2026-12-06",
+     "2026-12-07",
+     "2026-12-08",
+     "2026-12-09",
+     "2026-12-10",
+     "2026-12-11"
+    ]
+   }
+  },
+  {
+   "name": "one video today no note",
+   "input": {
+    "items": [
+     1796931000000
+    ],
+    "notes": [],
+    "qlog": [],
+    "focus": {},
+    "running": 0,
+    "nativeTarget": null,
+    "dues": []
+   },
+   "expect": {
+    "day": "2026-12-11",
+    "focus": 0,
+    "running": 0,
+    "target": 60,
+    "pct": 0,
+    "notes": 0,
+    "videos": 1,
+    "answered": 0,
+    "right": 0,
+    "streak": 1,
+    "memory_line": "Today: 1 video saved, no own note yet.",
+    "due_now": 0,
+    "due_tomorrow": 0,
+    "active": true,
+    "days": [
+     "2026-12-11"
+    ]
+   }
+  },
+  {
+   "name": "two notes today",
+   "input": {
+    "items": [],
+    "notes": [
+     {
+      "t": 1796934600000,
+      "tags": []
+     },
+     {
+      "t": 1796934600000,
+      "tags": [
+       "#Polity",
+       " Maths  "
+      ]
+     }
+    ],
+    "qlog": [],
+    "focus": {},
+    "running": 0,
+    "nativeTarget": null,
+    "dues": []
+   },
+   "expect": {
+    "day": "2026-12-11",
+    "focus": 0,
+    "running": 0,
+    "target": 60,
+    "pct": 0,
+    "notes": 2,
+    "videos": 0,
+    "answered": 0,
+    "right": 0,
+    "streak": 1,
+    "memory_line": "Today: 2 notes on #notes.",
+    "due_now": 0,
+    "due_tomorrow": 0,
+    "active": true,
+    "days": [
+     "2026-12-11"
+    ]
+   }
+  }
+ ],
+ "daystats": [
+  {
+   "name": "empty",
+   "input": {
+    "items": []
+   },
+   "expect": {
+    "days": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ]
+    ],
+    "total": 0,
+    "week": [
+     0,
+     0,
+     0
+    ],
+    "types": [
+     0,
+     0,
+     0
+    ],
+    "topics": 0,
+    "summaries": 0,
+    "g": 0,
+    "gm": 0
+   }
+  },
+  {
+   "name": "today only",
+   "input": {
+    "items": [
+     {
+      "t": 1796931000000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1796934600000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic1",
+      "summary": true
+     },
+     {
+      "t": 1796938200000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic2",
+      "summary": false
+     }
+    ]
+   },
+   "expect": {
+    "days": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      1
+     ]
+    ],
+    "total": 3,
+    "week": [
+     1,
+     1,
+     1
+    ],
+    "types": [
+     1,
+     1,
+     1
+    ],
+    "topics": 2,
+    "summaries": 1,
+    "g": 0.3333333333333333,
+    "gm": 0.3333333333333333
+   }
+  },
+  {
+   "name": "streak 5 with today",
+   "input": {
+    "items": [
+     {
+      "t": 1796931000000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1796848200000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic1",
+      "summary": true
+     },
+     {
+      "t": 1796765400000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic2",
+      "summary": false
+     }
+    ]
+   },
+   "expect": {
+    "days": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      1
+     ],
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "total": 1,
+    "week": [
+     1,
+     1,
+     1
+    ],
+    "types": [
+     1,
+     0,
+     0
+    ],
+    "topics": 2,
+    "summaries": 1,
+    "g": 1,
+    "gm": 0
+   }
+  },
+  {
+   "name": "streak from yesterday, nothing today",
+   "input": {
+    "items": [
+     {
+      "t": 1796844600000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1796761800000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic1",
+      "summary": true
+     },
+     {
+      "t": 1796679000000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic2",
+      "summary": false
+     },
+     {
+      "t": 1796596200000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic3",
+      "summary": true
+     }
+    ]
+   },
+   "expect": {
+    "days": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      1
+     ],
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ]
+    ],
+    "total": 0,
+    "week": [
+     2,
+     1,
+     1
+    ],
+    "types": [
+     0,
+     0,
+     0
+    ],
+    "topics": 3,
+    "summaries": 2,
+    "g": 0,
+    "gm": 0
+   }
+  },
+  {
+   "name": "gap breaks streak",
+   "input": {
+    "items": [
+     {
+      "t": 1796931000000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1796848200000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic1",
+      "summary": true
+     },
+     {
+      "t": 1796679000000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic2",
+      "summary": false
+     },
+     {
+      "t": 1796596200000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic3",
+      "summary": true
+     },
+     {
+      "t": 1796513400000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "",
+      "summary": false
+     }
+    ]
+   },
+   "expect": {
+    "days": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      1
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "total": 1,
+    "week": [
+     2,
+     2,
+     1
+    ],
+    "types": [
+     1,
+     0,
+     0
+    ],
+    "topics": 3,
+    "summaries": 2,
+    "g": 1,
+    "gm": 0
+   }
+  },
+  {
+   "name": "long streak 40 days",
+   "input": {
+    "items": [
+     {
+      "t": 1796931000000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1796848200000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic1",
+      "summary": true
+     },
+     {
+      "t": 1796765400000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic2",
+      "summary": false
+     },
+     {
+      "t": 1796682600000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic3",
+      "summary": true
+     },
+     {
+      "t": 1796599800000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1796517000000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic0",
+      "summary": true
+     },
+     {
+      "t": 1796434200000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic1",
+      "summary": false
+     },
+     {
+      "t": 1796351400000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic2",
+      "summary": true
+     },
+     {
+      "t": 1796268600000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1796185800000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic4",
+      "summary": true
+     },
+     {
+      "t": 1796103000000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic0",
+      "summary": false
+     },
+     {
+      "t": 1796020200000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic1",
+      "summary": true
+     },
+     {
+      "t": 1795937400000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1795854600000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic3",
+      "summary": true
+     },
+     {
+      "t": 1795771800000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic4",
+      "summary": false
+     },
+     {
+      "t": 1795689000000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic0",
+      "summary": true
+     },
+     {
+      "t": 1795606200000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1795523400000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic2",
+      "summary": true
+     },
+     {
+      "t": 1795440600000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic3",
+      "summary": false
+     },
+     {
+      "t": 1795357800000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic4",
+      "summary": true
+     },
+     {
+      "t": 1795203000000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1795120200000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic1",
+      "summary": true
+     },
+     {
+      "t": 1795037400000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic2",
+      "summary": false
+     },
+     {
+      "t": 1794954600000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic3",
+      "summary": true
+     },
+     {
+      "t": 1794871800000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1794789000000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic0",
+      "summary": true
+     },
+     {
+      "t": 1794706200000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic1",
+      "summary": false
+     },
+     {
+      "t": 1794623400000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic2",
+      "summary": true
+     },
+     {
+      "t": 1794540600000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1794457800000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic4",
+      "summary": true
+     },
+     {
+      "t": 1794375000000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic0",
+      "summary": false
+     },
+     {
+      "t": 1794292200000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic1",
+      "summary": true
+     },
+     {
+      "t": 1794209400000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1794126600000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic3",
+      "summary": true
+     },
+     {
+      "t": 1794043800000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic4",
+      "summary": false
+     },
+     {
+      "t": 1793961000000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic0",
+      "summary": true
+     },
+     {
+      "t": 1793878200000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1793795400000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic2",
+      "summary": true
+     },
+     {
+      "t": 1793712600000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic3",
+      "summary": false
+     },
+     {
+      "t": 1793629800000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic4",
+      "summary": true
+     }
+    ]
+   },
+   "expect": {
+    "days": [
+     [
+      1,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      1
+     ],
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      1
+     ],
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "total": 1,
+    "week": [
+     3,
+     2,
+     2
+    ],
+    "types": [
+     1,
+     0,
+     0
+    ],
+    "topics": 5,
+    "summaries": 20,
+    "g": 1,
+    "gm": 0
+   }
+  },
+  {
+   "name": "many items week",
+   "input": {
+    "items": [
+     {
+      "t": 1796931000000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1796934600000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic1",
+      "summary": true
+     },
+     {
+      "t": 1796592600000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic2",
+      "summary": false
+     },
+     {
+      "t": 1796509800000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic3",
+      "summary": true
+     },
+     {
+      "t": 1796340600000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1796949000000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic0",
+      "summary": true
+     },
+     {
+      "t": 1796693400000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic1",
+      "summary": false
+     },
+     {
+      "t": 1796610600000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic2",
+      "summary": true
+     },
+     {
+      "t": 1796614200000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1796445000000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic4",
+      "summary": true
+     },
+     {
+      "t": 1796967000000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic0",
+      "summary": false
+     },
+     {
+      "t": 1796538600000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic1",
+      "summary": true
+     },
+     {
+      "t": 1796369400000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1796977800000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic3",
+      "summary": true
+     },
+     {
+      "t": 1796549400000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic4",
+      "summary": false
+     },
+     {
+      "t": 1796725800000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic0",
+      "summary": true
+     },
+     {
+      "t": 1796729400000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1796387400000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic2",
+      "summary": true
+     },
+     {
+      "t": 1796736600000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic3",
+      "summary": false
+     },
+     {
+      "t": 1796394600000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic4",
+      "summary": true
+     },
+     {
+      "t": 1796326200000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1796502600000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic1",
+      "summary": true
+     },
+     {
+      "t": 1796679000000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic2",
+      "summary": false
+     },
+     {
+      "t": 1796682600000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic3",
+      "summary": true
+     },
+     {
+      "t": 1796772600000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1796689800000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic0",
+      "summary": true
+     },
+     {
+      "t": 1796520600000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic1",
+      "summary": false
+     },
+     {
+      "t": 1796869800000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic2",
+      "summary": true
+     },
+     {
+      "t": 1796959800000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1796445000000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic4",
+      "summary": true
+     },
+     {
+      "t": 1796794200000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic0",
+      "summary": false
+     },
+     {
+      "t": 1796970600000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic1",
+      "summary": true
+     },
+     {
+      "t": 1796715000000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1796805000000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic3",
+      "summary": true
+     },
+     {
+      "t": 1796635800000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic4",
+      "summary": false
+     },
+     {
+      "t": 1796380200000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic0",
+      "summary": true
+     },
+     {
+      "t": 1796988600000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1796473800000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic2",
+      "summary": true
+     },
+     {
+      "t": 1796823000000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic3",
+      "summary": false
+     },
+     {
+      "t": 1796826600000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic4",
+      "summary": true
+     },
+     {
+      "t": 1796326200000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1796589000000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic1",
+      "summary": true
+     },
+     {
+      "t": 1796506200000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic2",
+      "summary": false
+     },
+     {
+      "t": 1796509800000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic3",
+      "summary": true
+     },
+     {
+      "t": 1796599800000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1796862600000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic0",
+      "summary": true
+     },
+     {
+      "t": 1796347800000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic1",
+      "summary": false
+     },
+     {
+      "t": 1796437800000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic2",
+      "summary": true
+     },
+     {
+      "t": 1796700600000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1796531400000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic4",
+      "summary": true
+     },
+     {
+      "t": 1796794200000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic0",
+      "summary": false
+     },
+     {
+      "t": 1796538600000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic1",
+      "summary": true
+     },
+     {
+      "t": 1796628600000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1796459400000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic3",
+      "summary": true
+     },
+     {
+      "t": 1796722200000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic4",
+      "summary": false
+     },
+     {
+      "t": 1796898600000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic0",
+      "summary": true
+     },
+     {
+      "t": 1796729400000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "",
+      "summary": false
+     },
+     {
+      "t": 1796560200000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "Topic2",
+      "summary": true
+     },
+     {
+      "t": 1796650200000,
+      "cls": 1,
+      "kind": 1,
+      "topic": "Topic3",
+      "summary": false
+     },
+     {
+      "t": 1796481000000,
+      "cls": 2,
+      "kind": 2,
+      "topic": "Topic4",
+      "summary": true
+     }
+    ]
+   },
+   "expect": {
+    "days": [
+     [
+      1,
+      1,
+      4
+     ],
+     [
+      5,
+      2,
+      3
+     ],
+     [
+      0,
+      4,
+      4
+     ],
+     [
+      5,
+      3,
+      3
+     ],
+     [
+      4,
+      0,
+      2
+     ],
+     [
+      2,
+      1,
+      0
+     ],
+     [
+      2,
+      5,
+      1
+     ]
+    ],
+    "total": 8,
+    "week": [
+     19,
+     16,
+     17
+    ],
+    "types": [
+     2,
+     5,
+     1
+    ],
+    "topics": 5,
+    "summaries": 30,
+    "g": 0.25,
+    "gm": 0.625
+   }
+  },
+  {
+   "name": "one video today no note",
+   "input": {
+    "items": [
+     {
+      "t": 1796931000000,
+      "cls": 0,
+      "kind": 0,
+      "topic": "",
+      "summary": false
+     }
+    ]
+   },
+   "expect": {
+    "days": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ]
+    ],
+    "total": 1,
+    "week": [
+     1,
+     0,
+     0
+    ],
+    "types": [
+     1,
+     0,
+     0
+    ],
+    "topics": 0,
+    "summaries": 0,
+    "g": 1,
+    "gm": 0
+   }
+  },
+  {
+   "name": "two notes today",
+   "input": {
+    "items": []
+   },
+   "expect": {
+    "days": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0
+     ]
+    ],
+    "total": 0,
+    "week": [
+     0,
+     0,
+     0
+    ],
+    "types": [
+     0,
+     0,
+     0
+    ],
+    "topics": 0,
+    "summaries": 0,
+    "g": 0,
+    "gm": 0
+   }
+  }
+ ]
+}

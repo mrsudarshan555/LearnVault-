@@ -151,6 +151,16 @@ svg{vertical-align:middle}
 #sheet.full.chat .orb::after{width:58px;height:58px}
 #sheet.full.chat .omark{width:42px;height:42px}
 #sheet.full.chat .sheetcard{padding-top:calc(48px + env(safe-area-inset-top,0px))}
+</style><style id="nativefeel">
+html,body{background:var(--base);-webkit-tap-highlight-color:transparent;overscroll-behavior:none;-webkit-touch-callout:none}
+body{-webkit-user-select:none;user-select:none}
+input,textarea,[contenteditable],.msg,.ans,.nbody,.md,pre,code{-webkit-user-select:text;user-select:text}
+img,svg{-webkit-user-drag:none}
+:root[data-theme="dark"] .prem{background:linear-gradient(135deg,#3A2A1A,#2A1F16);color:#F4F1EB;border:1px solid rgba(255,150,60,.25)}
+:root[data-theme="dark"] .prem i{color:#C9BFB0}
+:root[data-theme="dark"] #toast{background:#2C2A26;color:#F4F1EB;border:1px solid rgba(255,255,255,.12);box-shadow:0 8px 24px rgba(0,0,0,.5)}
+:root[data-theme="dark"] input,:root[data-theme="dark"] textarea,:root[data-theme="dark"] select{color-scheme:dark}
+:root[data-theme="dark"]{color-scheme:dark}
 </style></head><body>
 <title>LearnVault</title>
 <style>@font-face{font-family:Inter;font-style:normal;font-weight:400;font-display:swap;src:url(fonts/Inter-Regular.woff) format("woff")}@font-face{font-family:Inter;font-style:normal;font-weight:500;font-display:swap;src:url(fonts/Inter-Medium.woff) format("woff")}@font-face{font-family:Inter;font-style:normal;font-weight:600;font-display:swap;src:url(fonts/Inter-SemiBold.woff) format("woff")}</style><link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Playfair+Display:wght@600&display=swap" rel="stylesheet">
@@ -1085,7 +1095,9 @@ function obReady(){const g=String(($('#goal')||{value:S.goal}).value||S.goal||''
  if(!S.cfg.lpk){toast('Choose the language for your notes');lvShake($('#lgb'));return false}
  return true}
 /* The speech model is not inside the app any more: the one for the chosen language downloads quietly in the background. */
-function lvPrefetchModel(pick){try{if(!window.Android||!Android.setSpeechLang)return;if(pick)Android.setSpeechLang(S.cfg.lang==='English'?'en':'hi');const m=(Android.modelInfo?MDLINFO(true):{ready:!!Android.hasModel(),wifiOnly:false,onWifi:true,part:0});if(!m.ready&&!window.MDL_BUSY&&(!m.wifiOnly||m.onWifi)){window.MDL_BUSY=true;window.MDL_SILENT=true;window.MDL_MANUAL=false;Android.downloadModel()}}catch(e){}}
+/* v4.123: the notes language picks the offline speech model (Hindi, English, Gujarati, Telugu, Spanish, French ... 18 languages). A language without a model uses Hindi. The download starts quietly and continues where it stopped. */
+function lvSpeechCode(){const n=S.cfg.lang,g=LG.find(x=>x[0]===n);let c=!g||n==='Auto'||n==='Hinglish'?'hi':g[2];let have=[];try{have=String(Android.speechLangs()).split(',')}catch(e){}return have.indexOf(c)>=0?c:'hi'}
+function lvPrefetchModel(pick){try{if(!window.Android||!Android.setSpeechLang)return;if(pick){Android.setSpeechLang(lvSpeechCode());MDLM=null}const m=(Android.modelInfo?MDLINFO(true):{ready:!!Android.hasModel(),wifiOnly:false,onWifi:true,part:0});if(!m.ready&&!window.MDL_BUSY&&(!m.wifiOnly||m.onWifi)){window.MDL_BUSY=true;window.MDL_SILENT=true;window.MDL_MANUAL=false;Android.downloadModel()}}catch(e){}}
 function onboarding(){
  const p=S.page;let stage='';
  if(p===0) stage='<div style="flex:1;position:relative;min-height:300px">'+
@@ -1377,7 +1389,16 @@ const grp=(t,r)=>'<div class="gl">'+t+'</div><div class="card grp'+(r.indexOf('v
 const LCOL=[['#FFB27A','#FF7A1A'],['#9CCBFF','#4F9DE8'],['#B8E3C8','#2E9E5B'],['#F6C1D3','#D66A92'],['#E3D3F7','#8F6BD1']];
 const lcp=(name,seed,s)=>{const nm=String(name||'').trim(),ci=nm?nm.charCodeAt(0):(Math.abs(+seed||0)%26)+65,c=LCOL[((nm?ci:Math.abs(+seed||0))%5+5)%5];return '<span class="avs" style="width:'+s+'px;height:'+s+'px;border-radius:50%;flex:none;display:inline-grid;place-items:center;background:linear-gradient(135deg,'+c[0]+','+c[1]+');color:#fff;font-weight:600;font-size:'+Math.round(s*.42)+'px">'+esc(String.fromCharCode(ci).toUpperCase())+'</span>'};
 const pav=s=>{const nm=String(S.prof.name||'').trim(),c=LCOL[((nm.charCodeAt(0)||0)%5+5)%5],lt=esc((nm[0]||'?').toUpperCase()),ph=String(S.prof.photo||'');return '<span class="avs" style="position:relative;display:inline-block;width:'+s+'px;height:'+s+'px;border-radius:50%;overflow:hidden;flex:none;vertical-align:middle;line-height:0"><span style="position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(135deg,'+c[0]+','+c[1]+');color:#fff;font-weight:600;font-size:'+Math.round(s*.42)+'px">'+lt+'</span>'+(ph?'<img src="'+esc(ph)+'" alt="" loading="lazy" referrerpolicy="no-referrer" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" onerror="this.remove()">':'')+'</span>'};
-function applyTheme(){try{Android.setBar('light')}catch(e){}document.documentElement.setAttribute('data-theme','light')}
+/* Theme: Light (default), Dark, or follow the phone. The page, the status bar and the app window all change together. */
+function applyTheme(){
+ if(S.cfg&&!S.cfg.thv){S.cfg.thv=1;S.cfg.theme='light';try{save()}catch(e){}}   /* once: older versions forced light, so keep the white look until the learner picks another */
+ const t=(S.cfg&&S.cfg.theme)||'light';
+ let mq=null;try{mq=window.matchMedia('(prefers-color-scheme: dark)')}catch(e){}
+ const dark=t==='dark'||(t==='system'&&!!(mq&&mq.matches));
+ document.documentElement.setAttribute('data-theme',dark?'dark':'light');
+ try{Android.setBar(dark?'dark':'light')}catch(e){}
+}
+try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(S.cfg&&S.cfg.theme==='system')applyTheme()})}catch(e){}
 
 function signin(){const d=SI?' disabled':'',b=(k,c,h)=>'<button class="sb2 '+c+'" data-a="sign:'+k+'"'+d+'>'+h+'</button>';
  return '<div class="ob"><div class="obblob"></div>'+
@@ -1392,10 +1413,10 @@ function settings(){const p=S.prof,c=S.cfg;
  '<button class="card pf" data-a="pg:profile">'+pav(58)+'<span style="flex:1;min-width:0"><b class="serif" style="font-size:22px;font-weight:400;display:block">'+esc(p.name||'Your name')+(S.prem?' ✦':'')+'</b><i class="grey sm" style="font-style:normal;display:block;overflow:hidden;text-overflow:ellipsis">'+esc(p.email||'Guest account')+'</i>'+p.comm.slice(0,2).map(x=>'<span class="cm">'+x+'</span>').join('')+(p.comm.length>2?'<span class="cm">+'+(p.comm.length-2)+'</span>':'')+'</span>'+ic('chev',18)+'</button>'+
  '<button class="card prem" data-a="pg:premium"><span class="blue" style="background:linear-gradient(#FFC08A,#FF7A1A)">'+ic('crown')+'</span><span style="flex:1"><b>'+(S.prem?'Plan & usage · Premium':'Plan & usage')+'</b><i>'+(S.prem?'Credits, renewal and restore':'Free credits, Premium and restore')+'</i></span>'+ic('chev',18)+'</button>'+
  grp('About me',rw('doc','My profile and goal','Name, goal and profile mode','pg:profile')+rw('spark','My interests','Tell Saathi what you like to learn. It becomes a memory line','p5:interests',val(p5Ints())))+
- grp('Appearance',rw('doc','Reply text size','How big the chat answers are','p3:cyc:rsize',val(p3Cfg('rsize','Medium'))))+
+ grp('Appearance',rw('moon','Theme','Light, Dark, or the same as your phone','cyc:theme',val(ddLab('theme',c.theme||'light')))+rw('doc','Reply text size','How big the chat answers are','p3:cyc:rsize',val(p3Cfg('rsize','Medium'))))+
  grp('Language',rw('globe','Notes language','Auto follows the video','cyc:lang',val(c.lang))+rw('mic','Speaking language','Which language the phone audio is turned into text in','cyc:slang',val(SLN())))+
  grp('Voice',rw('mic','Saathi voice','The voice you hear from Saathi','cyc:voice',val(c.voice||'Aoede'))+rw('mic','Hear a sample','Plays the chosen voice','p5:vprev')+rw('mic','Alarm voice','Who speaks when an alarm rings','cyc:avoice',val(c.avoice||'AI voice')))+
- grp('Tracking and notes',rw('doc','Daily summary PDF','Saved to Downloads/LearnVault','tg:pdf',tgv(c.pdf))+rw('doc','Save each day’s notes as PDF','Automatic, in Downloads/LearnVault','autosave',tgv(!c.autoOff))+rw('clock','PDF time','When the daily PDF is made','cyc:pdfT',val(c.pdfT))+rw('wifi','Summaries on Wi-Fi only','Saves mobile data','tg:wifi',tgv(c.wifi))+rw('doc','Notes format','Used when you export notes','cyc:fmt',val(esc(c.fmt||'PDF')))+rw('doc','File for each new note','Made by itself in your notes format when a note is ready','autonote',tgv(c.autoNote!==false))+rw('doc','Page background','Soft colour behind the PDF page','pdfbg',tgv(!!c.pdfbg))+rw('doc','“Outside the video” note','A soft box for what the video did not say','pdfnote',tgv(c.pdfnote!==false))+'<div style="padding:6px 4px 2px"><div class="v3lbl" style="margin:4px 0 8px">PDF style</div><div style="display:flex;gap:10px">'+pStyleCard('orange',(c.pdfstyle||'orange'),'pstyle:')+pStyleCard('classic',(c.pdfstyle||'orange'),'pstyle:')+'</div></div>'+rw('mic','Offline speech model','Ready, size and delete','mdlopen',val(MDLVAL()))+rw('shield','Floating panel','Small panel on the screen edge while tracking','ovset',val(OVS()))+rw('doc','Send with Enter','Auto: on with a keyboard, off on the phone keyboard (Ctrl+Enter always sends)','p3:cyc:enterSend',val(p3Cfg('enterSend','On')))+rw('doc','Skill maker','Show “Make a skill” on notes','cyc:skill',val(S.cfg.skill||'Auto')))+
+ grp('Tracking and notes',rw('doc','Where notes are written','Cloud, or On my phone (needs about 6 GB RAM and a one-time 1.6 GB download)','eng:'+(lvEngNow()==='local'?'local':'cloud'),val(lvEngNow()==='local'?'On my phone':'Cloud'))+rw('doc','Daily summary PDF','Saved to Downloads/LearnVault','tg:pdf',tgv(c.pdf))+rw('doc','Save each day’s notes as PDF','Automatic, in Downloads/LearnVault','autosave',tgv(!c.autoOff))+rw('clock','PDF time','When the daily PDF is made','cyc:pdfT',val(c.pdfT))+rw('wifi','Summaries on Wi-Fi only','Saves mobile data','tg:wifi',tgv(c.wifi))+rw('doc','Notes format','Used when you export notes','cyc:fmt',val(esc(c.fmt||'PDF')))+rw('doc','File for each new note','Made by itself in your notes format when a note is ready','autonote',tgv(c.autoNote!==false))+rw('doc','Page background','Soft colour behind the PDF page','pdfbg',tgv(!!c.pdfbg))+rw('doc','“Outside the video” note','A soft box for what the video did not say','pdfnote',tgv(c.pdfnote!==false))+'<div style="padding:6px 4px 2px"><div class="v3lbl" style="margin:4px 0 8px">PDF style</div><div style="display:flex;gap:10px">'+pStyleCard('orange',(c.pdfstyle||'orange'),'pstyle:')+pStyleCard('classic',(c.pdfstyle||'orange'),'pstyle:')+'</div></div>'+rw('mic','Offline speech model','Ready, size and delete','mdlopen',val(MDLVAL()))+rw('shield','Floating panel','Small panel on the screen edge while tracking','ovset',val(OVS()))+rw('doc','Send with Enter','Auto: on with a keyboard, off on the phone keyboard (Ctrl+Enter always sends)','p3:cyc:enterSend',val(p3Cfg('enterSend','On')))+rw('doc','Skill maker','Show “Make a skill” on notes','cyc:skill',val(S.cfg.skill||'Auto')))+
  grp('Notifications',rw('bell','Tracking status','Show tracking status in the notification bar','tg:notif',tgv(c.notif))+rw('bell','Revision reminder','A daily nudge when quiz questions are ready','cyc:rtime',val(c.rtime||'Off'))+rw('spark','Daily summary','An evening summary of your day','vx:dsum')+rw('spark','Alarm quiz','Right answers from your own notes needed to stop an alarm','cyc:aquiz',val(c.aquiz||'15'))+rw('shield','Permissions','Alarms, accessibility, overlay, microphone','vx:alarmperm')+rw('help','Notifications come late?','The usual reasons, and a button to the phone setting','p5:late'))+
  grp('Privacy and data',rw('doc','Export all chats','All saved chats in one .txt file','p4:expall')+rw('doc','Backup my data','Save notes, chats, memory and settings in one file','vx:backup')+rw('doc','Restore from a backup','Bring everything back on a new phone','vx:restore')+rw('shield','Anonymous crash reports',c.monitor?'On. Only error type and timing. No text, no notes, no ID.':'Off by default. Only error type and timing. No text, no notes, no ID.','monitor',val(c.monitor?'On':'Off'))+rw('shield','Privacy Policy','','pg:privacy')+rw('doc','Terms and Conditions','','pg:terms')+rw('trash','Delete all my data','Notes, chats, memory, goal, profile and PDFs','ask:wipe'))+
  grp('Plan',rw('crown',S.prem?'Premium':'Free plan',S.prem?'Credits, renewal and restore':'Free credits, Premium and restore','pg:premium'))+
@@ -3079,7 +3100,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
  }});
 
 /* ===== v6: real audio tracking ===== */
-const SLN=()=>{try{return Android.speechLang()==='en'?'English (India)':'Hindi / Hinglish'}catch(e){return 'Hindi / Hinglish'}};
+const SLN=()=>{try{const m=MDLINFO();return m&&m.label?m.label:(Android.speechLang()==='en'?'English (India)':'Hindi / Hinglish')}catch(e){return 'Hindi / Hinglish'}};
 let MDLC=0,MDLM=null;
 function MDLINFO(force){
  if(!force&&MDLM&&Date.now()-MDLC<8000)return MDLM;
@@ -3114,7 +3135,7 @@ window.lvModelDone=function(ok,err){window.MDL_BUSY=false;MDLM=null;const manual
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const m=b.dataset.a.split(/:(.*)/s),a=m[0];
  if(a==='mdl'){window.MDL_BUSY=true;window.MDL_MANUAL=true;window.MDL_SILENT=false;const e2=$('#mdlp'),b2=$('#mdlb');if(e2)e2.textContent='Downloading… 0%';if(b2)b2.disabled=true;try{Android.downloadModel()}catch(er){toast('Works in the Android app')}}
  if(a==='mdldel'){if(!confirm('Delete the offline speech model? It can be downloaded again.'))return;if(S.track){try{Android.stopTracking()}catch(er){}}let ok=false;try{ok=Android.deleteModel()}catch(er){}MDLM=null;window.MDL_BUSY=false;toast(ok?'Speech model deleted':'Could not delete the model');if(PG==='settings')keepPg();try{modelAsk()}catch(er){}}
- if(a==='slang'){let cur='hi';try{cur=Android.speechLang()}catch(er){}try{Android.setSpeechLang(cur==='en'?'hi':'en')}catch(er){}MDLM=null;keepPg();setTimeout(()=>{try{lvPrefetchModel(false)}catch(er){}},250)}});
+ if(a==='slang'){let cur='hi',all=['hi','en'];try{cur=Android.speechLang();all=String(Android.speechLangs()).split(',')}catch(er){}try{Android.setSpeechLang(all[(Math.max(0,all.indexOf(cur))+1)%all.length])}catch(er){}MDLM=null;keepPg();setTimeout(()=>{try{lvPrefetchModel(false)}catch(er){}},250)}});
 function keepPg(){if(PG)pg(PG);else keep()}
 
 /* P1: tracking gate, topics menu */
@@ -3131,6 +3152,7 @@ const TKT={Hindi:{'Choose what LearnVault counts while it listens. You can chang
 function TK(t){const m=TKT[S.cfg.lang];return (m&&m[t])||t}
 function trackGate(){if(!S.track&&S.cfg.engine!=='cloud'){S.cfg.engine='cloud';try{Android.setEngine('cloud')}catch(x){}save()}if(S.track||TRKSEEN()){trackToggle();return}trackSheet()}
 var LL={};
+function lvEngNow(){try{return JSON.parse(Android.localInfo()).engine||'cloud'}catch(e){return 'cloud'}}
 function llInfo(){try{LL=JSON.parse(Android.localInfo())}catch(e){LL={}}return LL}
 function engSheet(pick){llInfo();const on=pick==='cloud',lo=pick==='local',sup=!!LL.supported,rd=!!LL.ready,dl=LL.progress>=0&&!rd;
  let loc='<button class="opt" data-a="eng:local" style="width:100%;text-align:left;'+(lo?'outline:2px solid var(--orange)':'')+'"><b>On my phone</b><span class="grey" style="display:block;font-size:12.5px">Private. Needs a model download.</span></button>';
@@ -3215,7 +3237,7 @@ function p7MonStart(){if(window._p7mon)return;window._p7mon=1;
  window.addEventListener('unhandledrejection',()=>{try{p7MonSend({kind:'promise'})}catch(x){}});
  setTimeout(()=>{try{p7MonSend({kind:'load',ms:performance.now()})}catch(x){}},6000)}
 function p7Intro(){try{if(S.cfg.p7intro)return;S.cfg.p7intro=1;save();setTimeout(()=>toast('New: daily challenge, goal bars and one-tap revision on every note'),2400)}catch(e){}}
-applyTheme();recompute();autoTagAll();try{Android.setCfg(S.goal||'',S.cfg.lang,!!S.cfg.wifi)}catch(e){}if(window.lvPush)lvPush();lvMakeClaude();initShared();p7MonStart();p7Intro();setTimeout(()=>{window.lvBooted=1;try{render()}catch(e){}},0);
+applyTheme();recompute();autoTagAll();try{Android.setCfg(S.goal||'',S.cfg.lang,!!S.cfg.wifi)}catch(e){}if(window.lvPush)lvPush();lvMakeClaude();initShared();p7MonStart();p7Intro();setTimeout(()=>{window.lvBooted=1;(function(){var f=function(){requestAnimationFrame(function(){requestAnimationFrame(function(){try{Android.pageReady()}catch(e){}})})};try{(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(f,f)}catch(e){f()}})();try{render()}catch(e){}},0);
 render();
 
 /* note / PDF progress bar (top of the screen) */

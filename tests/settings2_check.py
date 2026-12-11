@@ -34,7 +34,7 @@ with sync_playwright() as p:
         check(g in titles,'Settings has the group '+g)
     total=ev("document.querySelectorAll('.screen .rw').length")
     check(total>=30,'no old row was dropped (%d rows)'%total)
-    for a in ['cyc:theme','cyc:lang','cyc:slang','cyc:voice','cyc:rtime','vx:dsum','tg:notif','autosave','vx:backup','vx:restore','ask:wipe','pg:privacy','pg:terms','pg:about','rate','share','p4:expall','vx:alarmperm','pg:premium']:
+    for a in ['cyc:lang','cyc:slang','cyc:voice','cyc:rtime','vx:dsum','tg:notif','autosave','vx:backup','vx:restore','ask:wipe','pg:privacy','pg:terms','pg:about','rate','share','p4:expall','vx:alarmperm','pg:premium']:
         check(ev("!!document.querySelector('.screen [data-a=\"%s\"]')"%a),'row still there: '+a)
     check(ev("[...document.querySelectorAll('.screen .rw')].every(r=>r.offsetHeight>=44)"),'every row is at least 44px tall')
     ev("S.cfg.lang='Hindi';save();render()"); pg.wait_for_timeout(300)

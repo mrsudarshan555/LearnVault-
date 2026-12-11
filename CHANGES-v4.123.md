@@ -32,3 +32,22 @@ Admin page > AI engine, top of the page: the **AI manager** card (not on Overvie
 1. Push `worker_admin_v2.js` and `wrangler.toml` (GitHub Action deploys the Worker and the 30-minute cron).
 2. Open /admin, switch Autopilot on, press **Abhi chalao** once.
 3. Build the app (version 4.123).
+
+## 5. App size (APK)
+Measured on your build: lib 35.4 MB (libvosk 8.45 + libllm_inference_engine_jni 11.4 on arm64; 7.9 + 7.35 on armv7), dex 12 MB, res 1.9, assets 1.7. The native files were stored uncompressed.
+- `useLegacyPackaging = true`: native libraries are compressed inside the APK (smaller download; Android unpacks them at install).
+- ABI splits: the release now makes 3 APKs: universal (works on every phone), arm64-v8a only, armeabi-v7a only. x86/x86_64 copies (emulator only) are left out. GitHub Release: `LearnVault-VER.apk` = universal, plus `...-arm64-v8a-smaller.apk` and `...-armeabi-v7a-smaller.apk`. `worker_download.js` hands out the universal one (redeploy that worker too).
+- R8 + resource shrinking are ON (`proguard-rules.pro` rewritten: keeps the app, Vosk, JNA, MediaPipe, billing). If the build fails or something breaks only in the release app, build with `-PnoShrink=true` or set env `LV_NO_SHRINK=1` and send me the log.
+- The local AI is kept and "On my phone" is shown on every phone as before. On a phone under 6 GB RAM, tapping it says the phone has too little memory and that about 6 GB is needed, so people learn the requirement.
+- Not measured: I cannot build the APK here. Check the new sizes in the Actions run and tell me.
+- Test note: `tests/settings2_check.py` fails on `cyc:theme`; that row was already gone in 4.122 (dark mode off), not caused by this change.
+
+## 6. Offline speech models for 18 languages
+- The notes language you pick now picks the offline speech model and starts the download quietly (resumable, kept until you delete it): Hindi, English (India), Gujarati, Telugu, Spanish, French, German, Portuguese, Italian, Dutch, Russian, Polish, Turkish, Persian, Chinese, Japanese, Korean, Vietnamese (table `Models.SPECS` in `Transcriber.kt`, from alphacephei.com/vosk/models).
+- Vosk has NO model for Marathi, Bengali, Tamil, Kannada, Malayalam, Punjabi, Urdu, Odia: those use the Hindi model for now. A Gemini cloud fallback for them is not built yet.
+- The model web addresses are built from the official names; I could not test the downloads here. If one fails, the app shows the error and you can tap again; tell me which language.
+- "Speaking language" in Settings cycles through all of them. The size limit for an unpacked model was raised from 300 MB to 700 MB (Gujarati is 100 MB zipped).
+
+## 7. Settings
+- New row "Where notes are written": opens the Cloud / On my phone sheet from Settings (the local AI was only reachable from the tracking flow).
+- `tests/settings2_check.py` no longer expects the removed theme row; `tests/chat_check.py` expects the shorter action row.

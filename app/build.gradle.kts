@@ -12,9 +12,8 @@ android {
         targetSdk = 36
         // versionCode goes up by itself on every GitHub build (run number), so every new APK installs over the old one as an update.
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
-        versionName = "4.123"
-        // Vosk and JNA ship native libraries for 4 processor types. Phones need only these two: this cuts the app by about half.
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        versionName = "4.124"
+        // v4.123: the processor types are now chosen below (splits + excludes), because abiFilters and splits cannot be used together.
     }
         // Your own signature: GitHub Actions passes the keystore details through environment variables (from GitHub Secrets).
     // Never fall back to the debug key for a release: a release must be signed with the real upload key.
@@ -35,7 +34,12 @@ android {
     }
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // v4.123: R8 shrinks the code (12 MB of dex) and unused resources. If a build ever breaks or the app misbehaves because of it,
+            // build with  gradle assembleRelease -PnoShrink=true  (or set the GitHub variable) to switch it off at once.
+            val shrink = (project.findProperty("noShrink") as String?) != "true" && System.getenv("LV_NO_SHRINK") != "1"
+            isMinifyEnabled = shrink
+            isShrinkResources = shrink
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = releaseSigning
         }
     }
@@ -51,7 +55,23 @@ android {
             "ai_assistant_icon.webp"
         )
     }
+    // v4.123 SIZE. Before: both processor types in one APK, native libraries stored uncompressed (35 MB of the 40 MB).
+    //  - three APKs are built: universal (works on every phone, still has arm64 + armv7), arm64-v8a only (smaller) and armeabi-v7a only.
+    //  - useLegacyPackaging: the .so files are compressed inside the APK (smaller download; Android unpacks them when installing).
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = true
+        }
+    }
     packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            // Vosk ships x86 / x86_64 copies for emulators only. No real phone needs them.
+            excludes += setOf("lib/x86/**", "lib/x86_64/**")
+        }
         resources {
             excludes += setOf(
                 "assets/index.html",
@@ -68,11 +88,29 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    // v4.124 native port, step 1: Jetpack Compose (the compiler extension 1.5.14 is the one made for Kotlin 1.9.24).
+    buildFeatures { compose = true }
+    composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
 }
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("androidx.webkit:webkit:1.11.0")
+    implementation("androidx.webkit:webkit:1.11.0")                 // still used by the old HTML app until the last port step
+    // v4.124 native UI (Jetpack Compose). Material3 is deliberately NOT added: every look is custom (LvColors / LvType).
+    implementation(platform("androidx.compose:compose-bom:2024.09.03"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.animation:animation")
+    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.navigation:navigation-compose:2.8.3")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")   // Repo / StateFlow
+    // v4.124 JVM unit tests (gradle testDebugUnitTest): SRS, streak, tags and state logic against golden files made by the old JavaScript.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20231013")   // real org.json: the Android one is only a stub in plain JVM tests
     implementation("com.alphacephei:vosk-android:0.3.47")      // on-device speech to text (Hindi / Indian English)
     implementation("net.java.dev.jna:jna:5.13.0@aar")           // needed by Vosk
     implementation("com.google.mediapipe:tasks-genai:0.10.24")     // on-phone note writing (optional, "On my phone")

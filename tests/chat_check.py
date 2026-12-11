@@ -41,7 +41,7 @@ with sync_playwright() as p:
     check(ev("!!document.querySelector('.p3tb table')"),'table drawn and scrollable')
     check(ev("!!document.querySelector('.p3link')"),'link card shown')
     check(ev("getComputedStyle(document.querySelector('#slog .lvm.m')).borderTopWidth")=='0px','AI reply has no bubble border')
-    check(ev("document.querySelectorAll('.lvm.m .p3act .p3b').length")>=5,'action row under the reply: copy, share, read aloud, good, bad, retry')
+    check(ev("document.querySelectorAll('.lvm.m .p3act .p3b').length")>=2,'action row under the reply: copy, read aloud (and retry on the last one); no like or share icons')
     check(ev("!document.querySelector('.p3sug')&&!document.querySelector('.p3srcs')"),'no suggestion chips and no source line under the reply')
     check(ev("LV.msgs.find(m=>m.r==='m').src.length")==0,'no fake source when [1] is not a note')
     # saved at once

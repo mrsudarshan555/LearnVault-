@@ -75,6 +75,19 @@
             </intent-filter>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+        <!-- v4.124 native port: the Jetpack Compose app, a second icon while the old HTML app still runs. Becomes the only launcher in the last step. -->
+        <activity
+            android:name=".NativeShellActivity"
+            android:exported="true"
+            android:label="LearnVault Native"
+            android:theme="@style/Theme.LearnVault"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <!-- Share sheet: a second "LearnVault AI" entry (own icon). Tap it on a shared link and the app asks what to make: notes, PDF or just count -->
         <activity-alias
             android:name=".ShareAi"

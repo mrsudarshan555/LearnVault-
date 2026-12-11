@@ -300,7 +300,7 @@ class LockAskActivity : Activity() {
                 }
                 override fun onEvent(t: Int, b: Bundle?) {}
             })
-            val lang = if (Store(this).speechLang == "hi") "hi-IN" else "en-IN"
+            val lang = Models.spec(Store(this).speechLang).tag
             r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)

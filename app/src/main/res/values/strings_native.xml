@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Strings of the native (Compose) UI. The old UI's three languages (English / Hindi / Hinglish, LVS.T) are moved here page by page. -->
+<resources>
+    <string name="nav_home">Home</string>
+    <string name="nav_library">Library</string>
+    <string name="nav_community">Community</string>
+    <string name="nav_ask">Ask Saathi</string>
+    <string name="native_back">Back</string>
+    <string name="native_settings">Settings</string>
+</resources>
