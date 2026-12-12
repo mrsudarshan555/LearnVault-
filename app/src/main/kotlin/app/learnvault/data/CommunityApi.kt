@@ -8,10 +8,12 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /**
- * Native client of the Community on the Cloudflare worker (the same /community/* routes the old page used through
- * LVSRV.call / Android.apiCall). Same safety rules as the old bridge: only /community/* and /account/* routes,
- * only GET / POST / DELETE, no "..", no encoded dots or slashes, body at most 2 MB. The session token lives in Store.session
- * and goes only to our own https address (Account.call checks that).
+ * Native client for the Community endpoints on the Cloudflare worker.
+ * It uses the same routes as the old page through LVSRV.call / Android.apiCall.
+ * Safety rules: only community and account routes; only GET, POST, and DELETE;
+ * reject traversal, encoded dots or slashes, and request bodies larger than 2 MB.
+ * The session token lives in Store.session and is sent only to our own HTTPS
+ * address (Account.call checks that).
  */
 object CommunityApi {
     class Res(val code: Int, val json: JSONObject?) {
