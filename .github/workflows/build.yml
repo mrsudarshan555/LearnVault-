@@ -36,6 +36,12 @@ jobs:
           node tests/golden/gen_golden.mjs
           git diff --exit-code -- tests/golden || (echo "golden files changed: commit the new tests/golden/*.json" && exit 1)
 
+      - name: Verify Community API source is present
+        run: |
+          test -s app/src/main/kotlin/app/learnvault/data/CommunityApi.kt
+          grep -q "object CommunityApi" app/src/main/kotlin/app/learnvault/data/CommunityApi.kt
+          echo "CommunityApi source found."
+
       - name: Kotlin unit tests (SRS, streak, tags, state)
         run: gradle testDebugUnitTest --no-daemon
 
