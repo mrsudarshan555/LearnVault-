@@ -16,6 +16,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -40,6 +43,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -255,11 +263,13 @@ fun HomeScreen(onTab: (String) -> Unit, onPage: (String) -> Unit, onSettings: ()
     LvScreen {
         Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.weight(1f)) {
-                BasicText("Welcome back!", style = LvType.body.copy(fontSize = 17.sp, color = LvTheme.colors.grey))
+                BasicText("Welcome back!", style = LvType.body.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium, color = LvTheme.colors.grey))
                 BasicText(
                     un,
-                    style = LvType.strong.copy(fontFamily = LvFonts.serif, fontSize = 38.sp, color = LvTheme.colors.ink),
-                    maxLines = 1
+                    style = LvType.body.copy(fontFamily = LvFonts.serif, fontWeight = FontWeight.Normal, fontSize = 38.sp, color = LvTheme.colors.ink),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp)
                 )
             }
             LvCircleButton("set", onSettings, description = "Settings")
@@ -326,20 +336,20 @@ fun HomeScreen(onTab: (String) -> Unit, onPage: (String) -> Unit, onSettings: ()
         }
 
         val c = LvTheme.colors
-        Row(modifier = Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            HomeAction("clip", "Add a link", "Paste a link, get your note and PDF", Modifier.weight(1f)) {
+        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max).padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            HomeAction("clip", "Add a link", "Paste a link, get your note and PDF", Modifier.weight(1f).fillMaxHeight()) {
                 val p = LinkFlow.peekClipboard(ctx)
                 if (!p.ok) { toast(ctx, if (p.err == "empty") "Copy a video link first" else "No video link found"); return@HomeAction }
                 peek = p
                 showAdd = true
             }
-            HomeAction("spark", "Focus mode", "Timer, stopwatch, Pomodoro", Modifier.weight(1f)) { onPage("focus") }
+            HomeAction("spark", "Focus mode", "Timer, stopwatch, Pomodoro", Modifier.weight(1f).fillMaxHeight()) { onPage("focus") }
         }
-        Row(modifier = Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            HomeAction("cards", "Revise" + (if (due > 0) " · $due due" else ""), "Quiz me, flashcards, spaced revision", Modifier.weight(1f)) {
+        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max).padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            HomeAction("cards", "Revise" + (if (due > 0) " · $due due" else ""), "Quiz me, flashcards, spaced revision", Modifier.weight(1f).fillMaxHeight()) {
                 onTab(Routes.REVISE)
             }
-            HomeAction("layers", "Extra features", "Reel limit, routine, phone lock, tools", Modifier.weight(1f)) { onPage("extra") }
+            HomeAction("layers", "Extra features", "Reel limit, routine, phone lock, tools", Modifier.weight(1f).fillMaxHeight()) { onPage("extra") }
         }
 
         LvCard(modifier = Modifier.padding(top = 12.dp), padding = 18.dp, onClick = { onPage("prog") }) {
@@ -412,45 +422,77 @@ fun HomeScreen(onTab: (String) -> Unit, onPage: (String) -> Unit, onSettings: ()
         }
 
         Row(modifier = Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            LvCard(modifier = Modifier.weight(1f).aspectRatio(931f / 865f), padding = 12.dp, onClick = { onPage("allnotes") }) {
-                BasicText("Total Note", style = LvType.small.copy(fontSize = 12.sp, color = c.grey), modifier = Modifier.padding(start = 4.dp, top = 3.dp))
-                BasicText("$noteCount Notes", style = serif(26).copy(color = c.ink), modifier = Modifier.padding(start = 4.dp, top = 2.dp))
-                Spacer(Modifier.weight(1f))
-                Column(
-                    Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(Color.White)
-                        .lvClick { onTab(Routes.COMMUNITY) }
-                        .padding(horizontal = 11.dp, vertical = 10.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.width(46.dp).height(20.dp)) {
-                            Avatar('A', Brush.linearGradient(listOf(Color(0xFFFFB27A), Color(0xFFFF7A1A))), Modifier.offset(x = 0.dp))
-                            Avatar('B', Brush.linearGradient(listOf(Color(0xFF9CCBFF), Color(0xFF4F9DE8))), Modifier.offset(x = 13.dp))
-                            Avatar('C', Brush.linearGradient(listOf(Color(0xFFB8E3C8), Color(0xFF2E9E5B))), Modifier.offset(x = 26.dp))
-                        }
-                        Spacer(Modifier.width(4.dp))
-                        BasicText("$summ notes", style = LvType.small.copy(fontSize = 11.sp, color = Color(0xFF555555)), maxLines = 1)
-                    }
-                    BasicText(
-                        "Collaborate with friends and study together anytime",
-                        style = LvType.small.copy(fontSize = 10.5.sp, color = Color(0xFF666666), lineHeight = 14.sp),
-                        modifier = Modifier.padding(top = 4.dp),
-                        maxLines = 2
+            val isDark = c.base.luminance() < 0.45f
+            val hcShape = RoundedCornerShape(36.dp)
+            Box(
+                Modifier.weight(1f).aspectRatio(931f / 865f)
+                    .shadow(10.dp, hcShape, ambientColor = Color(0x0F000000), spotColor = Color(0x0F000000))
+                    .clip(hcShape)
+                    .background(c.card)
+                    .border(1.dp, c.line, hcShape)
+                    .lvClick { onPage("allnotes") }
+            ) {
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            0.46f to Color.Transparent,
+                            0.85f to Color(0xFFCBE1D9).copy(alpha = if (isDark) 0.16f else 0.72f)
+                        )
                     )
+                )
+                Column(Modifier.fillMaxSize().padding(start = 5.dp, end = 5.dp, top = 16.dp, bottom = 5.dp)) {
+                    BasicText("Total Note", style = LvType.small.copy(fontSize = 12.5.sp, color = c.grey), modifier = Modifier.padding(horizontal = 12.dp))
+                    BasicText("$noteCount Notes", style = serif(25).copy(color = c.ink), modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp))
+                    Spacer(Modifier.weight(1f))
+                    val miniBg = if (isDark) Color(0xFF1D2723) else Color.White
+                    val miniBorder = if (isDark) Color(0xFF35503F) else Color.Transparent
+                    val miniInk = if (isDark) Color(0xFFEEEEEE) else Color(0xFF111111)
+                    val miniSub = if (isDark) Color(0xFF99AAAA) else Color(0xFF666666)
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(28.dp))
+                            .background(miniBg)
+                            .border(1.dp, miniBorder, RoundedCornerShape(28.dp))
+                            .lvClick { onTab(Routes.COMMUNITY) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.width(46.dp).height(20.dp)) {
+                                Avatar('A', Brush.linearGradient(listOf(Color(0xFFFFB27A), Color(0xFFFF7A1A))), miniBg, Modifier.offset(x = 0.dp))
+                                Avatar('B', Brush.linearGradient(listOf(Color(0xFF9CCBFF), Color(0xFF4F9DE8))), miniBg, Modifier.offset(x = 13.dp))
+                                Avatar('C', Brush.linearGradient(listOf(Color(0xFFB8E3C8), Color(0xFF2E9E5B))), miniBg, Modifier.offset(x = 26.dp))
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            BasicText("$summ notes", style = LvType.small.copy(fontSize = 11.sp, color = miniInk), maxLines = 1)
+                        }
+                        BasicText(
+                            "Collaborate with friends and study together anytime",
+                            style = LvType.small.copy(fontSize = 10.5.sp, color = miniSub, lineHeight = 14.sp),
+                            modifier = Modifier.padding(top = 4.dp),
+                            maxLines = 2
+                        )
+                    }
                 }
             }
-            LvCard(modifier = Modifier.weight(1f).aspectRatio(931f / 865f), padding = 15.dp, onClick = { onPage("topics") }) {
+            Column(
+                Modifier.weight(1f).aspectRatio(931f / 865f)
+                    .shadow(10.dp, hcShape, ambientColor = Color(0x0F000000), spotColor = Color(0x0F000000))
+                    .clip(hcShape)
+                    .background(c.card)
+                    .border(1.dp, c.line, hcShape)
+                    .lvClick { onPage("topics") }
+                    .padding(17.dp)
+            ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
                     Box(
-                        Modifier.size(40.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0xFF9CCBFF), Color(0xFF4F9DE8)))),
+                        Modifier.size(38.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0xFF9CCBFF), Color(0xFF4F9DE8)))),
                         contentAlignment = Alignment.Center
-                    ) { LvIcon("folder", size = 20.dp, tint = Color.White) }
+                    ) { LvIcon("folder", size = 19.dp, tint = Color.White) }
                     LvCircleButton("dots", {}, size = 30.dp, border = false, bg = Color.Transparent)
                 }
                 Spacer(Modifier.weight(1f))
-                BasicText("${stats.topics} Topics", style = serif(26).copy(color = c.ink))
-                Row(modifier = Modifier.padding(top = 9.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                BasicText("${stats.topics} Topics", style = serif(25).copy(color = c.ink))
+                Row(modifier = Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MiniCount("doc", noteCount)
                     MiniCount("play", stats.total)
                     MiniCount("spark", summ)
@@ -607,7 +649,7 @@ fun HomeScreen(onTab: (String) -> Unit, onPage: (String) -> Unit, onSettings: ()
     }
 }
 
-private fun serif(n: Int) = LvType.strong.copy(fontFamily = LvFonts.serif, fontSize = n.sp)
+private fun serif(n: Int) = LvType.body.copy(fontFamily = LvFonts.serif, fontWeight = FontWeight.Normal, fontSize = n.sp)
 
 private fun runOnMain(f: () -> Unit) {
     android.os.Handler(android.os.Looper.getMainLooper()).post(f)
@@ -619,40 +661,52 @@ private fun safeMb(ctx: Context, lang: String): Int =
 @Composable
 private fun HomeGauge(total: Int, g: Double, msg: String, tracking: Boolean, seen: Boolean, onTrack: () -> Unit, onStop: () -> Unit) {
     val c = LvTheme.colors
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(top = 0.dp)) {
-        val h = maxWidth * 250f / 360f
-        Box(Modifier.fillMaxWidth().height(h)) {
+    val isDark = c.base.luminance() < 0.45f
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .layout { measurable, constraints ->
+                val padPx = 20.dp.roundToPx()
+                val fullW = constraints.maxWidth + padPx * 2
+                val p = measurable.measure(constraints.copy(minWidth = fullW, maxWidth = fullW))
+                layout(constraints.maxWidth, p.height) { p.placeRelative(-padPx, 0) }
+            }
+    ) {
+        val h = maxWidth * 248f / 430f
+        Box(Modifier.fillMaxWidth().height(h).clipToBounds()) {
             Canvas(Modifier.fillMaxSize()) {
-                val sx = size.width / 360f
-                val sy = size.height / 250f
-                scale(sx, sy, pivot = Offset.Zero) {
-                    val dome = Path().apply {
-                        addOval(androidx.compose.ui.geometry.Rect(GCX - 348f, 426f - 348f, GCX + 348f, 426f + 348f))
-                    }
-                    drawPath(
-                        dome,
-                        Brush.linearGradient(
-                            listOf(Color(0xFFFCE8D2), Color(0xFFFBDCCB), Color(0xFFF9D3CC)),
-                            start = Offset(0f, 70f), end = Offset(360f, 250f)
+                val sc = maxOf(size.width / 360f, size.height / 250f)
+                val dx = (size.width - 360f * sc) / 2f
+                translate(left = dx, top = 0f) {
+                scale(sc, sc, pivot = Offset.Zero) {
+                    if (!isDark) {
+                        val dome = Path().apply {
+                            addOval(androidx.compose.ui.geometry.Rect(GCX - 348f, 426f - 348f, GCX + 348f, 426f + 348f))
+                        }
+                        drawPath(
+                            dome,
+                            Brush.linearGradient(
+                                listOf(Color(0xFFFCE8D2), Color(0xFFFBDCCB), Color(0xFFF9D3CC)),
+                                start = Offset(0f, 70f), end = Offset(360f, 250f)
+                            )
                         )
-                    )
-                    drawCircle(Color(0xFFFFF3E4).copy(alpha = .70f), 346f, Offset(GCX, 426f), style = Stroke(3f))
+                        drawCircle(Color(0xFFFFF3E4).copy(alpha = .70f), 346f, Offset(GCX, 426f), style = Stroke(3f))
+                    }
                     val gv = g.toFloat().coerceAtLeast(.05f)
                     for (i in 0..62) {
                         val f = i / 62f
                         if (f <= gv + .006f) continue
                         val a = gp(f, GR - 3.5f)
                         val b = gp(f, GR + 3.5f)
-                        drawLine(Color(0xFFD8D5D1), a, b, strokeWidth = 2.3f, cap = StrokeCap.Round)
+                        drawLine(if (isDark) Color(0xFF44403A) else Color(0xFFD8D5D1), a, b, strokeWidth = 2.3f, cap = StrokeCap.Round)
                     }
-                    if (gv <= 0f) { } else {
+                    if (gv > 0f) {
                         val p0 = gp(0f, GR)
-                        val p1 = gp(gv, GR)
                         val path = Path().apply {
                             moveTo(p0.x, p0.y)
                             arcTo(
                                 androidx.compose.ui.geometry.Rect(GCX - GR, GCY - GR, GCX + GR, GCY + GR),
-                                -GA, 2 * GA * gv, false
+                                -90f - GA, 2f * GA * gv, false
                             )
                         }
                         drawPath(path, Color(0xFFF28A34), style = Stroke(6.5f, cap = StrokeCap.Butt))
@@ -660,39 +714,50 @@ private fun HomeGauge(total: Int, g: Double, msg: String, tracking: Boolean, see
                     }
                     drawRocket(.89f)
                 }
+                }
+                if (!isDark) {
+                    drawRect(
+                        Brush.verticalGradient(
+                            0.58f to Color.Transparent,
+                            0.78f to c.base.copy(alpha = 0.55f),
+                            1.0f to c.base
+                        )
+                    )
+                }
             }
             Column(
-                modifier = Modifier.fillMaxWidth().offset(y = h * .42f),
+                modifier = Modifier.fillMaxWidth().padding(top = h * .22f),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                BasicText(total.toString(), style = serifStyle(46))
+                BasicText(total.toString(), style = serifStyle(58))
             }
             BasicText(
                 msg,
-                style = LvType.small.copy(fontSize = 12.5.sp, color = c.grey, lineHeight = 15.sp),
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = h * .60f).padding(horizontal = 54.dp),
-                maxLines = 3
+                style = LvType.small.copy(fontSize = 14.sp, color = c.grey, lineHeight = 19.sp, textAlign = TextAlign.Center),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = h * .47f).padding(horizontal = 48.dp),
+                maxLines = 2
             )
             Row(
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = h * .78f),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = h * .71f),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
                     modifier = Modifier
-                        .height(46.dp)
+                        .height(42.dp)
+                        .shadow(8.dp, RoundedCornerShape(percent = 50), ambientColor = Color(0x28000000), spotColor = Color(0x28000000))
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(c.pill)
                         .lvClick(onClick = if (tracking) onStop else onTrack)
-                        .shadow(6.dp, RoundedCornerShape(percent = 50), ambientColor = Color(0x15000000), spotColor = Color(0x15000000))
-                        .background(c.pill, RoundedCornerShape(percent = 50))
-                        .padding(horizontal = 22.dp),
+                        .padding(horizontal = 20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    LvIcon(if (tracking) "stop" else "play", size = 18.dp, tint = c.pillText)
+                    LvIcon(if (tracking) "stop" else "play", size = 16.dp, tint = c.pillText)
                     BasicText(
                         if (tracking) "Stop tracking" else if (seen) "Start tracking" else "Get started",
-                        style = LvType.strong.copy(fontSize = 15.sp, color = c.pillText)
+                        style = LvType.body.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.pillText)
                     )
-                    LvIcon("chev", size = 16.dp, tint = c.pillText)
+                    LvIcon("chev", size = 14.dp, tint = c.pillText)
                 }
             }
         }
@@ -743,7 +808,7 @@ private fun gp(f: Float, r: Float): Offset {
 }
 
 @Composable
-private fun serifStyle(size: Int) = LvType.strong.copy(fontFamily = LvFonts.serif, fontSize = size.sp, color = LvTheme.colors.ink)
+private fun serifStyle(size: Int) = LvType.body.copy(fontFamily = LvFonts.serif, fontWeight = FontWeight.Normal, fontSize = size.sp, color = LvTheme.colors.ink)
 
 @Composable
 private fun HomeAction(icon: String, title: String, sub: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
@@ -768,9 +833,9 @@ private fun IconBubble(icon: String) {
 }
 
 @Composable
-private fun Avatar(ch: Char, brush: Brush, modifier: Modifier = Modifier) {
+private fun Avatar(ch: Char, brush: Brush, borderColor: Color, modifier: Modifier = Modifier) {
     Box(
-        modifier.size(20.dp).clip(CircleShape).background(brush).border(2.dp, Color.White, CircleShape),
+        modifier.size(20.dp).clip(CircleShape).background(brush).border(2.dp, borderColor, CircleShape),
         contentAlignment = Alignment.Center
     ) { BasicText(ch.toString(), style = LvType.strong.copy(fontSize = 8.5.sp, color = Color.White)) }
 }
@@ -785,23 +850,27 @@ private fun MiniCount(icon: String, n: Int) {
 
 @Composable
 private fun Banner(onClick: () -> Unit) {
+    val c = LvTheme.colors
+    val isDark = c.base.luminance() < 0.45f
+    val fg = if (isDark) Color(0xFFF4F1EB) else Color(0xFF111111)
+    val bg = if (isDark) listOf(Color(0xFF2A2420), Color(0xFF3A2A1C)) else listOf(Color(0xFFFFFBEA), Color(0xFFFFE3C8))
     val shape = RoundedCornerShape(28.dp)
     Column(
         modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
             .shadow(10.dp, shape, ambientColor = Color(0x0F000000), spotColor = Color(0x0F000000))
             .clip(shape)
-            .background(Brush.linearGradient(listOf(Color(0xFFFFFBEA), Color(0xFFFFE3C8))))
+            .background(Brush.linearGradient(bg))
             .lvClick(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 18.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            LvIcon("share", size = 14.dp, tint = Color(0xFF111111))
+            LvIcon("share", size = 14.dp, tint = fg)
             BasicText(
                 "Transform educational",
-                style = LvType.small.copy(fontSize = 12.sp, color = Color(0xFF111111)),
+                style = LvType.small.copy(fontSize = 12.sp, color = fg),
                 modifier = Modifier.padding(start = 6.dp).weight(1f)
             )
-            LvIcon("chev", size = 18.dp, tint = Color(0xFF111111))
+            LvIcon("chev", size = 18.dp, tint = fg)
         }
         BasicText(
             buildAnnotatedString {
@@ -811,7 +880,7 @@ private fun Banner(onClick: () -> Unit) {
                 }
                 append(" with AI instantly.")
             },
-            style = LvType.body.copy(fontSize = 15.sp, color = Color(0xFF111111), lineHeight = 21.sp),
+            style = LvType.body.copy(fontSize = 15.sp, color = fg, lineHeight = 21.sp),
             modifier = Modifier.padding(top = 8.dp)
         )
     }

@@ -16,6 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -157,26 +161,33 @@ fun LibraryScreen(onPage: (String) -> Unit, onSettings: () -> Unit) {
             }
         }
 
-        MixCard(week)
+        val dayLabel = if (day == 6) "Today" else SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date(dayStart))
+        val dayCounts = intArrayOf(
+            dayItems.count { it.optInt("cls", 1) == 0 },
+            dayItems.count { it.optInt("cls", 1) == 1 },
+            dayItems.count { it.optInt("cls", 1) == 2 }
+        )
+        MixCard(dayLabel, dayCounts)
 
         BasicText(
             "Watched as",
-            style = LvType.strong.copy(fontFamily = LvFonts.serif, fontSize = 18.sp, color = LvTheme.colors.ink),
+            style = LvType.body.copy(fontFamily = LvFonts.serif, fontWeight = FontWeight.Normal, fontSize = 18.sp, color = LvTheme.colors.ink),
             modifier = Modifier.padding(start = 2.dp, top = 16.dp, bottom = 8.dp)
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             listOf(Triple("Videos", "vid", 0), Triple("Reels", "reel", 1), Triple("Shorts", "short", 2)).forEach { (name, icon, kind) ->
-                LvCard(modifier = Modifier.weight(1f), padding = 11.dp, onClick = { onPage("vids") }) {
+                LvCard(modifier = Modifier.weight(1f), padding = 12.dp, onClick = { onPage("vids") }) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(
-                            Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(LvTheme.colors.chip),
+                            Modifier.size(28.dp).clip(CircleShape).background(LvTheme.colors.bar),
                             contentAlignment = Alignment.Center
-                        ) { LvIcon(icon, size = 15.dp, tint = LvTheme.colors.ink) }
+                        ) { LvIcon(icon, size = 15.dp, tint = LvTheme.colors.orange) }
                         BasicText(name, style = LvType.small.copy(fontSize = 12.sp, color = LvTheme.colors.grey))
                     }
                     BasicText(
                         dayItems.count { it.optInt("kind", 0) == kind }.toString(),
-                        style = LvType.strong.copy(fontFamily = LvFonts.serif, fontSize = 32.sp, color = LvTheme.colors.ink)
+                        style = LvType.body.copy(fontFamily = LvFonts.serif, fontWeight = FontWeight.Normal, fontSize = 32.sp, color = LvTheme.colors.ink),
+                        modifier = Modifier.padding(top = 8.dp)
                     )
                 }
             }
@@ -339,26 +350,36 @@ private fun SearchBar(q: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun MixCard(week: IntArray) {
+private fun MixCard(sub: String, counts: IntArray) {
     val c = LvTheme.colors
-    val total = (week[0] + week[1] + week[2]).coerceAtLeast(1)
-    LvCard(modifier = Modifier.fillMaxWidth(), padding = 16.dp) {
-        BasicText("Your Video Mix", style = LvType.strong.copy(fontFamily = LvFonts.serif, fontSize = 20.sp, color = c.ink))
-        BasicText("This week", style = LvType.small.copy(color = c.grey), modifier = Modifier.padding(bottom = 12.dp))
-        val soft = listOf(c.gs, c.ms, c.us)
-        listOf("Good", "Medium", "Useless").forEachIndexed { i, label ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                BasicText(label, style = LvType.small.copy(fontSize = 11.sp, color = c.grey))
-                BasicText(
-                    week[i].toString() + (if (week[i] == 1) " video" else " videos"),
-                    style = LvType.strong.copy(fontSize = 11.sp, color = c.ink)
-                )
-            }
-            Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp).height(5.dp).clip(RoundedCornerShape(5.dp)).background(c.bar)) {
-                Box(
-                    Modifier.fillMaxWidth(week[i].toFloat() / total).height(5.dp)
-                        .clip(RoundedCornerShape(5.dp)).background(soft[i])
-                )
+    val total = (counts[0] + counts[1] + counts[2]).coerceAtLeast(1)
+    val shape = RoundedCornerShape(26.dp)
+    Box(
+        Modifier.fillMaxWidth()
+            .shadow(10.dp, shape, ambientColor = Color(0x0F000000), spotColor = Color(0x0F000000))
+            .clip(shape)
+            .background(c.card)
+            .border(1.dp, c.line, shape)
+    ) {
+        Box(Modifier.matchParentSize().background(Brush.linearGradient(listOf(Color.Transparent, Color(0x40FFD9C0)))))
+        Column(Modifier.padding(16.dp)) {
+            BasicText("Your Video Mix", style = LvType.body.copy(fontFamily = LvFonts.serif, fontWeight = FontWeight.Normal, fontSize = 20.sp, color = c.ink))
+            BasicText(sub, style = LvType.small.copy(fontSize = 12.sp, color = c.grey), modifier = Modifier.padding(bottom = 12.dp))
+            val soft = listOf(c.gs, c.ms, c.us)
+            listOf("Good", "Medium", "Useless").forEachIndexed { i, label ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    BasicText(label, style = LvType.small.copy(fontSize = 11.sp, color = c.grey))
+                    BasicText(
+                        counts[i].toString() + (if (counts[i] == 1) " video" else " videos"),
+                        style = LvType.body.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium, color = c.ink)
+                    )
+                }
+                Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp).height(5.dp).clip(RoundedCornerShape(5.dp)).background(c.bar)) {
+                    Box(
+                        Modifier.fillMaxWidth(counts[i].toFloat() / total).height(5.dp)
+                            .clip(RoundedCornerShape(5.dp)).background(soft[i])
+                    )
+                }
             }
         }
     }

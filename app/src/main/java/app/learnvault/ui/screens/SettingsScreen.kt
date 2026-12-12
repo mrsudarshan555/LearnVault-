@@ -48,6 +48,12 @@ import app.learnvault.ui.components.LvHeaderButton
 import app.learnvault.ui.components.LvChip
 import app.learnvault.ui.components.LvInput
 import app.learnvault.ui.components.LvPill
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.SolidColor
+import app.learnvault.ui.components.LvSheet
 import app.learnvault.ui.components.LvScreen
 import app.learnvault.ui.components.LvSectionTitle
 import app.learnvault.ui.components.LvSwitch
@@ -62,6 +68,123 @@ import app.learnvault.ui.theme.LvType
 import app.learnvault.ui.theme.ThemeState
 import org.json.JSONArray
 import org.json.JSONObject
+
+private data class SettingPicker(
+    val title: String,
+    val options: List<Pair<String, String>>,
+    val selected: String,
+    val searchable: Boolean = false,
+    val onPick: (String) -> Unit
+)
+
+private val SETTINGS_LANGS = listOf(
+    "Auto" to "Same as video",
+    "Arabic" to "العربية",
+    "Assamese" to "অসমীয়া",
+    "Bengali" to "বাংলা",
+    "Chinese" to "中文",
+    "Dutch" to "Nederlands",
+    "English" to "English",
+    "Filipino" to "Filipino",
+    "French" to "Français",
+    "German" to "Deutsch",
+    "Greek" to "Ελληνικά",
+    "Gujarati" to "ગુજરાતી",
+    "Hebrew" to "עברית",
+    "Hindi" to "हिन्दी",
+    "Hinglish" to "Hinglish",
+    "Indonesian" to "Bahasa Indonesia",
+    "Italian" to "Italiano",
+    "Japanese" to "日本語",
+    "Kannada" to "ಕನ್ನಡ",
+    "Korean" to "한국어",
+    "Malay" to "Bahasa Melayu",
+    "Malayalam" to "മലയാളം",
+    "Marathi" to "मराठी",
+    "Nepali" to "नेपाली",
+    "Odia" to "ଓଡ଼ିଆ",
+    "Persian" to "فارسی",
+    "Polish" to "Polski",
+    "Portuguese" to "Português",
+    "Punjabi" to "ਪੰਜਾਬੀ",
+    "Russian" to "Русский",
+    "Spanish" to "Español",
+    "Swahili" to "Kiswahili",
+    "Swedish" to "Svenska",
+    "Tamil" to "தமிழ்",
+    "Telugu" to "తెలుగు",
+    "Thai" to "ไทย",
+    "Turkish" to "Türkçe",
+    "Ukrainian" to "Українська",
+    "Urdu" to "اردو",
+    "Vietnamese" to "Tiếng Việt"
+)
+
+@Composable
+private fun SettingPickerSheet(picker: SettingPicker, onDismiss: () -> Unit) {
+    val c = LvTheme.colors
+    var query by remember(picker.title) { mutableStateOf("") }
+    LvSheet(onDismiss = onDismiss) {
+        BasicText(
+            picker.title,
+            style = LvType.strong.copy(fontFamily = LvFonts.serif, fontWeight = FontWeight.Normal, fontSize = 22.sp, color = c.ink),
+            modifier = Modifier.padding(bottom = 12.dp)
+        )
+        if (picker.searchable) {
+            BasicTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                textStyle = LvType.body.copy(fontSize = 14.sp, color = c.ink),
+                cursorBrush = SolidColor(c.orange),
+                modifier = Modifier.fillMaxWidth()
+                    .padding(bottom = 10.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(c.chip)
+                    .border(1.dp, c.line, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                decorationBox = { inner ->
+                    Box {
+                        if (query.isEmpty()) BasicText("Search…", style = LvType.body.copy(fontSize = 14.sp, color = c.grey))
+                        inner()
+                    }
+                }
+            )
+        }
+        val q = query.trim().lowercase()
+        val shown = if (!picker.searchable || q.isEmpty()) picker.options
+        else picker.options.filter { (k, l) -> (k + " " + l).lowercase().contains(q) }
+        Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+            shown.forEach { (value, label) ->
+                val on = value == picker.selected
+                Row(
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (on) Color(0x24FF8A4C) else Color.Transparent)
+                        .lvClick { picker.onPick(value); onDismiss() }
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        BasicText(
+                            label,
+                            style = LvType.body.copy(
+                                fontSize = 15.sp,
+                                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                                color = c.ink
+                            )
+                        )
+                        if (label != value && picker.searchable) {
+                            BasicText(value, style = LvType.small.copy(fontSize = 12.sp, color = c.grey))
+                        }
+                    }
+                    if (on) BasicText("✓", style = LvType.strong.copy(fontSize = 16.sp, color = c.orange))
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun SettingRow(
@@ -146,6 +269,7 @@ fun SettingsScreen(onPage: (String) -> Unit) {
     val store = remember { Store(ctx) }
     val lang = state.lang
     val premiumDark = c.base.luminance() < 0.45f
+    var picker by remember { mutableStateOf<SettingPicker?>(null) }
 
     fun setCfg(key: String, value: Any) {
         Repo.update { st -> st.copy(cfg = JSONObject(st.cfg.toString()).put(key, value)) }
@@ -243,43 +367,72 @@ fun SettingsScreen(onPage: (String) -> Unit) {
         SettingsGroup("Appearance") {
             SettingRow("moon", "Theme", "Light, Dark, or the same as your phone",
                 onClick = {
-                    ThemeState.set(ctx, when (ThemeState.mode) {
-                        "light" -> "dark"; "dark" -> "system"; else -> "light"
-                    })
+                    picker = SettingPicker(
+                        "Theme",
+                        listOf("system" to "System", "light" to "Light", "dark" to "Dark"),
+                        ThemeState.mode
+                    ) { ThemeState.set(ctx, it) }
                 },
                 trailing = { valText(when (ThemeState.mode) { "light" -> "Light"; "dark" -> "Dark"; else -> "System" }) })
             SettingRow("doc", "Reply text size", "How big the chat answers are",
-                onClick = { setCfg("rsize", next(listOf("Small", "Medium", "Large"), state.cfgString("rsize", "Medium"))) },
+                onClick = {
+                    val cur = state.cfgString("rsize", "Medium")
+                    picker = SettingPicker(
+                        "Reply text size",
+                        listOf("Small", "Medium", "Large").map { it to it },
+                        cur
+                    ) { setCfg("rsize", it) }
+                },
                 trailing = { valText(state.cfgString("rsize", "Medium")) })
         }
 
         SettingsGroup("Language") {
             SettingRow("globe", "Notes language", "Auto follows the video",
                 onClick = {
-                    val n = next(listOf("Auto", "English", "Hindi", "Hinglish"), lang)
-                    store.lang = n
-                    setCfg("lang", n)
+                    picker = SettingPicker(
+                        "Notes language",
+                        SETTINGS_LANGS,
+                        lang,
+                        searchable = true
+                    ) { store.lang = it; setCfg("lang", it) }
                 },
                 trailing = { valText(lang) })
             SettingRow("mic", "Speaking language", "Which language the phone audio is turned into text in",
                 onClick = {
-                    val cur = if (store.speechLang == "en") "English (India)" else "Hindi / Hinglish"
-                    val n = if (cur == "English (India)") "Hindi / Hinglish" else "English (India)"
-                    store.speechLang = if (n == "English (India)") "en" else "hi"
+                    val cur = if (store.speechLang == "en") "en" else "hi"
+                    picker = SettingPicker(
+                        "Speaking language",
+                        listOf("hi" to "Hindi / Hinglish", "en" to "English (India)"),
+                        cur
+                    ) { store.speechLang = it }
                 },
                 trailing = { valText(if (store.speechLang == "en") "English (India)" else "Hindi / Hinglish") })
         }
 
         SettingsGroup("Voice") {
             SettingRow("mic", "Saathi voice", "The voice you hear from Saathi",
-                onClick = { store.voice = next(listOf("Aoede", "Puck", "Kore", "Charon", "Fenrir", "Leda"), store.voice) },
+                onClick = {
+                    val cur = store.voice.ifBlank { "Aoede" }
+                    picker = SettingPicker(
+                        "Saathi voice",
+                        listOf("Aoede", "Puck", "Kore", "Charon", "Fenrir", "Leda").map { it to it },
+                        cur
+                    ) { store.voice = it }
+                },
                 trailing = { valText(store.voice.ifBlank { "Aoede" }) })
             SettingRow("mic", "Hear a sample", "Plays the chosen voice", onClick = {
                 Speaker.onFail = { toast(ctx, "Add your Gemini key in AI settings to hear the voices") }
                 Speaker.speak(ctx, "Namaste. Main Saathi hoon. Aaj hum kya seekhna chahte hain?")
             })
             SettingRow("mic", "Alarm voice", "Who speaks when an alarm rings",
-                onClick = { setCfg("avoice", next(listOf("AI voice", "Phone voice", "Ring only"), state.cfgString("avoice", "AI voice"))) },
+                onClick = {
+                    val cur = state.cfgString("avoice", "AI voice")
+                    picker = SettingPicker(
+                        "Alarm voice",
+                        listOf("AI voice", "Phone voice", "Ring only").map { it to it },
+                        cur
+                    ) { setCfg("avoice", it) }
+                },
                 trailing = { valText(state.cfgString("avoice", "AI voice")) })
         }
 
@@ -295,13 +448,27 @@ fun SettingsScreen(onPage: (String) -> Unit) {
                 onClick = { toggle("autoOff", state.cfgBool("autoOff", false)) },
                 trailing = { LvSwitch(on = !state.cfgBool("autoOff", false), onChange = { setCfg("autoOff", !it) }) })
             SettingRow("clock", "PDF time", "When the daily PDF is made",
-                onClick = { setCfg("pdfT", next(listOf("8 PM", "9 PM", "10 PM", "11 PM"), state.cfgString("pdfT", "10 PM"))) },
+                onClick = {
+                    val cur = state.cfgString("pdfT", "10 PM")
+                    picker = SettingPicker(
+                        "PDF time",
+                        listOf("8 PM", "9 PM", "10 PM", "11 PM").map { it to it },
+                        cur
+                    ) { setCfg("pdfT", it) }
+                },
                 trailing = { valText(state.cfgString("pdfT", "10 PM")) })
             SettingRow("wifi", "Summaries on Wi-Fi only", "Saves mobile data",
                 onClick = { toggle("wifi", state.cfgBool("wifi", false)) },
                 trailing = { LvSwitch(on = state.cfgBool("wifi", false), onChange = { setCfg("wifi", it) }) })
             SettingRow("doc", "Notes format", "Used when you export notes",
-                onClick = { setCfg("fmt", next(listOf("PDF", "Article", "Markdown", "Plain text"), state.cfgString("fmt", "PDF"))) },
+                onClick = {
+                    val cur = state.cfgString("fmt", "PDF")
+                    picker = SettingPicker(
+                        "Notes format",
+                        listOf("PDF", "Article", "Markdown", "Plain text").map { it to it },
+                        cur
+                    ) { setCfg("fmt", it) }
+                },
                 trailing = { valText(state.cfgString("fmt", "PDF")) })
             SettingRow("doc", "File for each new note", "Made by itself in your notes format when a note is ready",
                 onClick = { toggle("autoNote", state.cfgBool("autoNote", true)) },
@@ -376,10 +543,24 @@ fun SettingsScreen(onPage: (String) -> Unit) {
                 onClick = { toggle("float", state.cfgBool("float", true)) },
                 trailing = { valText(if (state.cfgBool("float", true)) "On" else "Off") })
             SettingRow("doc", "Send with Enter", "Auto: on with a keyboard, off on the phone keyboard (Ctrl+Enter always sends)",
-                onClick = { setCfg("enterSend", next(listOf("On", "Off"), state.cfgString("enterSend", "On"))) },
+                onClick = {
+                    val cur = state.cfgString("enterSend", "On")
+                    picker = SettingPicker(
+                        "Send with Enter",
+                        listOf("On", "Off").map { it to it },
+                        cur
+                    ) { setCfg("enterSend", it) }
+                },
                 trailing = { valText(state.cfgString("enterSend", "On")) })
             SettingRow("doc", "Skill maker", "Show “Make a skill” on notes",
-                onClick = { setCfg("skill", next(listOf("Auto", "On", "Off"), state.cfgString("skill", "Auto"))) },
+                onClick = {
+                    val cur = state.cfgString("skill", "Auto")
+                    picker = SettingPicker(
+                        "Skill maker",
+                        listOf("Auto", "On", "Off").map { it to it },
+                        cur
+                    ) { setCfg("skill", it) }
+                },
                 trailing = { valText(state.cfgString("skill", "Auto")) })
         }
 
@@ -388,11 +569,24 @@ fun SettingsScreen(onPage: (String) -> Unit) {
                 onClick = { toggle("notif", state.cfgBool("notif", true)) },
                 trailing = { LvSwitch(on = state.cfgBool("notif", true), onChange = { setCfg("notif", it) }) })
             SettingRow("bell", "Revision reminder", "A daily nudge when quiz questions are ready",
-                onClick = { store.rtime = next(listOf("Off", "8 AM", "1 PM", "6 PM", "9 PM"), store.rtime) },
+                onClick = {
+                    picker = SettingPicker(
+                        "Revision reminder",
+                        listOf("Off", "8 AM", "1 PM", "6 PM", "9 PM").map { it to it },
+                        store.rtime
+                    ) { store.rtime = it }
+                },
                 trailing = { valText(store.rtime) })
             SettingRow("spark", "Daily summary", "An evening summary of your day", onClick = { onPage("dsum") })
             SettingRow("spark", "Alarm quiz", "Right answers from your own notes needed to stop an alarm",
-                onClick = { setCfg("aquiz", next(listOf("Off", "5", "10", "15", "20"), state.cfgString("aquiz", "15"))) },
+                onClick = {
+                    val cur = state.cfgString("aquiz", "15")
+                    picker = SettingPicker(
+                        "Alarm quiz",
+                        listOf("Off", "5", "10", "15", "20").map { it to it },
+                        cur
+                    ) { setCfg("aquiz", it) }
+                },
                 trailing = { valText(state.cfgString("aquiz", "15")) })
             SettingRow("shield", "Permissions", "Alarms, accessibility, overlay, microphone", onClick = { onPage("alarmperm") })
             SettingRow("help", "Notifications come late?", "The usual reasons, and a button to the phone setting", onClick = { onPage("help") })
@@ -451,6 +645,7 @@ fun SettingsScreen(onPage: (String) -> Unit) {
         }
         Spacer(Modifier.height(20.dp))
     }
+    picker?.let { pk -> SettingPickerSheet(pk) { picker = null } }
 }
 
 @Composable
@@ -764,6 +959,7 @@ fun ExtraScreen(onBack: () -> Unit, onPage: (String) -> Unit) {
     val state by Repo.state.collectAsState()
     val rlimits = listOf("Off", "20", "30", "40", "50", "100")
     val curLimit = state.cfgString("rlimit", "40")
+    var picker by remember { mutableStateOf<SettingPicker?>(null) }
 
     LvScreen {
         LvTopBar(title = "Extra features", onBack = onBack, serif = true, titleSize = 28)
@@ -773,8 +969,11 @@ fun ExtraScreen(onBack: () -> Unit, onPage: (String) -> Unit) {
                 "Reel limit per day",
                 "A gentle notification when you pass this many reels or shorts in a day",
                 onClick = {
-                    val next = rlimits[(rlimits.indexOf(curLimit).coerceAtLeast(0) + 1) % rlimits.size]
-                    Repo.update { st -> st.copy(cfg = JSONObject(st.cfg.toString()).put("rlimit", next)) }
+                    picker = SettingPicker(
+                        "Reel limit per day",
+                        rlimits.map { it to it },
+                        curLimit
+                    ) { v -> Repo.update { st -> st.copy(cfg = JSONObject(st.cfg.toString()).put("rlimit", v)) } }
                 },
                 trailing = { BasicText(curLimit, style = LvType.small.copy(fontSize = 13.5.sp, color = c.grey), maxLines = 1) }
             )
@@ -821,4 +1020,5 @@ fun ExtraScreen(onBack: () -> Unit, onPage: (String) -> Unit) {
         }
         Spacer(Modifier.height(16.dp))
     }
+    picker?.let { pk -> SettingPickerSheet(pk) { picker = null } }
 }
