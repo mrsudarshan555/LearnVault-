@@ -354,10 +354,10 @@ private fun MixCard(week: IntArray) {
                     style = LvType.strong.copy(fontSize = 11.sp, color = c.ink)
                 )
             }
-            Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp).height(7.dp).clip(RoundedCornerShape(99.dp)).background(c.bar)) {
+            Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp).height(5.dp).clip(RoundedCornerShape(5.dp)).background(c.bar)) {
                 Box(
-                    Modifier.fillMaxWidth(week[i].toFloat() / total).height(7.dp)
-                        .clip(RoundedCornerShape(99.dp)).background(soft[i])
+                    Modifier.fillMaxWidth(week[i].toFloat() / total).height(5.dp)
+                        .clip(RoundedCornerShape(5.dp)).background(soft[i])
                 )
             }
         }

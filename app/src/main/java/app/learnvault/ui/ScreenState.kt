@@ -34,4 +34,7 @@ object ScreenState {
 
     var revQueue: List<RevItem> = emptyList()
     var revSessionMode: String = "quiz"
+
+    /** Ask page: a prompt put in the box by another screen (5-minute challenge). */
+    var askDraft: String = ""
 }

@@ -14,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -51,6 +53,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -59,7 +65,9 @@ import app.learnvault.LvWidget
 import app.learnvault.Models
 import app.learnvault.Store
 import app.learnvault.Tracker
+import app.learnvault.DailySummary
 import app.learnvault.data.DayStats
+import app.learnvault.data.FocusStore
 import app.learnvault.data.ItemsRepo
 import app.learnvault.data.LinkFlow
 import app.learnvault.data.NotesRepo
@@ -334,32 +342,37 @@ fun HomeScreen(onTab: (String) -> Unit, onPage: (String) -> Unit, onSettings: ()
             HomeAction("layers", "Extra features", "Reel limit, routine, phone lock, tools", Modifier.weight(1f)) { onPage("extra") }
         }
 
-        LvCard(modifier = Modifier.padding(top = 12.dp), padding = 14.dp, onClick = { onPage("prog") }) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        LvCard(modifier = Modifier.padding(top = 12.dp), padding = 18.dp, onClick = { onPage("prog") }) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 IconBubble("chart")
                 Column(modifier = Modifier.weight(1f)) {
-                    BasicText("Progress and reports", style = LvType.strong.copy(fontSize = 16.sp, color = c.ink))
-                    BasicText("Charts, weekly and monthly PDF, by subject", style = LvType.small.copy(color = c.grey))
+                    BasicText("Progress and reports", style = LvType.strong.copy(fontFamily = LvFonts.serif, fontSize = 17.sp, color = c.ink))
+                    BasicText("Charts, weekly and monthly PDF, by subject", style = LvType.small.copy(fontSize = 12.sp, color = c.grey, lineHeight = 18.sp), modifier = Modifier.padding(top = 4.dp))
                 }
                 LvIcon("chev", size = 18.dp, tint = c.grey)
             }
         }
 
-        LvCard(modifier = Modifier.padding(top = 12.dp), padding = 14.dp) {
-            BasicText("Today", style = LvType.strong.copy(fontSize = 14.sp, color = c.ink))
-            Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                BasicText("Today’s focus", style = LvType.small.copy(color = c.ink, fontSize = 12.sp))
-                BasicText("0 / 60 min", style = LvType.strong.copy(fontSize = 12.sp, color = c.ink))
-            }
-            Box(Modifier.fillMaxWidth().padding(top = 5.dp).height(7.dp).clip(RoundedCornerShape(99.dp)).background(c.bar))
-            BasicText(
-                "Today 0 min · Streak " + stats.total.let { 0 } + " days · Total 0 h",
-                style = LvType.small.copy(fontSize = 12.sp, color = c.grey, lineHeight = 17.sp),
-                modifier = Modifier.padding(top = 10.dp)
-            )
-        }
-
         if (tags.isNotEmpty()) {
+            val focusToday = FocusStore.today(ctx)
+            val focusTarget = DailySummary.status(ctx).optInt("target", 60).coerceIn(10, 600)
+            val focusPct = (100.0 * focusToday / focusTarget).toInt().coerceIn(0, 100)
+            LvCard(modifier = Modifier.padding(top = 12.dp), padding = 14.dp, onClick = { onPage("focus") }) {
+                BasicText("Today", style = LvType.strong.copy(fontSize = 14.sp, color = c.ink))
+                Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    BasicText("Today’s focus", style = LvType.small.copy(color = c.ink, fontSize = 12.sp))
+                    BasicText("$focusToday / $focusTarget min", style = LvType.strong.copy(fontSize = 12.sp, color = c.ink))
+                }
+                Box(Modifier.fillMaxWidth().padding(top = 5.dp).height(7.dp).clip(RoundedCornerShape(99.dp)).background(c.bar)) {
+                    Box(Modifier.fillMaxWidth(focusPct / 100f).height(7.dp).clip(RoundedCornerShape(99.dp)).background(c.orange))
+                }
+                BasicText(
+                    FocusStore.line(ctx),
+                    style = LvType.small.copy(fontSize = 12.sp, color = c.grey, lineHeight = 17.sp),
+                    modifier = Modifier.padding(top = 10.dp)
+                )
+            }
+
             val mx = tags.maxOf { it.second }.coerceAtLeast(1)
             LvCard(modifier = Modifier.padding(top = 10.dp), padding = 14.dp) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -382,49 +395,62 @@ fun HomeScreen(onTab: (String) -> Unit, onPage: (String) -> Unit, onSettings: ()
                     modifier = Modifier.padding(top = 10.dp)
                 )
             }
-        }
 
-        LvCard(modifier = Modifier.padding(top = 10.dp), padding = 14.dp, onClick = {
-            toast(ctx, "The 5-minute challenge opens in the next update")
-        }) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                IconBubble("spark")
-                Column(Modifier.weight(1f)) {
-                    BasicText("5-minute challenge", style = LvType.strong.copy(fontSize = 14.sp, color = c.ink))
-                    BasicText("One small task from today’s notes", style = LvType.small.copy(color = c.grey, fontSize = 12.sp))
+            LvCard(modifier = Modifier.padding(top = 10.dp), padding = 14.dp, onClick = {
+                ScreenState.askDraft = "Give me one 5-minute challenge from what I saved today. One small task, then tell me how to check it."
+                onPage("ask")
+            }) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    IconBubble("spark")
+                    Column(Modifier.weight(1f)) {
+                        BasicText("5-minute challenge", style = LvType.strong.copy(fontSize = 14.sp, color = c.ink))
+                        BasicText("One small task from today’s notes", style = LvType.small.copy(color = c.grey, fontSize = 12.sp))
+                    }
+                    LvIcon("chev", size = 16.dp, tint = c.grey)
                 }
-                LvIcon("chev", size = 16.dp, tint = c.grey)
             }
         }
 
-        Row(modifier = Modifier.fillMaxWidth().padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            LvCard(modifier = Modifier.weight(1f), padding = 14.dp, onClick = { onPage("allnotes") }) {
-                BasicText("Total Note", style = LvType.small.copy(fontSize = 12.sp, color = c.grey))
-                BasicText("$noteCount Notes", style = serif(26).copy(color = c.ink))
-                Row(modifier = Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Avatar('A', Color(0xFFE8A13F))
-                    Avatar('B', Color(0xFF2E9E5B))
-                    Avatar('C', Color(0xFF6C8CD5))
-                    Spacer(Modifier.width(6.dp))
-                    BasicText("$summ notes", style = LvType.small.copy(fontSize = 11.sp, color = c.grey))
+        Row(modifier = Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LvCard(modifier = Modifier.weight(1f).aspectRatio(931f / 865f), padding = 12.dp, onClick = { onPage("allnotes") }) {
+                BasicText("Total Note", style = LvType.small.copy(fontSize = 12.sp, color = c.grey), modifier = Modifier.padding(start = 4.dp, top = 3.dp))
+                BasicText("$noteCount Notes", style = serif(26).copy(color = c.ink), modifier = Modifier.padding(start = 4.dp, top = 2.dp))
+                Spacer(Modifier.weight(1f))
+                Column(
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(Color.White)
+                        .lvClick { onTab(Routes.COMMUNITY) }
+                        .padding(horizontal = 11.dp, vertical = 10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.width(46.dp).height(20.dp)) {
+                            Avatar('A', Brush.linearGradient(listOf(Color(0xFFFFB27A), Color(0xFFFF7A1A))), Modifier.offset(x = 0.dp))
+                            Avatar('B', Brush.linearGradient(listOf(Color(0xFF9CCBFF), Color(0xFF4F9DE8))), Modifier.offset(x = 13.dp))
+                            Avatar('C', Brush.linearGradient(listOf(Color(0xFFB8E3C8), Color(0xFF2E9E5B))), Modifier.offset(x = 26.dp))
+                        }
+                        Spacer(Modifier.width(4.dp))
+                        BasicText("$summ notes", style = LvType.small.copy(fontSize = 11.sp, color = Color(0xFF555555)), maxLines = 1)
+                    }
+                    BasicText(
+                        "Collaborate with friends and study together anytime",
+                        style = LvType.small.copy(fontSize = 10.5.sp, color = Color(0xFF666666), lineHeight = 14.sp),
+                        modifier = Modifier.padding(top = 4.dp),
+                        maxLines = 2
+                    )
                 }
-                BasicText(
-                    "Collaborate with friends and study together anytime",
-                    style = LvType.small.copy(fontSize = 11.sp, color = c.grey, lineHeight = 15.sp),
-                    modifier = Modifier.padding(top = 6.dp)
-                )
             }
-            LvCard(modifier = Modifier.weight(1f), padding = 14.dp, onClick = { onPage("topics") }) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            LvCard(modifier = Modifier.weight(1f).aspectRatio(931f / 865f), padding = 15.dp, onClick = { onPage("topics") }) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
                     Box(
-                        Modifier.size(34.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFEAF2FF)),
+                        Modifier.size(40.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0xFF9CCBFF), Color(0xFF4F9DE8)))),
                         contentAlignment = Alignment.Center
-                    ) { LvIcon("folder", size = 18.dp, tint = Color(0xFF4C7BD9)) }
+                    ) { LvIcon("folder", size = 20.dp, tint = Color.White) }
                     LvCircleButton("dots", {}, size = 30.dp, border = false, bg = Color.Transparent)
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.weight(1f))
                 BasicText("${stats.topics} Topics", style = serif(26).copy(color = c.ink))
-                Row(modifier = Modifier.padding(top = 9.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(modifier = Modifier.padding(top = 9.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MiniCount("doc", noteCount)
                     MiniCount("play", stats.total)
                     MiniCount("spark", summ)
@@ -722,13 +748,13 @@ private fun serifStyle(size: Int) = LvType.strong.copy(fontFamily = LvFonts.seri
 @Composable
 private fun HomeAction(icon: String, title: String, sub: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = LvTheme.colors
-    LvCard(modifier = modifier, padding = 15.dp, onClick = onClick) {
+    LvCard(modifier = modifier, padding = 14.dp, onClick = onClick) {
         Box(
-            Modifier.size(28.dp).clip(RoundedCornerShape(9.dp)).background(c.chip),
+            Modifier.size(26.dp).clip(CircleShape).background(c.bar),
             contentAlignment = Alignment.Center
-        ) { LvIcon(icon, size = 16.dp, tint = c.ink) }
-        BasicText(title, style = LvType.strong.copy(fontFamily = LvFonts.serif, fontSize = 16.sp, color = c.ink), modifier = Modifier.padding(top = 8.dp))
-        BasicText(sub, style = LvType.small.copy(fontSize = 11.5.sp, color = c.grey, lineHeight = 16.sp), modifier = Modifier.padding(top = 2.dp))
+        ) { LvIcon(icon, size = 15.dp, tint = c.orange) }
+        BasicText(title, style = LvType.strong.copy(fontFamily = LvFonts.serif, fontSize = 17.sp, color = c.ink), modifier = Modifier.padding(top = 6.dp))
+        BasicText(sub, style = LvType.small.copy(fontSize = 11.5.sp, color = c.grey, lineHeight = 16.sp), modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -736,17 +762,17 @@ private fun HomeAction(icon: String, title: String, sub: String, modifier: Modif
 private fun IconBubble(icon: String) {
     val c = LvTheme.colors
     Box(
-        Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).background(c.chip),
+        Modifier.size(30.dp).clip(CircleShape).background(c.bar),
         contentAlignment = Alignment.Center
-    ) { LvIcon(icon, size = 16.dp, tint = c.ink) }
+    ) { LvIcon(icon, size = 16.dp, tint = c.orange) }
 }
 
 @Composable
-private fun Avatar(ch: Char, color: Color) {
+private fun Avatar(ch: Char, brush: Brush, modifier: Modifier = Modifier) {
     Box(
-        Modifier.size(20.dp).clip(RoundedCornerShape(percent = 50)).background(color),
+        modifier.size(20.dp).clip(CircleShape).background(brush).border(2.dp, Color.White, CircleShape),
         contentAlignment = Alignment.Center
-    ) { BasicText(ch.toString(), style = LvType.strong.copy(fontSize = 9.sp, color = Color.White)) }
+    ) { BasicText(ch.toString(), style = LvType.strong.copy(fontSize = 8.5.sp, color = Color.White)) }
 }
 
 @Composable
@@ -759,14 +785,14 @@ private fun MiniCount(icon: String, n: Int) {
 
 @Composable
 private fun Banner(onClick: () -> Unit) {
-    val c = LvTheme.colors
-    val shape = RoundedCornerShape(30.dp)
+    val shape = RoundedCornerShape(28.dp)
     Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 26.dp)
+        modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+            .shadow(10.dp, shape, ambientColor = Color(0x0F000000), spotColor = Color(0x0F000000))
             .clip(shape)
             .background(Brush.linearGradient(listOf(Color(0xFFFFFBEA), Color(0xFFFFE3C8))))
             .lvClick(onClick = onClick)
-            .padding(start = 17.dp, end = 17.dp, top = 18.dp, bottom = 16.dp)
+            .padding(horizontal = 18.dp, vertical = 18.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             LvIcon("share", size = 14.dp, tint = Color(0xFF111111))
@@ -778,7 +804,13 @@ private fun Banner(onClick: () -> Unit) {
             LvIcon("chev", size = 18.dp, tint = Color(0xFF111111))
         }
         BasicText(
-            "Transform educational videos into smart study notes with AI instantly.",
+            buildAnnotatedString {
+                append("Transform educational ")
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
+                    append("videos into smart study notes")
+                }
+                append(" with AI instantly.")
+            },
             style = LvType.body.copy(fontSize = 15.sp, color = Color(0xFF111111), lineHeight = 21.sp),
             modifier = Modifier.padding(top = 8.dp)
         )

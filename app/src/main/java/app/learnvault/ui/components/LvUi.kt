@@ -165,7 +165,8 @@ fun LvChip(
     val c = LvTheme.colors
     val shape = RoundedCornerShape(percent = 50)
     var m = modifier
-        .height(38.dp)
+        .height(36.dp)
+        .shadow(4.dp, shape, ambientColor = Color(0x0D000000), spotColor = Color(0x0D000000))
         .clip(shape)
         .background(if (on) c.ink else c.chip, shape)
         .border(1.dp, if (on) Color.Transparent else c.line, shape)
@@ -201,12 +202,12 @@ fun LvPill(
     val fg = if (secondary) c.ink else c.pillText
     Row(
         modifier = modifier
-            .height(54.dp)
+            .height(56.dp)
             .lvClick(enabled = enabled, onClick = onClick)
-            .shadow(if (secondary) 0.dp else 8.dp, shape, ambientColor = Color(0x17000000), spotColor = Color(0x17000000))
+            .shadow(if (secondary) 0.dp else 8.dp, shape, ambientColor = Color(0x2E000000), spotColor = Color(0x2E000000))
             .background(if (enabled) bg else bg.copy(alpha = 0.5f), shape)
             .border(1.dp, if (secondary) c.line else Color.Transparent, shape)
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = 28.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
@@ -230,7 +231,7 @@ fun LvInput(
     style: TextStyle = LvType.body.copy(fontSize = 15.sp)
 ) {
     val c = LvTheme.colors
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(20.dp)
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -246,7 +247,7 @@ fun LvInput(
                     .heightIn(min = minHeight)
                     .background(c.card, shape)
                     .border(1.dp, c.line, shape)
-                    .padding(horizontal = 16.dp, vertical = 13.dp)
+                    .padding(horizontal = 16.dp, vertical = 16.dp)
             ) {
                 if (value.isEmpty() && placeholder.isNotEmpty()) {
                     BasicText(placeholder, style = style.copy(color = c.grey))

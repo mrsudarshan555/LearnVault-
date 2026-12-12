@@ -13,7 +13,7 @@ android {
         // versionCode goes up by itself on every GitHub build (run number), so every new APK installs over the old one as an update.
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
         versionName = "4.129"
-        // v4.123: the processor types are now chosen below (splits + excludes), because abiFilters and splits cannot be used together.
+        // One APK carries both phone processor types; no per-ABI files and no split picker.
     }
         // Your own signature: GitHub Actions passes the keystore details through environment variables (from GitHub Secrets).
     // Never fall back to the debug key for a release: a release must be signed with the real upload key.
@@ -55,17 +55,8 @@ android {
             "ai_assistant_icon.webp"
         )
     }
-    // v4.123 SIZE. Before: both processor types in one APK, native libraries stored uncompressed (35 MB of the 40 MB).
-    //  - three APKs are built: universal (works on every phone, still has arm64 + armv7), arm64-v8a only (smaller) and armeabi-v7a only.
-    //  - useLegacyPackaging: the .so files are compressed inside the APK (smaller download; Android unpacks them when installing).
-    splits {
-        abi {
-            isEnable = true
-            reset()
-            include("arm64-v8a", "armeabi-v7a")
-            isUniversalApk = true
-        }
-    }
+    // v4.129.1: ONE APK only. It carries both arm64-v8a and armeabi-v7a, so the learner never has to pick a file.
+    // useLegacyPackaging keeps the .so files compressed inside the APK (smaller download; Android unpacks them when installing).
     packaging {
         jniLibs {
             useLegacyPackaging = true

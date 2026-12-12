@@ -15,7 +15,7 @@ val TAB_ROUTES: List<String> = listOf(Routes.HOME, Routes.LIBRARY, Routes.COMMUN
 
 /** Every pg('...') page of index.html (verified by grep, see PORT_STATUS.md). */
 val PAGE_NAMES: List<String> = listOf(
-    "alarmform", "alarmperm", "allnotes", "appf", "applock", "ask", "bedtime", "dsum", "extra", "focus", "item", "lock", "memory", "note",
+    "alarmform", "alarmperm", "allnotes", "appf", "applock", "ask", "bedtime", "dsum", "extra", "focus", "help", "about", "item", "lock", "memory", "note",
     "p5browse", "p5conn", "p5custom", "p5tools", "p8at", "p8canvas", "p8cards", "p8doubts", "p8exam", "p8gloss", "p8habits",
     "p8high", "p8hub", "p8mind", "p8prompts", "p8settings", "p8timeline", "pdf", "plan", "planform", "premium", "privacy",
     "profile", "prog", "project", "rep", "rev", "rlog", "srcapps", "terms", "tools", "topics", "trp", "vids"

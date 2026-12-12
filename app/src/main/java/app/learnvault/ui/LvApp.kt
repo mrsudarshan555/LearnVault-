@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +28,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import app.learnvault.data.Repo
 import app.learnvault.ui.components.BottomNav
 import app.learnvault.ui.screens.AlarmPermScreen
 import app.learnvault.ui.screens.AlarmsScreen
@@ -43,9 +45,12 @@ import app.learnvault.ui.screens.DoubtsScreen
 import app.learnvault.ui.screens.DsumScreen
 import app.learnvault.ui.screens.ExamScreen
 import app.learnvault.ui.screens.FlashcardsScreen
+import app.learnvault.ui.screens.ExtraScreen
 import app.learnvault.ui.screens.FocusScreen
 import app.learnvault.ui.screens.GlossaryScreen
 import app.learnvault.ui.screens.HabitsScreen
+import app.learnvault.ui.screens.HelpScreen
+import app.learnvault.ui.screens.AboutScreen
 import app.learnvault.ui.screens.HeatmapScreen
 import app.learnvault.ui.screens.HighlightsScreen
 import app.learnvault.ui.screens.InsightsScreen
@@ -75,6 +80,7 @@ import app.learnvault.ui.screens.HomeScreen
 import app.learnvault.ui.screens.ItemScreen
 import app.learnvault.ui.screens.LibraryScreen
 import app.learnvault.ui.screens.NoteScreen
+import app.learnvault.ui.screens.OnboardingScreen
 import app.learnvault.ui.screens.PageStub
 import app.learnvault.ui.screens.PdfScreen
 import app.learnvault.ui.screens.RevSessionScreen
@@ -115,6 +121,12 @@ fun LvApp() {
             ctl.isAppearanceLightStatusBars = !c.dark
             ctl.isAppearanceLightNavigationBars = !c.dark
         }
+    }
+
+    val booted by Repo.state.collectAsState()
+    if (!booted.ob) {
+        OnboardingScreen(onDone = { })
+        return
     }
 
     val nav: NavHostController = rememberNavController()
@@ -175,7 +187,10 @@ fun LvApp() {
                         "premium" -> PremiumScreen(onBack = onBack)
                         "privacy", "terms" -> LegalScreen(kind = name, onBack = onBack)
                         "srcapps" -> SrcAppsScreen(onBack = onBack)
-                        "focus" -> FocusScreen(onBack = onBack)
+                        "help" -> HelpScreen(onBack = onBack)
+                        "about" -> AboutScreen(onBack = onBack, onPage = onPage)
+                        "extra" -> ExtraScreen(onBack = onBack, onPage = onPage)
+                        "focus" -> FocusScreen(onBack = onBack, onPage = onPage)
                         "alarmform" -> AlarmsScreen(onBack = onBack, onPage = onPage)
                         "alarmperm" -> AlarmPermScreen(onBack = onBack)
                         "bedtime" -> BedtimeScreen(onBack = onBack, onPage = onPage)

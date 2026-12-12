@@ -52,3 +52,10 @@ CI (`.github/workflows/build.yml`), the Playwright/Python checks, `secure/*.bin`
 - `CommunityScreen.kt`: labelled returns (`return@GCard`, `return@LvPill`, `return@SignInCard`) inside trailing/named lambdas; `key(...)` used after `for`; `Color(Long)` from `Pair<Long,Long>`; `String(Character.toChars(ci))`.
 - `LvSheet` is a Dialog: the keyboard may cover the lower inputs of the composer sheet (check on a phone; add `imePadding` if so).
 - `LvInput.heightIn` private shadow removed and the foundation import added (`LvUi.kt`).
+
+## 4.129 Native UI Parity & Single-APK CI
+- **Single Universal APK CI**: `app/build.gradle.kts` (`splits` removed, `jniLibs.useLegacyPackaging = true`) and `.github/workflows/build.yml` produce one universal `LearnVault-$VER.apk`.
+- **Focus (`FocusScreens.kt`, `FocusSession.kt`, `LvApp.kt`)**: Full HTML-matched bottom sheet (`main`, `ultra`, `brk`, `sched`, `study`, pickers) + running ring screen (`260dp` ring, `14dp` stroke, `44sp` countdown, pause/resume, break, end, emergency call), HTML defaults (`35 / 4 / awake=true / ms=25`), and 40-app Study mode guard.
+- **Onboarding (`OnboardingScreen.kt`)**: Real `splash_logo` (`34dp`), all 40 HTML languages in searchable dropdown (`lgPicker`) + `lpk` validation, 2-column format grid with orange glow, page-0 Video Mix (`250dp`, gradient, counts) and Note (`230dp`, `A`/`B`/`C` avatars, filled orange `bm` icon).
+- **Settings, Profile, Legal, Extra (`SettingsScreen.kt`, `LvIconPaths.kt`, `LvUi.kt`)**: `LvChip` (`36dp`), `LvPill` (`56dp`), `LvInput` (`20dp` radius / `16dp` pad), `SettingsGroup` row dividers, `30dp` orange circle icon bubbles, mini A4 PDF style previews (`Orange` / `Classic`), full `ProfileScreen`, full `LegalScreen`, and `ExtraScreen` wired in `LvApp.kt`.
+- **Home & Library (`HomeScreen.kt`, `LibraryScreen.kt`)**: Circular orange icon bubbles, `40dp` blue gradient `Topics` icon, equal `931/865` aspect-ratio `Total Note` + `.mini` card and `Topics` card, bold `Banner`, and `5dp` Video Mix bars.

@@ -92,13 +92,9 @@ jobs:
           VER=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
           ls -la app/build/outputs/apk/release/*.apk
 
-          UNI=$(ls app/build/outputs/apk/release/*universal*.apk | head -1)
-          A64=$(ls app/build/outputs/apk/release/*arm64-v8a*.apk | head -1)
-          A32=$(ls app/build/outputs/apk/release/*armeabi-v7a*.apk | head -1)
-
-          cp "$UNI" "LearnVault-$VER.apk"
-          cp "$A64" "LearnVault-$VER-arm64-v8a-smaller.apk"
-          cp "$A32" "LearnVault-$VER-armeabi-v7a-smaller.apk"
+          # ONE best APK: it contains both phone processor types, so there is nothing for the learner to choose.
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          cp "$APK" "LearnVault-$VER.apk"
 
           NOTES="LearnVault $VER (build ${{ github.run_number }})"
           if [ -f "CHANGES-v$VER.md" ]; then
@@ -107,8 +103,6 @@ jobs:
 
           gh release create "v$VER-b${{ github.run_number }}" \
             "LearnVault-$VER.apk" \
-            "LearnVault-$VER-arm64-v8a-smaller.apk" \
-            "LearnVault-$VER-armeabi-v7a-smaller.apk" \
             --title "LearnVault $VER" \
             --notes "$NOTES" \
             --latest

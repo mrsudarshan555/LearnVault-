@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import app.learnvault.Ai
 import app.learnvault.Store
 import app.learnvault.data.Chats
+import app.learnvault.ui.ScreenState
 import app.learnvault.ui.components.LvChip
 import app.learnvault.ui.components.LvCircleButton
 import app.learnvault.ui.components.LvInput
@@ -70,6 +71,10 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit) {
     LaunchedEffect(Unit) {
         val first = Chats.all(ctx).firstOrNull()?.optString("id").orEmpty()
         open(if (first.isBlank()) Chats.create(ctx) else first)
+        if (ScreenState.askDraft.isNotBlank()) {
+            text = ScreenState.askDraft
+            ScreenState.askDraft = ""
+        }
     }
     LaunchedEffect(msgs.size) {
         if (msgs.isNotEmpty()) listState.animateScrollToItem(msgs.size - 1)

@@ -1,9 +1,22 @@
 package app.learnvault.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -21,12 +35,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.learnvault.Models
+import app.learnvault.Speaker
+import app.learnvault.Store
 import app.learnvault.data.Repo
 import app.learnvault.ui.components.LvCard
+import app.learnvault.ui.components.LvHeaderButton
 import app.learnvault.ui.components.LvChip
 import app.learnvault.ui.components.LvInput
 import app.learnvault.ui.components.LvPill
@@ -35,11 +53,14 @@ import app.learnvault.ui.components.LvSectionTitle
 import app.learnvault.ui.components.LvSwitch
 import app.learnvault.ui.components.LvTopBar
 import app.learnvault.ui.components.lvClick
+import app.learnvault.ui.components.openUrl
 import app.learnvault.ui.components.toast
 import app.learnvault.ui.icons.LvIcon
+import app.learnvault.ui.theme.LvFonts
 import app.learnvault.ui.theme.LvTheme
 import app.learnvault.ui.theme.LvType
 import app.learnvault.ui.theme.ThemeState
+import org.json.JSONArray
 import org.json.JSONObject
 
 @Composable
@@ -55,19 +76,65 @@ private fun SettingRow(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.lvClick(onClick = onClick) else Modifier)
-            .padding(vertical = 11.dp),
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            modifier = Modifier.size(34.dp).background(c.chip, CircleShape),
+            modifier = Modifier.size(30.dp).background(c.bar, CircleShape),
             contentAlignment = Alignment.Center
-        ) { LvIcon(icon, size = 17.dp, tint = c.ink) }
+        ) { LvIcon(icon, size = 16.dp, tint = c.orange) }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            BasicText(title, style = LvType.label.copy(color = c.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (sub.isNotBlank()) BasicText(sub, style = LvType.small.copy(color = c.grey), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            BasicText(title, style = LvType.label.copy(fontSize = 14.sp, color = c.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (sub.isNotBlank()) BasicText(
+                sub, style = LvType.small.copy(fontSize = 11.5.sp, color = c.grey, lineHeight = 15.sp),
+                modifier = Modifier.padding(top = 1.dp), maxLines = 2, overflow = TextOverflow.Ellipsis
+            )
         }
-        if (trailing != null) trailing() else if (onClick != null) LvIcon("chev", size = 15.dp, tint = c.grey)
+        if (trailing != null) {
+            Spacer(Modifier.width(10.dp))
+            trailing()
+        } else if (onClick != null) {
+            Spacer(Modifier.width(6.dp))
+            LvIcon("chev", size = 18.dp, tint = c.grey)
+        }
+    }
+}
+
+@Composable
+private fun SettingsGroup(title: String, content: @Composable () -> Unit) {
+    val c = LvTheme.colors
+    if (title.isNotBlank()) {
+        BasicText(
+            title,
+            style = LvType.small.copy(fontSize = 13.sp, color = c.grey),
+            modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 24.dp, bottom = 8.dp)
+        )
+    }
+    val dividers = remember { mutableListOf<Float>() }
+    Layout(
+        content = content,
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(10.dp, RoundedCornerShape(26.dp), ambientColor = Color(0x0F000000), spotColor = Color(0x0F000000))
+            .background(c.card, RoundedCornerShape(26.dp))
+            .border(1.dp, c.line, RoundedCornerShape(26.dp))
+            .padding(horizontal = 14.dp, vertical = 2.dp)
+            .drawBehind {
+                dividers.forEach { y -> drawLine(c.line, Offset(0f, y), Offset(size.width, y), 1.dp.toPx()) }
+            }
+    ) { measurables, constraints ->
+        val placeables = measurables.map { it.measure(Constraints(minWidth = constraints.maxWidth, maxWidth = constraints.maxWidth)) }
+        dividers.clear()
+        var y = 0
+        placeables.forEachIndexed { i, p ->
+            if (i > 0) dividers.add(y.toFloat())
+            y += p.height
+        }
+        layout(constraints.maxWidth, y) {
+            y = 0
+            placeables.forEach { p -> p.placeRelative(0, y); y += p.height }
+        }
     }
 }
 
@@ -76,108 +143,349 @@ fun SettingsScreen(onPage: (String) -> Unit) {
     val c = LvTheme.colors
     val ctx = LocalContext.current
     val state by Repo.state.collectAsState()
-    var showAbout by remember { mutableStateOf(false) }
-    val name = state.displayName.ifBlank { "Learner" }
+    val store = remember { Store(ctx) }
     val lang = state.lang
+    val premiumDark = c.base.luminance() < 0.45f
+
+    fun setCfg(key: String, value: Any) {
+        Repo.update { st -> st.copy(cfg = JSONObject(st.cfg.toString()).put(key, value)) }
+    }
+    fun toggle(key: String, current: Boolean) = setCfg(key, !current)
+    fun next(order: List<String>, cur: String): String =
+        order[(order.indexOf(cur).coerceAtLeast(0) + 1) % order.size]
+    @Composable fun valText(v: String) = BasicText(v, style = LvType.small.copy(fontSize = 13.5.sp, color = c.grey), maxLines = 1)
 
     LvScreen {
-        LvTopBar(title = "Settings", titleSize = 32)
+        LvTopBar(
+            title = "Settings", serif = true, titleSize = 32,
+            actions = { LvHeaderButton("back", { onPage("home") }, description = "Back") }
+        )
+        Spacer(Modifier.height(8.dp))
+
+        // profile card (.pf)
         LvCard(onClick = { onPage("profile") }, padding = 16.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier.size(54.dp).background(c.ink, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    BasicText(
-                        name.take(1).uppercase(),
-                        style = LvType.title.copy(fontSize = 26.sp, color = c.base)
-                    )
-                }
-                Spacer(Modifier.width(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Avatar(name = state.displayName, size = 58.dp)
                 Column(Modifier.weight(1f)) {
-                    BasicText(name, style = LvType.strong.copy(fontSize = 19.sp, color = c.ink))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BasicText(
+                            if (state.displayName.isNotBlank()) state.displayName else "Your name",
+                            style = LvType.strong.copy(fontFamily = LvFonts.serif, fontSize = 22.sp, fontWeight = FontWeight.Normal, color = c.ink),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        if (state.prem) BasicText(" ✦", style = LvType.body.copy(fontSize = 15.sp, color = c.ink))
+                    }
                     BasicText(
-                        state.goal.ifBlank { "Set your goal to make notes fit you" },
-                        style = LvType.small.copy(color = c.grey), maxLines = 2, overflow = TextOverflow.Ellipsis
+                        state.profString("email").ifBlank { "Guest account" },
+                        style = LvType.small.copy(fontSize = 12.sp, color = c.grey),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
+                    val comm = state.prof.optJSONArray("comm") ?: org.json.JSONArray()
+                    if (comm.length() > 0) {
+                        Row(Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            for (i in 0 until minOf(2, comm.length())) {
+                                Box(Modifier.background(c.bar, RoundedCornerShape(999.dp)).padding(horizontal = 9.dp, vertical = 2.dp)) {
+                                    BasicText(comm.optString(i), style = LvType.small.copy(fontSize = 11.sp, color = c.grey))
+                                }
+                            }
+                            if (comm.length() > 2) {
+                                Box(Modifier.background(c.bar, RoundedCornerShape(999.dp)).padding(horizontal = 9.dp, vertical = 2.dp)) {
+                                    BasicText("+${comm.length() - 2}", style = LvType.small.copy(fontSize = 11.sp, color = c.grey))
+                                }
+                            }
+                        }
+                    }
                 }
-                LvIcon("chev", size = 16.dp, tint = c.grey)
+                LvIcon("chev", size = 18.dp, tint = c.grey)
             }
         }
 
-        LvSectionTitle("Account")
-        LvCard(padding = 6.dp) {
-            SettingRow("ask", "Profile", "Name, bio and what you are learning", onClick = { onPage("profile") })
-            SettingRow("spark", "LearnVault Premium", if (state.prem) "Active on this phone" else "Plans and features", onClick = { onPage("premium") })
+        // premium card (.prem)
+        Row(
+            Modifier.fillMaxWidth().padding(top = 14.dp)
+                .shadow(10.dp, RoundedCornerShape(26.dp), ambientColor = Color(0x0F000000), spotColor = Color(0x0F000000))
+                .clip(RoundedCornerShape(26.dp))
+                .background(
+                    Brush.linearGradient(
+                        if (premiumDark) listOf(Color(0xFF3A2A1A), Color(0xFF2A1F16))
+                        else listOf(Color(0xFFFFFBEA), Color(0xFFFFE3C8))
+                    )
+                )
+                .border(1.dp, if (premiumDark) Color(0x40FF963C) else Color(0x00FFFFFF), RoundedCornerShape(26.dp))
+                .lvClick { onPage("premium") }
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Box(
+                Modifier.size(40.dp).clip(CircleShape)
+                    .background(Brush.verticalGradient(listOf(Color(0xFFFFC08A), Color(0xFFFF7A1A)))),
+                contentAlignment = Alignment.Center
+            ) { LvIcon("crown", size = 20.dp, tint = Color.White) }
+            Column(Modifier.weight(1f)) {
+                BasicText(
+                    if (state.prem) "Plan & usage · Premium" else "Plan & usage",
+                    style = LvType.label.copy(fontSize = 14.sp, color = if (premiumDark) Color(0xFFF4F1EB) else Color(0xFF111111))
+                )
+                BasicText(
+                    if (state.prem) "Credits, renewal and restore" else "Free credits, Premium and restore",
+                    style = LvType.small.copy(fontSize = 12.sp, color = if (premiumDark) Color(0xFFC9BFB0) else Color(0xFF777777))
+                )
+            }
+            LvIcon("chev", size = 18.dp, tint = if (premiumDark) Color(0xFFC9BFB0) else Color(0xFF111111))
         }
 
-        LvSectionTitle("Learning")
-        LvCard(padding = 6.dp) {
-            SettingRow("chart", "Daily summary", "Evening recap and focus target", onClick = { onPage("dsum") })
-            SettingRow("clock", "Study plan", "Sessions that ring on time", onClick = { onPage("plan") })
-            SettingRow("cards", "Flashcards", "Decks and revision", onClick = { onPage("p8cards") })
-            SettingRow("notes", "All notes", "Search and read saved notes", onClick = { onPage("allnotes") })
-            SettingRow("check", "Revision", "Spaced questions", onClick = { onPage("rev") })
+        SettingsGroup("About me") {
+            SettingRow("doc", "My profile and goal", "Name, goal and profile mode", onClick = { onPage("profile") })
+            SettingRow("spark", "My interests", "Tell Saathi what you like to learn. It becomes a memory line", onClick = { onPage("memory") })
         }
 
-        LvSectionTitle("Assistant")
-        LvCard(padding = 6.dp) {
-            SettingRow("ask", "Saathi", "Chat, attach files and learn", onClick = { onPage("ask") })
-            SettingRow("layers", "Tools", "Choose what the AI may do", onClick = { onPage("p5tools") })
-            SettingRow("globe", "Connectors", "Claude, YouTube and custom links", onClick = { onPage("p5conn") })
-            SettingRow("spark", "AI settings", "Language, mode and memory", onClick = { onPage("p8settings") })
+        SettingsGroup("Appearance") {
+            SettingRow("moon", "Theme", "Light, Dark, or the same as your phone",
+                onClick = {
+                    ThemeState.set(ctx, when (ThemeState.mode) {
+                        "light" -> "dark"; "dark" -> "system"; else -> "light"
+                    })
+                },
+                trailing = { valText(when (ThemeState.mode) { "light" -> "Light"; "dark" -> "Dark"; else -> "System" }) })
+            SettingRow("doc", "Reply text size", "How big the chat answers are",
+                onClick = { setCfg("rsize", next(listOf("Small", "Medium", "Large"), state.cfgString("rsize", "Medium"))) },
+                trailing = { valText(state.cfgString("rsize", "Medium")) })
         }
 
-        LvSectionTitle("Focus and phone")
-        LvCard(padding = 6.dp) {
-            SettingRow("clock", "Focus", "Timer, strict session and breaks", onClick = { onPage("focus") })
-            SettingRow("stop", "Alarms", "Wake up and session alarms", onClick = { onPage("alarmform") })
-            SettingRow("check", "Bedtime", "Sleep reminder and morning summary", onClick = { onPage("bedtime") })
-            SettingRow("lock", "App lock", "Limit chosen apps", onClick = { onPage("applock") })
-            SettingRow("reel", "Reel counter", "Count reels and shorts", onClick = { onPage("lock") })
-            SettingRow("chart", "Progress", "Focus, notes and quiz history", onClick = { onPage("prog") })
+        SettingsGroup("Language") {
+            SettingRow("globe", "Notes language", "Auto follows the video",
+                onClick = {
+                    val n = next(listOf("Auto", "English", "Hindi", "Hinglish"), lang)
+                    store.lang = n
+                    setCfg("lang", n)
+                },
+                trailing = { valText(lang) })
+            SettingRow("mic", "Speaking language", "Which language the phone audio is turned into text in",
+                onClick = {
+                    val cur = if (store.speechLang == "en") "English (India)" else "Hindi / Hinglish"
+                    val n = if (cur == "English (India)") "Hindi / Hinglish" else "English (India)"
+                    store.speechLang = if (n == "English (India)") "en" else "hi"
+                },
+                trailing = { valText(if (store.speechLang == "en") "English (India)" else "Hindi / Hinglish") })
         }
 
-        LvSectionTitle("Appearance")
-        LvCard(padding = 6.dp) {
-            SettingRow("set", "Theme", when (ThemeState.mode) {
-                "dark" -> "Dark"; "light" -> "Light"; else -> "Follow the phone"
-            }, onClick = {
-                ThemeState.set(ctx, when (ThemeState.mode) {
-                    "system" -> "light"; "light" -> "dark"; else -> "system"
-                })
+        SettingsGroup("Voice") {
+            SettingRow("mic", "Saathi voice", "The voice you hear from Saathi",
+                onClick = { store.voice = next(listOf("Aoede", "Puck", "Kore", "Charon", "Fenrir", "Leda"), store.voice) },
+                trailing = { valText(store.voice.ifBlank { "Aoede" }) })
+            SettingRow("mic", "Hear a sample", "Plays the chosen voice", onClick = {
+                Speaker.onFail = { toast(ctx, "Add your Gemini key in AI settings to hear the voices") }
+                Speaker.speak(ctx, "Namaste. Main Saathi hoon. Aaj hum kya seekhna chahte hain?")
             })
-            SettingRow("globe", "Notes language", langLabel(lang), onClick = {
-                val order = listOf("Auto", "English", "Hindi", "Hinglish")
-                val next = order[(order.indexOf(lang).coerceAtLeast(0) + 1) % order.size]
-                Repo.update { st ->
-                    val cfg = JSONObject(st.cfg.toString()).put("lang", next)
-                    st.copy(cfg = cfg)
-                }
-            })
-            SettingRow("clock", "Notifications", if (state.cfgBool("notif", true)) "On" else "Off", trailing = {
-                LvSwitch(on = state.cfgBool("notif", true), onChange = { on ->
-                    Repo.update { st -> st.copy(cfg = JSONObject(st.cfg.toString()).put("notif", on)) }
-                })
-            })
+            SettingRow("mic", "Alarm voice", "Who speaks when an alarm rings",
+                onClick = { setCfg("avoice", next(listOf("AI voice", "Phone voice", "Ring only"), state.cfgString("avoice", "AI voice"))) },
+                trailing = { valText(state.cfgString("avoice", "AI voice")) })
         }
 
-        LvSectionTitle("More")
-        LvCard(padding = 6.dp) {
-            SettingRow("globe", "Source apps", "Apps whose sound can become notes", onClick = { onPage("srcapps") })
-            SettingRow("doc", "Privacy", "What stays on this phone", onClick = { onPage("privacy") })
-            SettingRow("doc", "Terms", "Simple terms of use", onClick = { onPage("terms") })
-            SettingRow("spark", "About LearnVault", "Version 4.126", onClick = { showAbout = !showAbout })
-        }
-        if (showAbout) {
-            Spacer(Modifier.height(8.dp))
+        SettingsGroup("Tracking and notes") {
+            SettingRow("doc", "Where notes are written",
+                "Cloud, or On my phone (needs about 6 GB RAM and a one-time 1.6 GB download)",
+                onClick = { setCfg("eng", if (state.cfgString("eng", "cloud") == "local") "cloud" else "local") },
+                trailing = { valText(if (state.cfgString("eng", "cloud") == "local") "On my phone" else "Cloud") })
+            SettingRow("doc", "Daily summary PDF", "Saved to Downloads/LearnVault",
+                onClick = { toggle("pdf", state.cfgBool("pdf", true)) },
+                trailing = { LvSwitch(on = state.cfgBool("pdf", true), onChange = { setCfg("pdf", it) }) })
+            SettingRow("doc", "Save each day’s notes as PDF", "Automatic, in Downloads/LearnVault",
+                onClick = { toggle("autoOff", state.cfgBool("autoOff", false)) },
+                trailing = { LvSwitch(on = !state.cfgBool("autoOff", false), onChange = { setCfg("autoOff", !it) }) })
+            SettingRow("clock", "PDF time", "When the daily PDF is made",
+                onClick = { setCfg("pdfT", next(listOf("8 PM", "9 PM", "10 PM", "11 PM"), state.cfgString("pdfT", "10 PM"))) },
+                trailing = { valText(state.cfgString("pdfT", "10 PM")) })
+            SettingRow("wifi", "Summaries on Wi-Fi only", "Saves mobile data",
+                onClick = { toggle("wifi", state.cfgBool("wifi", false)) },
+                trailing = { LvSwitch(on = state.cfgBool("wifi", false), onChange = { setCfg("wifi", it) }) })
+            SettingRow("doc", "Notes format", "Used when you export notes",
+                onClick = { setCfg("fmt", next(listOf("PDF", "Article", "Markdown", "Plain text"), state.cfgString("fmt", "PDF"))) },
+                trailing = { valText(state.cfgString("fmt", "PDF")) })
+            SettingRow("doc", "File for each new note", "Made by itself in your notes format when a note is ready",
+                onClick = { toggle("autoNote", state.cfgBool("autoNote", true)) },
+                trailing = { LvSwitch(on = state.cfgBool("autoNote", true), onChange = { setCfg("autoNote", it) }) })
+            SettingRow("doc", "Page background", "Soft colour behind the PDF page",
+                onClick = { toggle("pdfbg", state.cfgBool("pdfbg", false)) },
+                trailing = { LvSwitch(on = state.cfgBool("pdfbg", false), onChange = { setCfg("pdfbg", it) }) })
+            SettingRow("doc", "“Outside the video” note", "A soft box for what the video did not say",
+                onClick = { toggle("pdfnote", state.cfgBool("pdfnote", true)) },
+                trailing = { LvSwitch(on = state.cfgBool("pdfnote", true), onChange = { setCfg("pdfnote", it) }) })
             BasicText(
-                "LearnVault turns the videos, notes and doubts in your day into things you remember. " +
-                    "Built with a native Android interface; your notes and chats stay in the app's private storage.",
-                style = LvType.small.copy(color = c.grey)
+                "PDF style",
+                style = LvType.small.copy(fontSize = 12.sp, color = c.grey),
+                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 18.dp, bottom = 8.dp)
+            )
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf("orange" to "Orange", "classic" to "Classic").forEach { (key, label) ->
+                    val on = state.cfgString("pdfstyle", "orange") == key
+                    val cardShape = RoundedCornerShape(16.dp)
+                    Column(
+                        Modifier.weight(1f)
+                            .clip(cardShape)
+                            .background(c.chip, cardShape)
+                            .border(2.dp, if (on) c.ink else c.line, cardShape)
+                            .lvClick { setCfg("pdfstyle", key) }
+                            .padding(8.dp)
+                    ) {
+                        val pvShape = RoundedCornerShape(8.dp)
+                        Column(
+                            Modifier.fillMaxWidth().height(96.dp)
+                                .clip(pvShape)
+                                .background(Color.White, pvShape)
+                                .border(1.dp, Color(0xFFDDDDDD), pvShape)
+                        ) {
+                            if (key == "orange") {
+                                Box(Modifier.fillMaxWidth().height(5.dp).background(Color(0xFFE7772D)))
+                            }
+                            Column(Modifier.padding(horizontal = 8.dp, vertical = if (key == "orange") 8.dp else 12.dp)) {
+                                Box(
+                                    Modifier.fillMaxWidth(if (key == "orange") 0.72f else 0.66f)
+                                        .height(if (key == "orange") 7.dp else 6.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(if (key == "orange") Color(0xFF1C1B19) else Color(0xFF4A4A4A))
+                                )
+                                Spacer(Modifier.height(if (key == "orange") 7.dp else 9.dp))
+                                Box(
+                                    Modifier.fillMaxWidth(if (key == "orange") 0.34f else 0.30f)
+                                        .height(if (key == "orange") 4.dp else 5.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(if (key == "orange") Color(0xFFB05F2A) else Color(0xFF777777))
+                                )
+                                Spacer(Modifier.height(3.dp))
+                                Box(Modifier.fillMaxWidth().height(1.dp).background(if (key == "orange") Color(0xFFDCD9D3) else Color(0xFFDADDE3)))
+                                Spacer(Modifier.height(4.dp))
+                                repeat(4) {
+                                    Box(Modifier.fillMaxWidth().padding(vertical = 1.5.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFFD3D3D3)))
+                                }
+                            }
+                        }
+                        BasicText(
+                            label,
+                            style = LvType.strong.copy(fontSize = 14.sp, color = c.ink),
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                }
+            }
+            SettingRow("mic", "Offline speech model", "Ready, size and delete", onClick = {
+                toast(ctx, if (Models.ready(ctx, store.speechLang)) "Speech model is ready" else "Open Home to download the model")
+            }, trailing = { valText(if (Models.ready(ctx, store.speechLang)) "Ready" else "Download") })
+            SettingRow("shield", "Floating panel", "Small panel on the screen edge while tracking",
+                onClick = { toggle("float", state.cfgBool("float", true)) },
+                trailing = { valText(if (state.cfgBool("float", true)) "On" else "Off") })
+            SettingRow("doc", "Send with Enter", "Auto: on with a keyboard, off on the phone keyboard (Ctrl+Enter always sends)",
+                onClick = { setCfg("enterSend", next(listOf("On", "Off"), state.cfgString("enterSend", "On"))) },
+                trailing = { valText(state.cfgString("enterSend", "On")) })
+            SettingRow("doc", "Skill maker", "Show “Make a skill” on notes",
+                onClick = { setCfg("skill", next(listOf("Auto", "On", "Off"), state.cfgString("skill", "Auto"))) },
+                trailing = { valText(state.cfgString("skill", "Auto")) })
+        }
+
+        SettingsGroup("Notifications") {
+            SettingRow("bell", "Tracking status", "Show tracking status in the notification bar",
+                onClick = { toggle("notif", state.cfgBool("notif", true)) },
+                trailing = { LvSwitch(on = state.cfgBool("notif", true), onChange = { setCfg("notif", it) }) })
+            SettingRow("bell", "Revision reminder", "A daily nudge when quiz questions are ready",
+                onClick = { store.rtime = next(listOf("Off", "8 AM", "1 PM", "6 PM", "9 PM"), store.rtime) },
+                trailing = { valText(store.rtime) })
+            SettingRow("spark", "Daily summary", "An evening summary of your day", onClick = { onPage("dsum") })
+            SettingRow("spark", "Alarm quiz", "Right answers from your own notes needed to stop an alarm",
+                onClick = { setCfg("aquiz", next(listOf("Off", "5", "10", "15", "20"), state.cfgString("aquiz", "15"))) },
+                trailing = { valText(state.cfgString("aquiz", "15")) })
+            SettingRow("shield", "Permissions", "Alarms, accessibility, overlay, microphone", onClick = { onPage("alarmperm") })
+            SettingRow("help", "Notifications come late?", "The usual reasons, and a button to the phone setting", onClick = { onPage("help") })
+        }
+
+        SettingsGroup("Privacy and data") {
+            SettingRow("doc", "Export all chats", "All saved chats in one .txt file", onClick = { onPage("help") })
+            SettingRow("doc", "Backup my data", "Save notes, chats, memory and settings in one file", onClick = { onPage("help") })
+            SettingRow("doc", "Restore from a backup", "Bring everything back on a new phone", onClick = { onPage("help") })
+            SettingRow("shield", "Anonymous crash reports",
+                if (state.cfgBool("monitor", false)) "On. Only error type and timing. No text, no notes, no ID."
+                else "Off by default. Only error type and timing. No text, no notes, no ID.",
+                onClick = { toggle("monitor", state.cfgBool("monitor", false)) },
+                trailing = { valText(if (state.cfgBool("monitor", false)) "On" else "Off") })
+            SettingRow("shield", "Privacy Policy", "", onClick = { onPage("privacy") })
+            SettingRow("doc", "Terms and Conditions", "", onClick = { onPage("terms") })
+            SettingRow("trash", "Delete all my data", "Notes, chats, memory, goal, profile and PDFs", onClick = { onPage("help") })
+        }
+
+        SettingsGroup("Plan") {
+            SettingRow(
+                "crown",
+                if (state.prem) "Premium" else "Free plan",
+                if (state.prem) "Credits, renewal and restore" else "Free credits, Premium and restore",
+                onClick = { onPage("premium") }
             )
         }
+
+        SettingsGroup("Help") {
+            SettingRow("help", "Help and FAQ", "", onClick = { onPage("help") })
+            SettingRow("mail", "Report a problem or send feedback", "The app version and phone model are added so we can find the problem", onClick = { onPage("help") })
+            SettingRow("star", "Rate LearnVault", "", onClick = { openUrl(ctx, "https://play.google.com/store/apps/details?id=app.learnvault") })
+            SettingRow("share", "Share with friends", "", onClick = {
+                try {
+                    val i = android.content.Intent(android.content.Intent.ACTION_SEND)
+                    i.type = "text/plain"
+                    i.putExtra(android.content.Intent.EXTRA_TEXT, "Count what you watch and save the notes on your phone. LearnVault: https://learnvault.app")
+                    i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    ctx.startActivity(android.content.Intent.createChooser(i, "Share LearnVault"))
+                } catch (e: Exception) { toast(ctx, "Sharing is not available") }
+            })
+            SettingRow("info", "About LearnVault", "Version 4.129", onClick = { onPage("about") })
+        }
+
+        SignOutButton {
+            try { store.session = "" } catch (e: Exception) { }
+            Repo.update { st -> st.copy(auth = false) }
+            toast(ctx, "Signed out")
+        }
+        val via = state.profString("via")
+        if (via == "Google") {
+            Spacer(Modifier.height(10.dp))
+            SignOutButton("Delete my account") {
+                toast(ctx, "Open Community → Profile → Delete account")
+            }
+        }
         Spacer(Modifier.height(20.dp))
+    }
+}
+
+@Composable
+private fun SignOutButton(text: String = "Sign out", onClick: () -> Unit) {
+    val c = LvTheme.colors
+    Row(
+        Modifier.fillMaxWidth().padding(top = 22.dp).height(46.dp)
+            .clip(RoundedCornerShape(999.dp)).background(c.chip)
+            .border(1.dp, c.line, RoundedCornerShape(999.dp))
+            .lvClick(onClick = onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        LvIcon("logout", size = 18.dp, tint = Color(0xFFE5484D))
+        Spacer(Modifier.width(8.dp))
+        BasicText(text, style = LvType.label.copy(fontSize = 15.sp, color = Color(0xFFE5484D)))
+    }
+}
+
+@Composable
+private fun Avatar(name: String, size: androidx.compose.ui.unit.Dp) {
+    val letter = (name.trim().firstOrNull()?.uppercaseChar() ?: '?').toString()
+    val cols = listOf(
+        Color(0xFFFF9A62) to Color(0xFFFF6F2C),
+        Color(0xFF7EB6E8) to Color(0xFF4F7FD8),
+        Color(0xFF7FD1A8) to Color(0xFF3FA97A),
+        Color(0xFFD69BE8) to Color(0xFFA45BC8),
+        Color(0xFFE8C46A) to Color(0xFFC99A2E)
+    )
+    val pair = cols[((name.firstOrNull()?.code ?: 0) % 5 + 5) % 5]
+    Box(
+        Modifier.size(size).clip(CircleShape).background(Brush.linearGradient(listOf(pair.first, pair.second))),
+        contentAlignment = Alignment.Center
+    ) {
+        BasicText(letter, style = LvType.strong.copy(fontSize = (size.value * 0.42f).sp, color = Color.White))
     }
 }
 
@@ -189,41 +497,148 @@ private fun langLabel(v: String): String = when (v) {
     else -> v
 }
 
+private val PROFILE_MODES = listOf("Auto", "Student", "Developer", "Editor", "Research", "General")
+private val PROFILE_COMM = listOf("UPSC Aspirants", "Coders", "Video Editors", "English Learners", "Stock Market", "NEET / JEE", "College Students")
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfileScreen(onBack: () -> Unit, onPage: (String) -> Unit) {
     val c = LvTheme.colors
     val ctx = LocalContext.current
     val state by Repo.state.collectAsState()
     var name by remember { mutableStateOf(state.profString("name")) }
+    var user by remember { mutableStateOf(state.profString("user")) }
     var bio by remember { mutableStateOf(state.profString("bio")) }
+    var city by remember { mutableStateOf(state.profString("city")) }
     var goal by remember { mutableStateOf(state.goal) }
+    var commInput by remember { mutableStateOf("") }
+
+    val commArr = state.prof.optJSONArray("comm") ?: JSONArray()
+    val chosenComm = (0 until commArr.length()).map { commArr.optString(it) }.filter { it.isNotBlank() }
+    val allComm = (PROFILE_COMM + chosenComm).distinct()
+    val showInComm = state.prof.optBoolean("show", true)
+    val email = state.profString("email").ifBlank { "Guest account" }
+    val via = state.profString("via")
+
+    fun toggleComm(tag: String) {
+        val next = chosenComm.toMutableList()
+        if (tag in next) next.remove(tag) else next.add(tag)
+        Repo.update { st ->
+            val arr = JSONArray()
+            next.forEach { arr.put(it) }
+            st.copy(prof = JSONObject(st.prof.toString()).put("comm", arr))
+        }
+    }
 
     LvScreen {
-        LvTopBar(title = "Profile", onBack = onBack)
-        BasicText("Your name and goal are used to make notes and answers fit you.", style = LvType.body.copy(color = c.grey))
-        LvSectionTitle("About you")
-        LvInput(name, { name = it }, placeholder = "Name")
-        Spacer(Modifier.height(8.dp))
-        LvInput(bio, { bio = it }, placeholder = "One line about you", singleLine = false, maxLines = 4, minHeight = 74.dp)
-        Spacer(Modifier.height(8.dp))
-        LvInput(goal, { goal = it }, placeholder = "What are you learning? e.g. UPSC, Android, video editing", singleLine = false, maxLines = 4, minHeight = 74.dp)
-        Spacer(Modifier.height(14.dp))
+        LvTopBar(title = "Profile", onBack = onBack, serif = true, titleSize = 28)
+
+        Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(104.dp)) {
+                Avatar(name = name.ifBlank { state.displayName }, size = 104.dp)
+                Box(
+                    Modifier.align(Alignment.BottomEnd)
+                        .size(36.dp)
+                        .shadow(4.dp, CircleShape, ambientColor = Color(0x1F000000), spotColor = Color(0x1F000000))
+                        .clip(CircleShape)
+                        .background(c.chip)
+                        .border(1.dp, c.line, CircleShape)
+                        .lvClick { toast(ctx, "Photo picker opens in the Android app") },
+                    contentAlignment = Alignment.Center
+                ) { LvIcon("camera", size = 18.dp, tint = c.orange) }
+            }
+            BasicText("Add a photo", style = LvType.small.copy(fontSize = 12.sp, color = c.grey), modifier = Modifier.padding(top = 10.dp))
+        }
+
+        BasicText("Name", style = LvType.small.copy(fontSize = 13.sp, color = c.grey), modifier = Modifier.padding(start = 4.dp, top = 18.dp, bottom = 8.dp))
+        LvInput(name, { name = it.take(40) }, placeholder = "Your name")
+
+        BasicText("Username", style = LvType.small.copy(fontSize = 13.sp, color = c.grey), modifier = Modifier.padding(start = 4.dp, top = 18.dp, bottom = 8.dp))
+        LvInput(user, { user = it.take(20) }, placeholder = "@username")
+
+        BasicText("About you", style = LvType.small.copy(fontSize = 13.sp, color = c.grey), modifier = Modifier.padding(start = 4.dp, top = 18.dp, bottom = 8.dp))
+        LvInput(bio, { bio = it.take(140) }, placeholder = "Short bio", singleLine = false, maxLines = 4, minHeight = 82.dp)
+
+        BasicText("City", style = LvType.small.copy(fontSize = 13.sp, color = c.grey), modifier = Modifier.padding(start = 4.dp, top = 18.dp, bottom = 8.dp))
+        LvInput(city, { city = it.take(40) }, placeholder = "Your city")
+
+        BasicText("Learning goal", style = LvType.small.copy(fontSize = 13.sp, color = c.grey), modifier = Modifier.padding(start = 4.dp, top = 18.dp, bottom = 8.dp))
+        LvInput(goal, { goal = it.take(500) }, placeholder = "What are you trying to learn?")
+        LvPill("Save goal", {
+            Repo.update { st -> st.copy(goal = goal.trim().take(500)) }
+            toast(ctx, "Goal saved")
+        }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+
+        BasicText("Profile mode", style = LvType.small.copy(fontSize = 13.sp, color = c.grey), modifier = Modifier.padding(start = 4.dp, top = 18.dp, bottom = 4.dp))
+        BasicText("Changes how notes, ratings and quizzes are written", style = LvType.small.copy(fontSize = 12.sp, color = c.grey), modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
+        val curMode = state.cfgString("mode", "Auto")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PROFILE_MODES.forEach { m ->
+                LvChip(m, on = curMode == m, onClick = {
+                    Repo.update { st -> st.copy(cfg = JSONObject(st.cfg.toString()).put("mode", m)) }
+                })
+            }
+        }
+
+        BasicText("Your communities", style = LvType.small.copy(fontSize = 13.sp, color = c.grey), modifier = Modifier.padding(start = 4.dp, top = 18.dp, bottom = 10.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            allComm.forEach { item ->
+                LvChip(item, on = item in chosenComm, onClick = { toggleComm(item) })
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        LvInput(commInput, { commInput = it.take(30) }, placeholder = "Search or add your own community")
+        if (commInput.trim().isNotBlank() && commInput.trim() !in allComm) {
+            Spacer(Modifier.height(8.dp))
+            LvChip("+ Add “${commInput.trim()}”", on = true, onClick = {
+                toggleComm(commInput.trim())
+                commInput = ""
+            })
+        }
+
+        Spacer(Modifier.height(16.dp))
+        SettingsGroup("") {
+            SettingRow(
+                "layers",
+                "Show me in Community",
+                "Others can see your name and photo",
+                onClick = {
+                    Repo.update { st -> st.copy(prof = JSONObject(st.prof.toString()).put("show", !showInComm)) }
+                },
+                trailing = {
+                    LvSwitch(on = showInComm, onChange = { v ->
+                        Repo.update { st -> st.copy(prof = JSONObject(st.prof.toString()).put("show", v)) }
+                    })
+                }
+            )
+        }
+
+        SettingsGroup("Notes from other apps") {
+            SettingRow("layers", "Choose the apps to take notes from", "Any app on your phone, not only YouTube", onClick = { onPage("srcapps") })
+        }
+
+        SettingsGroup("Study tools") {
+            SettingRow("spark", "One task timer, cost calculator, 90-day plan", "Ideas from the app-ideas note", onClick = { onPage("tools") })
+        }
+
+        SettingsGroup("Account") {
+            SettingRow("mail", email, if (via.isNotBlank()) "Signed in with $via" else "Not signed in")
+            SettingRow("crown", if (state.prem) "Premium" else "Free plan", "", onClick = { onPage("premium") })
+        }
+
+        Spacer(Modifier.height(22.dp))
         LvPill("Save profile", {
             Repo.update { st ->
-                val prof = JSONObject(st.prof.toString()).put("name", name.trim().take(60)).put("bio", bio.trim().take(280))
+                val prof = JSONObject(st.prof.toString())
+                    .put("name", name.trim().take(40))
+                    .put("user", user.trim().take(20))
+                    .put("bio", bio.trim().take(140))
+                    .put("city", city.trim().take(40))
                 st.copy(prof = prof, goal = goal.trim().take(500))
             }
             toast(ctx, "Profile saved")
         }, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(14.dp))
-        LvCard(onClick = { onPage("p8settings") }, padding = 15.dp) {
-            BasicText("Memory and personalisation", style = LvType.label.copy(color = c.ink))
-            BasicText("See and edit what Saathi remembers about you.", style = LvType.small.copy(color = c.grey))
-        }
-        LvCard(onClick = { onPage("premium") }, padding = 15.dp) {
-            BasicText(if (state.prem) "Premium is active" else "LearnVault Premium", style = LvType.label.copy(color = c.ink))
-            BasicText("Plans, offline models and more.", style = LvType.small.copy(color = c.grey))
-        }
+        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -262,23 +677,39 @@ fun PremiumScreen(onBack: () -> Unit) {
 @Composable
 fun LegalScreen(kind: String, onBack: () -> Unit) {
     val c = LvTheme.colors
-    val title = if (kind == "terms") "Terms" else "Privacy"
-    val paragraphs = if (kind == "terms") listOf(
-        "LearnVault helps you save notes from videos you choose and revise them later. Use it for your own learning.",
-        "You are responsible for the links and files you add. Do not use the app to copy someone else's paid course or to harm another person.",
-        "AI answers can be wrong. Check important facts before you rely on them.",
-        "The app may change as it improves. These terms are kept short on purpose."
+    val isTerms = kind == "terms"
+    val title = if (isTerms) "Terms and Conditions" else "Privacy Policy"
+    val sections = if (isTerms) listOf(
+        "Agreement and eligibility" to "By ticking the box and tapping Get started you agree to these Terms and to the Privacy Policy above. You must be 18 or older, or have a parent or guardian's permission.",
+        "What LearnVault does, and what it does not" to "It counts videos, reels and shorts, writes notes with AI, rates them against your goal and helps you revise. Counts are approximate. It is a learning aid, not a teacher, school or professional advice.",
+        "Your profile and your phone" to "Your profile is stored on your phone. You are responsible for your phone and screen lock. Export the notes that matter; deleted notes cannot be recovered.",
+        "AI service and limits" to "AI runs through LearnVault's server and Google's Gemini. Daily limits apply and can change. AI may stop working if a service or limit is unavailable.",
+        "Acceptable use" to "Use the app only for content you are allowed to watch and take notes from. Do not record calls or private conversations, copy protected content, or misuse the app. Do not post illegal, hateful, abusive or spam content in Community.",
+        "Your content and copyright" to "Your own notes, goal and profile belong to you. Videos belong to their creators. Do not republish or sell creators' work.",
+        "AI notes can be wrong" to "Transcripts, summaries, ratings, quizzes and answers are made automatically and can be incomplete or wrong. Check important facts yourself.",
+        "Limits of tracking" to "Some apps block audio capture and battery savers can stop tracking, so not every video can be counted.",
+        "Premium and payments" to "Premium plans are billed through Google Play, renew automatically until cancelled, and refunds follow Google Play's rules.",
+        "No warranty and limit of liability" to "As far as the law allows, the app is provided as is and we are not liable for indirect loss, lost data or decisions taken from AI notes.",
+        "Governing law" to "These Terms are governed by the laws of India. Contact support@learnvault.app first so we can try to settle a dispute."
     ) else listOf(
-        "Your notes, chats, profile and study data are stored in this app's private storage on this phone.",
-        "When you ask Saathi a question, the question and the notes that match it are sent to the AI service. The floating assistant does the same.",
-        "The Claude key, if you add one, is stored in private app storage and sent only to Anthropic.",
-        "Video links are read from public pages. LearnVault does not upload your files to its own server.",
-        "Clearing the app's data removes everything LearnVault saved on this phone."
+        "About this policy" to "LearnVault is an Android app that helps you count what you watch and learn from videos, reels and shorts, and turns it into notes, quizzes and revision. This explains what the app uses, where it goes and your choices.",
+        "The short version" to "• Almost everything stays on your phone: goal, notes, counts, folders, tags, settings and quiz progress.\n• The sound your phone plays is turned into text on your phone. The sound is not saved or uploaded.\n• We never sell your data and never show ads based on what you watch.",
+        "What stays on your phone" to "Your profile, goal, language and notes format, settings, the list of counted videos, your notes, quiz answers, speech model files and a random install ID.",
+        "Permissions the app asks for, and why" to "Internet, notifications, microphone for Ask LearnVault, screen and audio capture consent for tracking, display over other apps for the floating panel, foreground service and start after restart. Accessibility is optional and off until you turn it on.",
+        "The sound from your videos" to "Tracking listens to media playback in short pieces, converts speech to text on your phone and discards the sound. Some apps block capture; the app will say so instead of pretending.",
+        "What leaves your phone" to "AI requests go through LearnVault's server to Google Gemini. The server does not save what you send; it keeps a random install ID, date and daily usage. Sign-in and Community posts are kept on the server while you are signed in.",
+        "How long data is kept" to "Your data stays on your phone until you delete it. Exported files stay in Downloads/LearnVault until you delete them. Data sent to Google follows Google's rules.",
+        "Your choices and rights" to "Edit or delete any note, turn tracking off, use Wi-Fi only, turn off reminders or withdraw permissions in Android Settings. You can ask for access, correction or deletion under applicable law.",
+        "Children" to "LearnVault is for people 18 and over, or younger users with a parent or guardian's permission.",
+        "Security" to "Data is kept in the app's private storage. Connections use HTTPS. No system is perfectly safe: use a screen lock.",
+        "Contact" to "support@learnvault.app"
     )
     LvScreen {
-        LvTopBar(title = title, onBack = onBack)
-        paragraphs.forEach { p ->
-            BasicText(p, modifier = Modifier.padding(bottom = 12.dp), style = LvType.body.copy(color = c.ink, lineHeight = 22.sp))
+        LvTopBar(title = title, onBack = onBack, serif = true, titleSize = 28)
+        BasicText("Last updated: 27 November 2026", style = LvType.small.copy(fontSize = 12.sp, color = c.grey), modifier = Modifier.padding(bottom = 14.dp))
+        sections.forEachIndexed { i, (h, body) ->
+            BasicText("${i + 1}. $h", style = LvType.strong.copy(fontSize = 15.sp, color = c.ink), modifier = Modifier.padding(top = 12.dp))
+            BasicText(body, style = LvType.body.copy(fontSize = 13.5.sp, color = c.grey, lineHeight = 20.sp), modifier = Modifier.padding(top = 4.dp))
         }
     }
 }
@@ -325,3 +756,69 @@ fun SrcAppsScreen(onBack: () -> Unit) {
 private fun isInstalled(ctx: android.content.Context, pkg: String): Boolean = try {
     ctx.packageManager.getPackageInfo(pkg, 0); true
 } catch (e: Exception) { false }
+
+@Composable
+fun ExtraScreen(onBack: () -> Unit, onPage: (String) -> Unit) {
+    val c = LvTheme.colors
+    val ctx = LocalContext.current
+    val state by Repo.state.collectAsState()
+    val rlimits = listOf("Off", "20", "30", "40", "50", "100")
+    val curLimit = state.cfgString("rlimit", "40")
+
+    LvScreen {
+        LvTopBar(title = "Extra features", onBack = onBack, serif = true, titleSize = 28)
+        SettingsGroup("Phone and focus") {
+            SettingRow(
+                "doc",
+                "Reel limit per day",
+                "A gentle notification when you pass this many reels or shorts in a day",
+                onClick = {
+                    val next = rlimits[(rlimits.indexOf(curLimit).coerceAtLeast(0) + 1) % rlimits.size]
+                    Repo.update { st -> st.copy(cfg = JSONObject(st.cfg.toString()).put("rlimit", next)) }
+                },
+                trailing = { BasicText(curLimit, style = LvType.small.copy(fontSize = 13.5.sp, color = c.grey), maxLines = 1) }
+            )
+            SettingRow(
+                "lock",
+                "Phone lock",
+                "Lock the phone again and again until you sit down to what you chose to do",
+                onClick = { onPage("lock") }
+            )
+            SettingRow(
+                "clock",
+                "My routine and alarms",
+                "See them, stop them. Set your day by talking to your helper",
+                onClick = { onPage("plan") }
+            )
+        }
+        SettingsGroup("Learn") {
+            SettingRow(
+                "ask",
+                "Chat with Saathi",
+                "Ask anything. Uses your notes when they help, and answers from general knowledge when they do not",
+                onClick = { onPage("ask") }
+            )
+            SettingRow(
+                "doc",
+                "Open a PDF",
+                "Read any PDF here and ask Saathi about it",
+                onClick = { onPage("pdf") }
+            )
+            SettingRow(
+                "img",
+                "Photo → note",
+                "Page, slide or board to a note",
+                onClick = { toast(ctx, "Open Ask Saathi and attach a photo") }
+            )
+        }
+        SettingsGroup("Checks") {
+            SettingRow(
+                "doc",
+                "Reel counter check",
+                "See what the reel counter read, if a reel is wrong",
+                onClick = { onPage("rlog") }
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
