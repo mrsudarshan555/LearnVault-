@@ -1,0 +1,112 @@
+package app.learnvault.data
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+/**
+ * Saved chats of the native assistant. The old page kept them in localStorage "lvchats"; the first
+ * read copies those chats over, so a learner upgrading does not lose them. Shape stays compatible:
+ * {id,title,u,msgs:[{r:"u"|"m",t:"..."}],pin,arc,proj}.
+ */
+object Chats {
+    private const val PREFS = "lv_native"
+    private const val KEY = "chats2"
+    private const val MAX = 300
+
+    data class Msg(val role: String, val text: String)
+
+    private fun sp(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun readRaw(c: Context): JSONArray {
+        val s = sp(c).getString(KEY, null)
+        if (s != null) return try { JSONArray(s) } catch (e: Exception) { JSONArray() }
+        val legacy = LegacyMigration.readLegacy(c)?.optString("lvchats").orEmpty()
+        if (legacy.isNotBlank()) {
+            val a = try { JSONArray(legacy) } catch (e: Exception) { JSONArray() }
+            write(c, a)
+            return a
+        }
+        return JSONArray()
+    }
+
+    private fun write(c: Context, a: JSONArray) {
+        while (a.length() > MAX) a.remove(0)
+        sp(c).edit().putString(KEY, a.toString()).apply()
+    }
+
+    fun all(c: Context): List<JSONObject> {
+        val a = readRaw(c); val out = ArrayList<JSONObject>(a.length())
+        for (i in 0 until a.length()) a.optJSONObject(i)?.let { out.add(it) }
+        return out.sortedByDescending { it.optLong("u", 0L) }
+    }
+
+    fun get(c: Context, id: String): JSONObject? {
+        val a = readRaw(c)
+        for (i in 0 until a.length()) { val o = a.optJSONObject(i) ?: continue; if (o.optString("id") == id) return o }
+        return null
+    }
+
+    fun msgs(c: Context, id: String): List<Msg> {
+        val o = get(c, id) ?: return emptyList()
+        val m = o.optJSONArray("msgs") ?: return emptyList()
+        val out = ArrayList<Msg>(m.length())
+        for (i in 0 until m.length()) {
+            val x = m.optJSONObject(i) ?: continue
+            val r = x.optString("r", "m")
+            val t = x.optString("t").ifBlank { x.optString("text") }
+            if (t.isNotBlank()) out.add(Msg(if (r == "u") "u" else "m", t))
+        }
+        return out
+    }
+
+    fun create(c: Context, first: String = ""): String {
+        val a = readRaw(c)
+        val id = UUID.randomUUID().toString()
+        val o = JSONObject().put("id", id).put("title", titleOf(first)).put("u", System.currentTimeMillis())
+            .put("msgs", JSONArray())
+        if (first.isNotBlank()) o.getJSONArray("msgs").put(JSONObject().put("r", "u").put("t", first))
+        a.put(o); write(c, a)
+        return id
+    }
+
+    private fun titleOf(s: String): String =
+        s.replace(Regex("\\s+"), " ").trim().take(48).ifBlank { "New chat" }
+
+    fun add(c: Context, id: String, role: String, text: String) {
+        val a = readRaw(c)
+        var chat: JSONObject? = null
+        for (i in 0 until a.length()) { val o = a.optJSONObject(i) ?: continue; if (o.optString("id") == id) { chat = o; break } }
+        if (chat == null) {
+            chat = JSONObject().put("id", id).put("title", "New chat").put("u", System.currentTimeMillis()).put("msgs", JSONArray())
+            a.put(chat)
+        }
+        val ch = chat!!
+        val m = ch.optJSONArray("msgs") ?: JSONArray().also { ch.put("msgs", it) }
+        m.put(JSONObject().put("r", if (role == "u") "u" else "m").put("t", text))
+        ch.put("u", System.currentTimeMillis())
+        if (role == "u" && ch.optString("title") in setOf("", "New chat")) ch.put("title", titleOf(text))
+        write(c, a)
+    }
+
+    fun updateTitle(c: Context, id: String, title: String) {
+        val a = readRaw(c)
+        for (i in 0 until a.length()) { val o = a.optJSONObject(i) ?: continue; if (o.optString("id") == id) o.put("title", title.take(80)) }
+        write(c, a)
+    }
+
+    fun setFlag(c: Context, id: String, key: String, on: Boolean) {
+        val a = readRaw(c)
+        for (i in 0 until a.length()) { val o = a.optJSONObject(i) ?: continue; if (o.optString("id") == id) o.put(key, on) }
+        write(c, a)
+    }
+
+    fun delete(c: Context, id: String) {
+        val a = readRaw(c); val n = JSONArray()
+        for (i in 0 until a.length()) { val o = a.optJSONObject(i) ?: continue; if (o.optString("id") != id) n.put(o) }
+        write(c, n)
+    }
+
+    fun clear(c: Context) = sp(c).edit().remove(KEY).apply()
+}

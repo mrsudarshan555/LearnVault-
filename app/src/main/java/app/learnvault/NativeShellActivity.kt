@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
+import app.learnvault.data.ItemsRepo
 import app.learnvault.data.LegacyMigration
 import app.learnvault.data.Repo
 import app.learnvault.ui.LvApp
@@ -31,7 +32,7 @@ class NativeShellActivity : ComponentActivity() {
         // after 5 failures the native app starts empty (the old app and its data are untouched).
         window.decorView.post {
             LegacyMigration.runIfNeeded(this) { ok ->
-                if (ok || LegacyMigration.noteFailure(this) >= 5) Repo.init(this)
+                if (ok || LegacyMigration.noteFailure(this) >= 5) { Repo.init(this); ItemsRepo.init(this) }
             }
         }
     }

@@ -1,6 +1,12 @@
+## v4.126 (steps 4 to 7)
+
+Native screens added for the assistant/chats, tools, connectors, settings, profile, premium, legal pages, focus, alarms, bedtime, app lock, reel counter, plan, progress, daily summary, Phase 8 study tools, memory, projects, activity and community. The native Compose app is now the only launcher; the old WebView activity stays for legacy share/PDF only.
+
+Compile note: `:app:compileDebugKotlin` finished with BUILD SUCCESSFUL in 21m 18s on Termux. APK/assemble was not run (as requested).
+
 # BUILD_NOTES.md — native (Compose) port
 
-**NOTHING IN THIS PORT HAS BEEN COMPILED.** The sandbox has no Android SDK and no kotlinc. Run the GitHub build (`Build APK`) first and send me the error log if it is red; I fix compile errors from the log.
+**Compile status:** Step 3 Kotlin compile was verified locally on 11 Dec 2026 with Gradle 8.9 + Android SDK 36 (`:app:compileDebugKotlin` → **BUILD SUCCESSFUL**). APK packaging was not run. Older step logs below are kept for history.
 
 ## What step 1 added (v4.124)
 - Gradle: Compose BOM 2024.09.03, compiler extension 1.5.14 (made for Kotlin 1.9.24), activity-compose 1.9.3, navigation-compose 2.8.3, lifecycle 2.8.7, coil-compose 2.7.0. No Material3 (the look is custom).
@@ -17,6 +23,12 @@
 - `LegacyMigration` now dumps **every** localStorage key (the old page uses about 25, not 4 as step 1 assumed). Fixed in this step.
 - `NativeShellActivity` starts `Repo` only after the migration finished. 5 failed migrations in a row = native app starts empty (old app + its data stay untouched).
 - JVM tests in `app/src/test`: they compare the Kotlin code with golden files made by the ORIGINAL JavaScript (`tests/golden/gen_golden.mjs`, run with Node, no browser). CI runs `gradle testDebugUnitTest`.
+
+## What step 3 added (v4.125, compiled)
+- Native screens: `HomeScreen` (gauge, tracking sheet, widget, progress, today/goal/tag bars, challenge, stat cards, banner), `AddLinkSheet`, `LibraryScreen`, `ReviseScreen` + `RevSessionScreen`, `ItemScreen` + `TranscriptScreen`, `NoteScreen`, `PdfScreen`, `AllNotesScreen`, `TopicsScreen`, `VidsScreen`, `AppfScreen`. Routes are wired in `LvApp.kt`; `ItemsRepo.init` is called after `Repo.init`.
+- Data: `Json`, `ItemsRepo`, `NotesRepo`, `QuizRepo`, `LinkFlow`, `AiJobs`, `ExportDocs`, `PdfFile`. `Store.onChange` now refreshes items. Details in `PORT_STATUS.md` and `docs/`.
+- Step 3 known gaps (documented, not hidden): Home Today card uses `0 / 60 min` and streak `0`; the 5-minute challenge is a toast; the tracking sheet drops the accessibility/reel-counter gates and its reel switch is inert; Library "watched as" tiles open the full Videos page (same as the old page); item "Write summary again" skips the old language picker; PDF page has no Ask/summarise/Save-as-note yet (step 4); `Exporter` still uses the WebView print path until step 8.
+- Step 3 compile risks: `LvUi` signatures (`LvCard`, `LvCircleButton`, `LvTopBar`, `LvChip`, `LvPill`, `LvInput`, `LvLabel`), `LvType` fields, `LvIcons` names, `NotesRepo.kindOf/labelOf/tagCounts`, `ExportDocs.head/buildOne`, JSON smart casts and the local `fun`s inside composables. Fix from the first red build log.
 
 ## Compile risks to look at first (in this order)
 0. Step 2: `Repo.kt` (coroutines Channel/StateFlow), `LvState.kt` (org.json API), the tests (`org.json:json` on the test classpath). If a test fails, the message names the case (`case 12 q={...}`) so the JS and Kotlin values can be compared.
@@ -35,3 +47,8 @@
 
 ## Unchanged on purpose
 CI (`.github/workflows/build.yml`), the Playwright/Python checks, `secure/*.bin` assets and `WebViewAssetLoader` all stay until step 8, because the old app still ships.
+
+## 4.127 Community part 1 — likely compile risks
+- `CommunityScreen.kt`: labelled returns (`return@GCard`, `return@LvPill`, `return@SignInCard`) inside trailing/named lambdas; `key(...)` used after `for`; `Color(Long)` from `Pair<Long,Long>`; `String(Character.toChars(ci))`.
+- `LvSheet` is a Dialog: the keyboard may cover the lower inputs of the composer sheet (check on a phone; add `imePadding` if so).
+- `LvInput.heightIn` private shadow removed and the foundation import added (`LvUi.kt`).

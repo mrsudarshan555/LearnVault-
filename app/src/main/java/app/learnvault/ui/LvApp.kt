@@ -28,9 +28,61 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.learnvault.ui.components.BottomNav
-import app.learnvault.ui.screens.HomeStub
+import app.learnvault.ui.screens.AlarmPermScreen
+import app.learnvault.ui.screens.AlarmsScreen
+import app.learnvault.ui.screens.AppLockScreen
+import app.learnvault.ui.screens.AskAtScreen
+import app.learnvault.ui.screens.AskScreen
+import app.learnvault.ui.screens.AchievementsScreen
+import app.learnvault.ui.screens.BedtimeScreen
+import app.learnvault.ui.screens.CanvasScreen
+import app.learnvault.ui.screens.ChatSearchScreen
+import app.learnvault.ui.screens.CommunityScreen
+import app.learnvault.ui.screens.ConnectorsScreen
+import app.learnvault.ui.screens.DoubtsScreen
+import app.learnvault.ui.screens.DsumScreen
+import app.learnvault.ui.screens.ExamScreen
+import app.learnvault.ui.screens.FlashcardsScreen
+import app.learnvault.ui.screens.FocusScreen
+import app.learnvault.ui.screens.GlossaryScreen
+import app.learnvault.ui.screens.HabitsScreen
+import app.learnvault.ui.screens.HeatmapScreen
+import app.learnvault.ui.screens.HighlightsScreen
+import app.learnvault.ui.screens.InsightsScreen
+import app.learnvault.ui.screens.LegalScreen
+import app.learnvault.ui.screens.MemoryScreen
+import app.learnvault.ui.screens.MindMapScreen
+import app.learnvault.ui.screens.P8LibraryScreen
+import app.learnvault.ui.screens.P8SettingsScreen
+import app.learnvault.ui.screens.PlanFormScreen
+import app.learnvault.ui.screens.PlanScreen
+import app.learnvault.ui.screens.PremiumScreen
+import app.learnvault.ui.screens.ProfileScreen
+import app.learnvault.ui.screens.ProgressScreen
+import app.learnvault.ui.screens.ProjectScreen
+import app.learnvault.ui.screens.PromptsScreen
+import app.learnvault.ui.screens.ReelCounterScreen
+import app.learnvault.ui.screens.RepScreen
+import app.learnvault.ui.screens.RlogScreen
+import app.learnvault.ui.screens.SettingsScreen
+import app.learnvault.ui.screens.SrcAppsScreen
+import app.learnvault.ui.screens.StudyHubScreen
+import app.learnvault.ui.screens.TimelineScreen
+import app.learnvault.ui.screens.ToolsScreen
+import app.learnvault.ui.screens.AllNotesScreen
+import app.learnvault.ui.screens.AppfScreen
+import app.learnvault.ui.screens.HomeScreen
+import app.learnvault.ui.screens.ItemScreen
+import app.learnvault.ui.screens.LibraryScreen
+import app.learnvault.ui.screens.NoteScreen
 import app.learnvault.ui.screens.PageStub
+import app.learnvault.ui.screens.PdfScreen
+import app.learnvault.ui.screens.RevSessionScreen
+import app.learnvault.ui.screens.ReviseScreen
 import app.learnvault.ui.screens.TabStub
+import app.learnvault.ui.screens.TopicsScreen
+import app.learnvault.ui.screens.TranscriptScreen
+import app.learnvault.ui.screens.VidsScreen
 import app.learnvault.ui.theme.LvTheme
 
 private fun findActivity(ctx: Context): Activity? {
@@ -79,21 +131,84 @@ fun LvApp() {
                 modifier = Modifier.fillMaxSize().statusBarsPadding()
             ) {
                 composable(Routes.HOME) {
-                    HomeStub(
-                        onOpenPage = { name -> nav.navigate(Routes.page(name)) },
+                    HomeScreen(
+                        onTab = { r -> openTab(nav, r) },
+                        onPage = { name -> nav.navigate(Routes.page(name)) },
                         onSettings = { openTab(nav, Routes.SETTINGS) }
                     )
                 }
-                composable(Routes.LIBRARY) { TabStub(title = "Library") }
-                composable(Routes.COMMUNITY) { TabStub(title = "Community") }
-                composable(Routes.REVISE) { TabStub(title = "Revise") }
-                composable(Routes.SETTINGS) { TabStub(title = "Settings") }
+                composable(Routes.LIBRARY) {
+                    LibraryScreen(
+                        onPage = { name -> nav.navigate(Routes.page(name)) },
+                        onSettings = { openTab(nav, Routes.SETTINGS) }
+                    )
+                }
+                composable(Routes.REVISE) {
+                    ReviseScreen(
+                        onPage = { name -> nav.navigate(Routes.page(name)) },
+                        onSettings = { openTab(nav, Routes.SETTINGS) }
+                    )
+                }
+                composable(Routes.COMMUNITY) { CommunityScreen(onPage = { name -> nav.navigate(Routes.page(name)) }) }
+                composable(Routes.SETTINGS) { SettingsScreen(onPage = { name -> nav.navigate(Routes.page(name)) }) }
                 composable(
                     route = Routes.PAGE,
                     arguments = listOf(navArgument("name") { type = NavType.StringType })
                 ) { e ->
                     val name: String = e.arguments?.getString("name") ?: ""
-                    PageStub(name = name, onBack = { nav.popBackStack() })
+                    val onBack: () -> Unit = { nav.popBackStack() }
+                    val onPage: (String) -> Unit = { p -> nav.navigate(Routes.page(p)) }
+                    when (name) {
+                        "item" -> ItemScreen(onPage = onPage, onBack = onBack)
+                        "note" -> NoteScreen(onBack = onBack, onPage = onPage, onRevise = { openTab(nav, Routes.REVISE) })
+                        "pdf" -> PdfScreen(onBack = onBack)
+                        "allnotes" -> AllNotesScreen(onPage = onPage, onBack = onBack)
+                        "topics" -> TopicsScreen(onPage = onPage, onBack = onBack)
+                        "vids" -> VidsScreen(onPage = onPage, onBack = onBack)
+                        "appf" -> AppfScreen(onPage = onPage, onBack = onBack)
+                        "rev" -> RevSessionScreen(onBack = onBack)
+                        "trp" -> TranscriptScreen(onBack = onBack, onPage = onPage)
+                        "ask" -> AskScreen(onBack = onBack, onPage = onPage)
+                        "p5tools", "tools" -> ToolsScreen(onBack = onBack, onPage = onPage)
+                        "p5conn", "p5browse", "p5custom" -> ConnectorsScreen(mode = name, onBack = onBack, onPage = onPage)
+                        "profile" -> ProfileScreen(onBack = onBack, onPage = onPage)
+                        "premium" -> PremiumScreen(onBack = onBack)
+                        "privacy", "terms" -> LegalScreen(kind = name, onBack = onBack)
+                        "srcapps" -> SrcAppsScreen(onBack = onBack)
+                        "focus" -> FocusScreen(onBack = onBack)
+                        "alarmform" -> AlarmsScreen(onBack = onBack, onPage = onPage)
+                        "alarmperm" -> AlarmPermScreen(onBack = onBack)
+                        "bedtime" -> BedtimeScreen(onBack = onBack, onPage = onPage)
+                        "applock" -> AppLockScreen(onBack = onBack)
+                        "lock" -> ReelCounterScreen(onBack = onBack)
+                        "plan" -> PlanScreen(onBack = onBack, onPage = onPage)
+                        "planform" -> PlanFormScreen(onBack = onBack)
+                        "prog" -> ProgressScreen(onBack = onBack)
+                        "dsum" -> DsumScreen(onBack = onBack)
+                        "p8hub" -> StudyHubScreen(onBack = onBack, onPage = onPage)
+                        "p8cards" -> FlashcardsScreen(onBack = onBack)
+                        "p8exam" -> ExamScreen(onBack = onBack)
+                        "p8habits" -> HabitsScreen(onBack = onBack)
+                        "p8gloss" -> GlossaryScreen(onBack = onBack)
+                        "p8high" -> HighlightsScreen(onBack = onBack)
+                        "p8doubts" -> DoubtsScreen(onBack = onBack)
+                        "p8prompts" -> PromptsScreen(onBack = onBack)
+                        "p8canvas" -> CanvasScreen(onBack = onBack)
+                        "p8insight" -> InsightsScreen(onBack = onBack)
+                        "p8ach" -> AchievementsScreen(onBack = onBack)
+                        "p8heat" -> HeatmapScreen(onBack = onBack)
+                        "p8timeline" -> TimelineScreen(onBack = onBack, onPage = onPage)
+                        "p8mind" -> MindMapScreen(onBack = onBack)
+                        "p8lib" -> P8LibraryScreen(onBack = onBack, onPage = onPage)
+                        "p8chatsearch" -> ChatSearchScreen(onBack = onBack)
+                        "p8at" -> AskAtScreen(onBack = onBack, onPage = onPage)
+                        "p8settings" -> P8SettingsScreen(onBack = onBack)
+                        "memory" -> MemoryScreen(onBack = onBack)
+                        "project" -> ProjectScreen(onBack = onBack)
+                        "rep" -> RepScreen(onBack = onBack, onPage = onPage)
+                        "rlog" -> RlogScreen(onBack = onBack)
+                        else -> PageStub(name = name, onBack = onBack)
+                    }
                 }
             }
             if (showNav) {

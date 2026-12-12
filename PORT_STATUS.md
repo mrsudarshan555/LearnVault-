@@ -8,11 +8,11 @@ Status of the native port (prompt: `Rewrite LearnVault's UI ... Jetpack Compose`
 |---|---|---|
 | 1 | Gradle + Compose, `LvColors`/`LvTheme`/fonts/icons, `LvApp` shell + bottom bar, empty route per page, legacy localStorage reader | **done (not compiled)** |
 | 2 | Data layer: models, `Repo`, `AppState`, persistence, migration into the new store, JVM unit tests + golden files from the JS | **done (not compiled, tests not run)** — see docs/DATA_LAYER.md |
-| 3 | Home, Library, Revise, note viewer, PDF viewer, add-link flow | not done |
+| 3 | Home, Library, Revise, note viewer, PDF viewer, add-link flow (12 screen docs written) | **first pass written (not compiled)** |
 | 4 | Ask/chat sheet, attachments, `ToolRunner`, connectors page, `AskBubble` on the same runner | not done |
 | 5 | Settings (all groups), Appearance, Language, Profile, Premium/Billing, Privacy/Terms/Help/About | not done |
 | 6 | Focus, Alarms/Bedtime/App lock/Lock, Plan, Progress, P8 pages, Memory, Projects, Reels | not done |
-| 7 | Community (+ edit own post), onboarding, sign-in | not done |
+| 7 | Community (+ edit own post), onboarding, sign-in | **Community part 1 (feed on the real worker, post types, comments, polls, quizzes, edit/delete/report/block) written in 4.127, not compiled**; communities, profiles, messages, notifications, files, projects, champions, tools, onboarding, sign-in screen: not done |
 | 8 | Delete HTML/WebView/`WebViewAssetLoader`/Playwright tests, update CI | not done |
 | 9 | Final grep pass, manifest/proguard review, notes | not done |
 
@@ -20,10 +20,10 @@ Status of the native port (prompt: `Rewrite LearnVault's UI ... Jetpack Compose`
 
 | Tab | Shell route | Real screen in step | Done |
 |---|---|---|---|
-| Home | `home` (temporary page index) | 3 | no |
-| Library | `library` | 3 | no |
-| Community | `community` | 7 | no |
-| Revise | `revise` | 3 | no |
+| Home | `home` | 3 | yes (first pass) |
+| Library | `library` | 3 | yes (first pass) |
+| Community | `community` | 7 | part 1 (feed) |
+| Revise | `revise` | 3 | yes (first pass) |
 | Settings | `settings` | 5 | no |
 
 Bottom bar: Home / Library / Community + Ask button (the old bar has no Revise button; Revise is opened from other places). The `BottomNav` in `ui/components` mirrors it. Floating Ask orb/sheet: step 4.
@@ -32,53 +32,53 @@ Bottom bar: Home / Library / Community + Ask button (the old bar has no Revise b
 
 | Page | Real screen in step | docs/screens/<name>.md | Done |
 |---|---|---|---|
-| alarmform | 6 | no | no |
-| alarmperm | 6 | no | no |
-| allnotes | 3 | no | no |
-| appf | 6 | no | no |
-| applock | 6 | no | no |
-| ask | 4 | no | no |
-| bedtime | 6 | no | no |
-| dsum | 6 | no | no |
-| focus | 6 | no | no |
-| item | 3 | no | no |
-| lock | 6 | no | no |
-| memory | 6 | no | no |
-| note | 3 | no | no |
+| alarmform | 6 | yes | yes (first pass) |
+| alarmperm | 6 | yes | yes (first pass) |
+| allnotes | 3 | yes | yes (first pass) |
+| appf | 3 | yes | yes (first pass) |
+| applock | 6 | yes | yes (first pass) |
+| ask | 4 | yes | yes (first pass) |
+| bedtime | 6 | yes | yes (first pass) |
+| dsum | 6 | yes | yes (first pass) |
+| focus | 6 | yes | yes (first pass) |
+| item | 3 | yes | yes (first pass) |
+| lock | 6 | yes | yes (first pass) |
+| memory | 6 | yes | yes (first pass) |
+| note | 3 | yes | yes (first pass) |
 | p5browse | 4 | no | no |
 | p5conn | 4 | no | no |
 | p5custom | 4 | no | no |
 | p5tools | 4 | no | no |
-| p8at | 6 | no | no |
-| p8canvas | 6 | no | no |
-| p8cards | 6 | no | no |
-| p8doubts | 6 | no | no |
-| p8exam | 6 | no | no |
-| p8gloss | 6 | no | no |
-| p8habits | 6 | no | no |
-| p8high | 6 | no | no |
-| p8hub | 6 | no | no |
-| p8mind | 6 | no | no |
-| p8prompts | 6 | no | no |
+| p8at | 6 | yes | yes (first pass) |
+| p8canvas | 6 | yes | yes (first pass) |
+| p8cards | 6 | yes | yes (first pass) |
+| p8doubts | 6 | yes | yes (first pass) |
+| p8exam | 6 | yes | yes (first pass) |
+| p8gloss | 6 | yes | yes (first pass) |
+| p8habits | 6 | yes | yes (first pass) |
+| p8high | 6 | yes | yes (first pass) |
+| p8hub | 6 | yes | yes (first pass) |
+| p8mind | 6 | yes | yes (first pass) |
+| p8prompts | 6 | yes | yes (first pass) |
 | p8settings | 5 | no | no |
-| p8timeline | 6 | no | no |
-| pdf | 3 | no | no |
-| plan | 6 | no | no |
-| planform | 6 | no | no |
+| p8timeline | 6 | yes | yes (first pass) |
+| pdf | 3 | yes | yes (first pass) |
+| plan | 6 | yes | yes (first pass) |
+| planform | 6 | yes | yes (first pass) |
 | premium | 5 | no | no |
 | privacy | 5 | no | no |
 | profile | 5 | no | no |
-| prog | 6 | no | no |
-| project | 6 | no | no |
-| rep | 6 | no | no |
-| rev | 6 | no | no |
-| rlog | 6 | no | no |
+| prog | 6 | yes | yes (first pass) |
+| project | 6 | yes | yes (first pass) |
+| rep | 6 | yes | yes (first pass) |
+| rev | 3 | yes | yes (first pass) |
+| rlog | 6 | yes | yes (first pass) |
 | srcapps | 5 | no | no |
 | terms | 5 | no | no |
 | tools | 4 | no | no |
-| topics | 3 | no | no |
-| trp | 6 | no | no |
-| vids | 3 | no | no |
+| topics | 3 | yes | yes (first pass) |
+| trp | 3 (early) | no | yes (first pass) |
+| vids | 3 | yes | yes (first pass) |
 
 ## Other things to port
 

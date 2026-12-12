@@ -1,0 +1,37 @@
+package app.learnvault.ui
+
+/**
+ * The mutable globals the old page kept while a page was open (CUR, NOTENEW, AF, RV, PDFV ...).
+ * Navigation still uses the same page names; the page reads what it needs from here.
+ */
+object ScreenState {
+    /** Item page: the open item id. */
+    var curId: String = ""
+
+    /** Note page: null means a new note. */
+    var noteId: String? = null
+    var noteCreate: Boolean = false
+
+    /** Extra features -> folder page. */
+    var appfPlatform: String = ""
+    var appfKind: Int? = null
+
+    /** Topics page detail. */
+    var topic: String = ""
+
+    /** Library tag/star filter. */
+    var libraryQuery: String = ""
+    var libraryFolders: Boolean = true
+
+    /** Videos watched filter: -1 all, 0 Good, 1 Medium, 2 Useless. */
+    var vidsFilter: Int = -1
+
+    /** PDF page. */
+    var pdfFromExport: Boolean = false
+
+    /** Revise session started from the Revise tab. */
+    data class RevItem(val id: String, val index: Int, val title: String, val retry: Boolean = false)
+
+    var revQueue: List<RevItem> = emptyList()
+    var revSessionMode: String = "quiz"
+}

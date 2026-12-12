@@ -42,14 +42,11 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:label="LearnVault Legacy"
             android:launchMode="singleTask"
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|keyboardHidden">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
             <!-- Share-to-Learn: YouTube / Instagram / Facebook "Share" lists LearnVault -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -79,7 +76,7 @@
         <activity
             android:name=".NativeShellActivity"
             android:exported="true"
-            android:label="LearnVault Native"
+            android:label="@string/app_name"
             android:theme="@style/Theme.LearnVault"
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize">

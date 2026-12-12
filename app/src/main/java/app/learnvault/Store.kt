@@ -19,7 +19,7 @@ class Store(ctx: Context) {
 
     @Synchronized fun replaceAll(a: JSONArray) { save(a) }
 
-    @Synchronized private fun save(a: JSONArray) { sp.edit().putString("items", a.toString()).apply() }
+    @Synchronized private fun save(a: JSONArray) { sp.edit().putString("items", a.toString()).apply(); onChange?.invoke() }
 
     private fun startOfToday(): Long = Calendar.getInstance().apply {
         set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
@@ -79,7 +79,7 @@ class Store(ctx: Context) {
         save(n); tell()
     }
 
-    @Synchronized fun clear() { sp.edit().remove("items").apply(); try { shots.listFiles()?.forEach { it.delete() } } catch (e: Exception) { } }
+    @Synchronized fun clear() { sp.edit().remove("items").apply(); try { shots.listFiles()?.forEach { it.delete() } } catch (e: Exception) { }; onChange?.invoke() }
 
     /** Remove all saved reel pictures but keep the notes. */
     @Synchronized fun clearShots() {
@@ -90,6 +90,8 @@ class Store(ctx: Context) {
     companion object {
         /** Your Cloudflare Worker address, e.g. https://learnvault-proxy.yourname.workers.dev  (no slash at the end). */
         const val PROXY = "https://learnvault-proxy.skboy809226.workers.dev"
+        /** Called after any write to the item list; the native screens use it to refresh their StateFlow. */
+        @Volatile var onChange: (() -> Unit)? = null
         const val PROXY_TAG = "LVPROXY:"
         /** The *Web application* OAuth client ID from Google Cloud (ends with .apps.googleusercontent.com). */
         const val GOOGLE_WEB_CLIENT_ID = "132274309014-m9ncjfnjkdeg611c2g4qubndq4qsn3lj.apps.googleusercontent.com"

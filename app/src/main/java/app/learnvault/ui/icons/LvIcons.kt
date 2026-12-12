@@ -26,7 +26,7 @@ object LvIcons {
     fun get(name: String): ImageVector {
         val hit = cache[name]
         if (hit != null) return hit
-        val parts: List<Pair<String, Boolean>> = LV_ICON_PATHS[name] ?: LV_ICON_PATHS.getValue("spark")
+        val parts: List<Pair<String, Boolean>> = LV_ICON_PATHS[name] ?: LV_ICON_PATHS_EXTRA[name] ?: LV_ICON_PATHS.getValue("spark")
         val b = ImageVector.Builder(
             name = name,
             defaultWidth = 24.dp,
@@ -60,7 +60,7 @@ object LvIcons {
         return v
     }
 
-    fun has(name: String): Boolean = LV_ICON_PATHS.containsKey(name)
+    fun has(name: String): Boolean = (LV_ICON_PATHS.containsKey(name) || LV_ICON_PATHS_EXTRA.containsKey(name))
 }
 
 @Composable
