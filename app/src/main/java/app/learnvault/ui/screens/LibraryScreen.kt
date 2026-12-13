@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -167,7 +168,7 @@ fun LibraryScreen(onPage: (String) -> Unit, onSettings: () -> Unit) {
             dayItems.count { it.optInt("cls", 1) == 1 },
             dayItems.count { it.optInt("cls", 1) == 2 }
         )
-        MixCard(dayLabel, dayCounts)
+        Box(Modifier.padding(top = 8.dp)) { MixCard(dayLabel, dayCounts) }
 
         BasicText(
             "Watched as",
@@ -176,19 +177,21 @@ fun LibraryScreen(onPage: (String) -> Unit, onSettings: () -> Unit) {
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             listOf(Triple("Videos", "vid", 0), Triple("Reels", "reel", 1), Triple("Shorts", "short", 2)).forEach { (name, icon, kind) ->
-                LvCard(modifier = Modifier.weight(1f), padding = 12.dp, onClick = { onPage("vids") }) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier.size(28.dp).clip(CircleShape).background(LvTheme.colors.bar),
-                            contentAlignment = Alignment.Center
-                        ) { LvIcon(icon, size = 15.dp, tint = LvTheme.colors.orange) }
-                        BasicText(name, style = LvType.small.copy(fontSize = 12.sp, color = LvTheme.colors.grey))
+                LvCard(modifier = Modifier.weight(1f), padding = 0.dp, onClick = { onPage("vids") }) {
+                    Column(Modifier.padding(horizontal = 11.dp, vertical = 9.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(30.dp).clip(CircleShape).background(LvTheme.colors.bar),
+                                contentAlignment = Alignment.Center
+                            ) { LvIcon(icon, size = 16.dp, tint = LvTheme.colors.orange) }
+                            BasicText(name, style = LvType.small.copy(fontSize = 11.sp, color = LvTheme.colors.grey), maxLines = 1)
+                        }
+                        BasicText(
+                            dayItems.count { it.optInt("kind", 0) == kind }.toString(),
+                            style = LvType.body.copy(fontFamily = LvFonts.serif, fontWeight = FontWeight.Normal, fontSize = 28.sp, lineHeight = 31.sp, color = LvTheme.colors.ink),
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
                     }
-                    BasicText(
-                        dayItems.count { it.optInt("kind", 0) == kind }.toString(),
-                        style = LvType.body.copy(fontFamily = LvFonts.serif, fontWeight = FontWeight.Normal, fontSize = 32.sp, color = LvTheme.colors.ink),
-                        modifier = Modifier.padding(top = 8.dp)
-                    )
                 }
             }
         }
@@ -202,7 +205,7 @@ fun LibraryScreen(onPage: (String) -> Unit, onSettings: () -> Unit) {
             }
         }
 
-        Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.padding(top = if (folders) 24.dp else 10.dp, bottom = if (folders) 10.dp else 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LvChip("Folders", onClick = { folders = true; ScreenState.libraryFolders = true }, on = folders)
             LvChip("All notes", onClick = { folders = false; ScreenState.libraryFolders = false }, on = !folders)
         }
@@ -229,7 +232,7 @@ fun LibraryScreen(onPage: (String) -> Unit, onSettings: () -> Unit) {
                 }
             } else {
                 groups.forEach { (platform, list) ->
-                    FolderRow(platform, list.size, Modifier.padding(top = if (platform == groups.first().first) 14.dp else 0.dp)) {
+                    FolderRow(platform, list.size) {
                         ScreenState.appfPlatform = platform
                         ScreenState.appfKind = null
                         onPage("appf")
@@ -238,12 +241,14 @@ fun LibraryScreen(onPage: (String) -> Unit, onSettings: () -> Unit) {
             }
         }
 
+        if (!folders) {
         BasicText(
             "What you watched",
             style = LvType.strong.copy(fontFamily = LvFonts.serif, fontSize = 20.sp, color = LvTheme.colors.ink),
             modifier = Modifier.padding(top = 24.dp, bottom = 10.dp)
         )
         LvCard(modifier = Modifier.fillMaxWidth(), padding = 0.dp) {
+          Column(Modifier.padding(vertical = 6.dp)) {
             if (dayItems.isEmpty()) {
                 BasicText(
                     "Nothing yet. Share a video link to LearnVault, or tap ✦ then the link icon.",
@@ -264,6 +269,8 @@ fun LibraryScreen(onPage: (String) -> Unit, onSettings: () -> Unit) {
                     )
                 }
             }
+          }
+        }
         }
 
         BasicText(
@@ -320,19 +327,20 @@ fun LibraryScreen(onPage: (String) -> Unit, onSettings: () -> Unit) {
 @Composable
 private fun SearchBar(q: String, onChange: (String) -> Unit) {
     val c = LvTheme.colors
-    val shape = RoundedCornerShape(50)
+    val shape = RoundedCornerShape(percent = 50)
+    var focused by remember { mutableStateOf(false) }
+    // input { background:var(--chip); border:1px solid var(--line); radius 999; padding 13px 18px }  focus: border orange
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp)
-            .height(48.dp).background(c.card, shape).border(1.dp, c.line, shape)
-            .padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp)
+            .background(c.chip, shape).border(1.dp, if (focused) c.orange else c.line, shape)
+            .padding(horizontal = 18.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        LvIcon("search", size = 18.dp, tint = c.grey)
         BasicTextField(
             value = q,
             onValueChange = onChange,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
             singleLine = true,
             textStyle = LvType.body.copy(fontSize = 15.sp, color = c.ink),
             cursorBrush = SolidColor(c.orange),
@@ -388,49 +396,25 @@ private fun MixCard(sub: String, counts: IntArray) {
 @Composable
 private fun FolderRow(platform: String, count: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = LvTheme.colors
-    Row(
-        modifier = modifier.fillMaxWidth().padding(top = 10.dp)
-            .lvClick(onClick = onClick)
-            .background(c.card, RoundedCornerShape(22.dp))
-            .border(1.dp, c.line, RoundedCornerShape(22.dp))
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        PlatformBadge(platform, 40.dp)
-        Column(Modifier.weight(1f)) {
-            BasicText(platform, style = LvType.strong.copy(fontFamily = LvFonts.serif, fontSize = 19.sp, color = c.ink))
-            BasicText("$count note" + (if (count == 1) "" else "s"), style = LvType.small.copy(fontSize = 12.sp, color = c.grey))
+    LvCard(modifier = modifier.fillMaxWidth().padding(bottom = 10.dp), padding = 0.dp, onClick = onClick) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            PlatformBadge(platform, 44.dp)
+            Column(Modifier.weight(1f)) {
+                BasicText(platform, style = LvType.strong.copy(fontFamily = LvFonts.serif, fontWeight = FontWeight.Normal, fontSize = 19.sp, color = c.ink))
+                BasicText("$count note" + (if (count == 1) "" else "s"), style = LvType.small.copy(fontSize = 12.sp, color = c.grey))
+            }
+            BasicText("›", style = LvType.body.copy(fontSize = 15.sp, color = c.grey))
         }
-        BasicText("›", style = LvType.body.copy(fontSize = 20.sp, color = c.grey))
     }
 }
 
 @Composable
 fun PlatformBadge(platform: String, size: androidx.compose.ui.unit.Dp = 44.dp) {
-    val color = platformColorOf(platform)
-    Box(
-        Modifier.size(size).clip(RoundedCornerShape((size.value * .24f).dp)).background(color),
-        contentAlignment = Alignment.Center
-    ) {
-        BasicText(
-            (platform.firstOrNull() ?: '?').uppercase(),
-            style = LvType.strong.copy(fontSize = (size.value * .46f).sp, color = Color.White)
-        )
-    }
-}
-
-private fun platformColorOf(p: String?): Color {
-    val s = (p ?: "").lowercase()
-    return when {
-        s.contains("youtube") -> Color(0xFFFF0033)
-        s.contains("instagram") -> Color(0xFFE1306C)
-        s.contains("facebook") -> Color(0xFF1877F2)
-        s.contains("tiktok") -> Color(0xFF111111)
-        s.contains("snapchat") -> Color(0xFFFFFC00)
-        s.contains("text") -> Color(0xFF7A6F68)
-        else -> Color(0xFF9A8F86)
-    }
+    app.learnvault.ui.components.LvPlatformIcon(platform, size)
 }
 
 @Composable
@@ -471,7 +455,7 @@ private fun WatchedRow(item: JSONObject, onOpen: () -> Unit, onRate: () -> Unit,
             Box(Modifier.size(7.dp).clip(RoundedCornerShape(percent = 50)).background(ratingColor(item.optInt("cls", 1))))
             BasicText(ratingLabel(item.optInt("cls", 1)), style = LvType.small.copy(fontSize = 11.sp, color = c.grey))
         }
-        LvIcon("trash", size = 16.dp, tint = c.grey, modifier = Modifier.lvClick(onClick = onDelete))
+        LvIcon("trash", size = 16.dp, tint = c.grey, modifier = Modifier.padding(start = 6.dp).lvClick(onClick = onDelete))
     }
 }
 
@@ -511,21 +495,33 @@ private fun NoteCard(n: JSONObject, onPage: (String) -> Unit) {
                     modifier = Modifier.padding(top = 4.dp)
                 )
             }
-            LvCircleButton("pin", {
+            PinBtn(on = n.optBoolean("pinned"), iconSize = 16.dp) {
                 Repo.update { st -> NotesRepo.toggleNoteFlag(st, n.optString("id"), "pinned") }
-            }, size = 32.dp, border = false, bg = Color.Transparent, tint = if (n.optBoolean("pinned")) c.orange else c.grey)
+            }
         }
     }
 }
 
 @Composable
+private fun PinBtn(on: Boolean, iconSize: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+    val c = LvTheme.colors
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        Modifier.size(40.dp).lvClick(onClick = onClick).background(if (on) c.orange else c.chip, shape),
+        contentAlignment = Alignment.Center
+    ) { LvIcon("pin", size = iconSize, tint = if (on) Color.White else c.grey) }
+}
+
+@Composable
 private fun NoteRow(d: NotesRepo.Doc, onOpen: () -> Unit, onPin: () -> Unit) {
     val c = LvTheme.colors
+    val shape = RoundedCornerShape(22.dp)
     Row(
         Modifier.fillMaxWidth().padding(bottom = 10.dp)
-            .background(c.card, RoundedCornerShape(22.dp)).border(1.dp, c.line, RoundedCornerShape(22.dp))
-            .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .background(c.card, shape).border(1.dp, c.line, shape)
+            .padding(start = 16.dp, end = 10.dp, top = 14.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Column(Modifier.weight(1f).lvClick(onClick = onOpen)) {
             BasicText(
@@ -534,7 +530,7 @@ private fun NoteRow(d: NotesRepo.Doc, onOpen: () -> Unit, onPin: () -> Unit) {
             )
             BasicText(
                 d.title,
-                style = LvType.strong.copy(fontFamily = LvFonts.serif, fontSize = 18.sp, color = c.ink),
+                style = LvType.strong.copy(fontSize = 16.sp, lineHeight = 21.6.sp, fontWeight = FontWeight.SemiBold, color = c.ink),   // .v3res .serif: sans 600 16px
                 modifier = Modifier.padding(top = 2.dp)
             )
             if (d.folder.isNotBlank() || d.tags.isNotEmpty()) {
@@ -545,23 +541,24 @@ private fun NoteRow(d: NotesRepo.Doc, onOpen: () -> Unit, onPin: () -> Unit) {
                 )
             }
         }
-        LvCircleButton("pin", onPin, size = 32.dp, border = false, bg = Color.Transparent, tint = if (d.pinned) c.orange else c.grey)
+        PinBtn(on = d.pinned, iconSize = 17.dp, onClick = onPin)
     }
 }
 
 @Composable
 private fun ExportChip(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = LvTheme.colors
+    val shape = RoundedCornerShape(percent = 50)
     Row(
-        modifier = modifier.height(40.dp).lvClick(onClick = onClick)
-            .background(c.chip, RoundedCornerShape(percent = 50)).border(1.dp, c.line, RoundedCornerShape(percent = 50))
-            .padding(horizontal = 10.dp),
+        modifier = modifier.height(34.dp)
+            .shadow(4.dp, shape, ambientColor = Color(0x0D000000), spotColor = Color(0x0D000000))
+            .clip(shape).background(c.chip, shape).lvClick(onClick = onClick)
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
     ) {
-        LvIcon("doc", size = 15.dp, tint = c.ink)
-        Spacer(Modifier.width(6.dp))
-        BasicText(text, style = LvType.small.copy(fontSize = 12.sp, color = c.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        LvIcon("doc", size = 16.dp, tint = c.ink)
+        BasicText(text, style = LvType.label.copy(fontSize = 13.sp, color = c.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

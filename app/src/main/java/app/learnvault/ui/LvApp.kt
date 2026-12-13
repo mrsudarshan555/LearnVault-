@@ -173,7 +173,7 @@ fun LvApp() {
                     when (name) {
                         "item" -> ItemScreen(onPage = onPage, onBack = onBack)
                         "note" -> NoteScreen(onBack = onBack, onPage = onPage, onRevise = { openTab(nav, Routes.REVISE) })
-                        "pdf" -> PdfScreen(onBack = onBack)
+                        "pdf" -> PdfScreen(onBack = onBack, onPage = onPage)
                         "allnotes" -> AllNotesScreen(onPage = onPage, onBack = onBack)
                         "topics" -> TopicsScreen(onPage = onPage, onBack = onBack)
                         "vids" -> VidsScreen(onPage = onPage, onBack = onBack)
@@ -184,7 +184,7 @@ fun LvApp() {
                         "p5tools", "tools" -> ToolsScreen(onBack = onBack, onPage = onPage)
                         "p5conn", "p5browse", "p5custom" -> ConnectorsScreen(mode = name, onBack = onBack, onPage = onPage)
                         "profile" -> ProfileScreen(onBack = onBack, onPage = onPage)
-                        "premium" -> PremiumScreen(onBack = onBack)
+                        "premium" -> PremiumScreen(onBack = onBack, onPage = onPage)
                         "privacy", "terms" -> LegalScreen(kind = name, onBack = onBack)
                         "srcapps" -> SrcAppsScreen(onBack = onBack)
                         "help" -> HelpScreen(onBack = onBack)
@@ -235,5 +235,6 @@ fun LvApp() {
                 )
             }
         }
+        app.learnvault.ui.components.LvToastHost(Modifier.align(Alignment.BottomCenter))
     }
 }

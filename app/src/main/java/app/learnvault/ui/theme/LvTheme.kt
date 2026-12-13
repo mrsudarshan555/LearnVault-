@@ -24,7 +24,16 @@ object ThemeState {
     var mode: String by mutableStateOf("system")
         private set
 
+    /** Study tools > Phone: AMOLED black (dark mode only) and Large text. Read from the same P8 data the old page used. */
+    var amoled: Boolean by mutableStateOf(false)
+        private set
+    var large: Boolean by mutableStateOf(false)
+        private set
+
+    fun setFlags(a: Boolean, l: Boolean) { amoled = a; large = l }
+
     fun load(ctx: Context) {
+        try { val p8 = app.learnvault.data.P8Store.read(ctx.applicationContext); amoled = p8.optBoolean("amoled"); large = p8.optBoolean("large") } catch (e: Throwable) { }
         val v = ctx.applicationContext.getSharedPreferences("lv_native", Context.MODE_PRIVATE).getString("bar_theme", "system")
         mode = if (v == "dark" || v == "light") v else "system"
     }
@@ -72,7 +81,7 @@ fun LvTheme(content: @Composable () -> Unit) {
         "light" -> false
         else -> isSystemInDarkTheme()
     }
-    CompositionLocalProvider(LocalLvColors provides (if (dark) LvDarkColors else LvLightColors)) {
+    CompositionLocalProvider(LocalLvColors provides (if (dark) (if (ThemeState.amoled) LvAmoledColors else LvDarkColors) else LvLightColors)) {
         content()
     }
 }

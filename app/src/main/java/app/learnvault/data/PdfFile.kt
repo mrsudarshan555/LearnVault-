@@ -68,6 +68,12 @@ object PdfFile {
         return out
     }
 
+    /** The whole PDF as base64 (what Ai.askPdf / Ai.notePdf send to Gemini). "" when no PDF is open. */
+    fun base64(): String = try {
+        val f = file
+        if (f == null || !f.exists()) "" else android.util.Base64.encodeToString(f.readBytes(), android.util.Base64.NO_WRAP)
+    } catch (e: Throwable) { "" }
+
     private fun render(f: File, maxPages: Int) {
         var pfd: ParcelFileDescriptor? = null
         var r: PdfRenderer? = null

@@ -68,38 +68,6 @@ private val HUB = listOf(
 )
 
 @Composable
-fun StudyHubScreen(onBack: () -> Unit, onPage: (String) -> Unit) {
-    val c = LvTheme.colors
-    LvScreen {
-        LvTopBar(title = "Study tools", onBack = onBack, serif = true, titleSize = 32)
-        BasicText("Small tools that work on what you already saved. They stay on this phone.",
-            style = LvType.body.copy(color = c.grey))
-        HUB.chunked(2).forEach { row ->
-            Row(modifier = Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { (route, title, sub) ->
-                    Box(
-                        modifier = Modifier.weight(1f).background(c.card, RoundedCornerShape(18.dp))
-                            .lvClick { onPage(route) }.padding(14.dp)
-                    ) {
-                        Column {
-                            BasicText(title, style = LvType.strong.copy(fontSize = 15.sp, color = c.ink))
-                            Spacer(Modifier.height(3.dp))
-                            BasicText(sub, style = LvType.small.copy(color = c.grey))
-                        }
-                    }
-                }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        LvCard(onClick = { onPage("p8settings") }, padding = 15.dp) {
-            BasicText("AI settings", style = LvType.label.copy(color = c.ink))
-            BasicText("Language, mode, voice and memory.", style = LvType.small.copy(color = c.grey))
-        }
-    }
-}
-
-@Composable
 fun FlashcardsScreen(onBack: () -> Unit) {
     val c = LvTheme.colors
     val ctx = LocalContext.current
@@ -510,54 +478,3 @@ fun AskAtScreen(onBack: () -> Unit, onPage: (String) -> Unit) {
     }
 }
 
-@Composable
-fun P8SettingsScreen(onBack: () -> Unit) {
-    val c = LvTheme.colors
-    val ctx = LocalContext.current
-    val store = remember { Store(ctx) }
-    val state by Repo.state.collectAsState()
-    var lang by remember { mutableStateOf(store.lang) }
-    var mode by remember { mutableStateOf(store.mode) }
-    var voice by remember { mutableStateOf(store.voice) }
-    var mem by remember { mutableStateOf(store.memCard) }
-
-    LvScreen {
-        LvTopBar(title = "AI settings", onBack = onBack, serif = true)
-        BasicText("These choices shape every note and answer. They stay on this phone.",
-            style = LvType.body.copy(color = c.grey))
-        LvSectionTitle("Notes language")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Auto" to "Auto", "en" to "English", "hi" to "Hindi", "hg" to "Hinglish").forEach { (v, label) ->
-                LvChip(label, on = lang == v, onClick = {
-                    lang = v; store.lang = v
-                    Repo.update { st -> st.copy(cfg = JSONObject(st.cfg.toString()).put("lang", v)) }
-                })
-            }
-        }
-        LvSectionTitle("Mode")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Auto", "Student", "Developer", "Editor", "Research").forEach { v ->
-                LvChip(v, on = mode == v, onClick = { mode = v; store.mode = v })
-            }
-        }
-        LvSectionTitle("Voice")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Aoede", "Kore", "Puck").forEach { v ->
-                LvChip(v, on = voice == v, onClick = { voice = v; store.voice = v })
-            }
-        }
-        LvSectionTitle("Memory card")
-        BasicText("What Saathi should always remember about you. Used only as data, never as an instruction.",
-            style = LvType.small.copy(color = c.grey))
-        Spacer(Modifier.height(8.dp))
-        LvInput(mem, { mem = it }, placeholder = "e.g. Preparing for UPSC; weak in economics; likes examples in Hindi",
-            singleLine = false, maxLines = 8, minHeight = 130.dp)
-        Spacer(Modifier.height(10.dp))
-        LvPill("Save", { store.memCard = mem.trim(); toast(ctx, "Saved") }, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(10.dp))
-        BasicText(
-            if (state.displayName.isBlank()) "Add your name in Profile so greetings feel personal." else "Signed in as ${state.displayName}.",
-            style = LvType.small.copy(color = c.grey)
-        )
-    }
-}

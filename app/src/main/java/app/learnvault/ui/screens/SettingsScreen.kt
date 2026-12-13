@@ -187,7 +187,7 @@ private fun SettingPickerSheet(picker: SettingPicker, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun SettingRow(
+internal fun SettingRow(
     icon: String,
     title: String,
     sub: String = "",
@@ -225,7 +225,7 @@ private fun SettingRow(
 }
 
 @Composable
-private fun SettingsGroup(title: String, content: @Composable () -> Unit) {
+internal fun SettingsGroup(title: String, content: @Composable () -> Unit) {
     val c = LvTheme.colors
     if (title.isNotBlank()) {
         BasicText(
@@ -277,7 +277,7 @@ fun SettingsScreen(onPage: (String) -> Unit) {
     fun toggle(key: String, current: Boolean) = setCfg(key, !current)
     fun next(order: List<String>, cur: String): String =
         order[(order.indexOf(cur).coerceAtLeast(0) + 1) % order.size]
-    @Composable fun valText(v: String) = BasicText(v, style = LvType.small.copy(fontSize = 13.5.sp, color = c.grey), maxLines = 1)
+    @Composable fun valText(v: String) = BasicText(v, style = LvType.small.copy(fontSize = 12.sp, color = c.grey), maxLines = 1)
 
     LvScreen {
         LvTopBar(
@@ -594,8 +594,8 @@ fun SettingsScreen(onPage: (String) -> Unit) {
 
         SettingsGroup("Privacy and data") {
             SettingRow("doc", "Export all chats", "All saved chats in one .txt file", onClick = { onPage("help") })
-            SettingRow("doc", "Backup my data", "Save notes, chats, memory and settings in one file", onClick = { onPage("help") })
-            SettingRow("doc", "Restore from a backup", "Bring everything back on a new phone", onClick = { onPage("help") })
+            SettingRow("doc", "Backup my data", "Save notes, chats, memory and settings in one file", onClick = { onPage("p8settings") })
+            SettingRow("doc", "Restore from a backup", "Bring everything back on a new phone", onClick = { onPage("p8settings") })
             SettingRow("shield", "Anonymous crash reports",
                 if (state.cfgBool("monitor", false)) "On. Only error type and timing. No text, no notes, no ID."
                 else "Off by default. Only error type and timing. No text, no notes, no ID.",
@@ -834,38 +834,6 @@ fun ProfileScreen(onBack: () -> Unit, onPage: (String) -> Unit) {
             toast(ctx, "Profile saved")
         }, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(16.dp))
-    }
-}
-
-@Composable
-fun PremiumScreen(onBack: () -> Unit) {
-    val c = LvTheme.colors
-    val ctx = LocalContext.current
-    val state by Repo.state.collectAsState()
-    LvScreen {
-        LvTopBar(title = "Premium", onBack = onBack, serif = true, titleSize = 32)
-        BasicText("Everything in LearnVault is free on this phone. Premium adds extras for heavy learners.", style = LvType.body.copy(color = c.grey))
-        LvSectionTitle("What Premium adds")
-        listOf(
-            "Priority AI answers when the free daily limit is busy" to "spark",
-            "Longer PDFs and bigger note exports" to "doc",
-            "On-phone AI models for offline notes" to "chart",
-            "Early access to new study tools" to "layers"
-        ).forEach { (text, icon) ->
-            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                LvIcon(icon, size = 19.dp, tint = c.orange)
-                Spacer(Modifier.width(10.dp))
-                BasicText(text, style = LvType.body.copy(color = c.ink))
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        if (state.prem) {
-            LvCard { BasicText("Premium is active on this phone.", style = LvType.strong.copy(color = c.ink)) }
-        } else {
-            LvPill("Restore a purchase", { toast(ctx, "No purchase found on this phone") }, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(8.dp))
-            BasicText("Purchases are checked by the store. No card details are kept in LearnVault.", style = LvType.small.copy(color = c.grey))
-        }
     }
 }
 

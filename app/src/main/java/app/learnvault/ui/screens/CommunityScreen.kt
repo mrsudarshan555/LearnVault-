@@ -174,6 +174,7 @@ fun CommunityScreen(onPage: (String) -> Unit) {
     var wait by remember { mutableStateOf(0) }
     var showDrawer by remember { mutableStateOf(false) }
     var showNewComm by remember { mutableStateOf(false) }
+    var extraTab by remember { mutableStateOf("") }   // "", "proj", "champ" or "tools"
     val curId: String? = cur?.optString("id")
     var unseen by remember { mutableStateOf(0) }
 
@@ -260,13 +261,14 @@ fun CommunityScreen(onPage: (String) -> Unit) {
 
         // filter picker + current filter name
         val commView: Boolean = tabComm && cur == null
+        val extraView: Boolean = extraTab.isNotEmpty()
         Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier.lvClick(onClick = { showDrawer = true }).size(40.dp).clip(CircleShape).background(c.chip).border(1.dp, c.line, CircleShape),
                 contentAlignment = Alignment.Center
             ) { LvIcon("c_menu", size = 20.dp, tint = c.ink, contentDescription = "Menu") }
             Spacer(Modifier.width(10.dp))
-            if (!commView) Row(
+            if (!commView && !extraView) Row(
                 modifier = Modifier
                     .lvClick(onClick = { showFilter = true })
                     .height(40.dp)
@@ -281,7 +283,7 @@ fun CommunityScreen(onPage: (String) -> Unit) {
                 LvIcon("chev", size = 14.dp, tint = c.ink)
             }
             Spacer(Modifier.weight(1f))
-            if (!commView) BasicText(FILTERS.firstOrNull { it.first == filter }?.second ?: "All", style = LvType.small.copy(color = c.grey))
+            if (!commView && !extraView) BasicText(FILTERS.firstOrNull { it.first == filter }?.second ?: "All", style = LvType.small.copy(color = c.grey))
             Spacer(Modifier.width(10.dp))
             Box(
                 modifier = Modifier.lvClick(onClick = { showNotifs = true }).size(40.dp).clip(CircleShape).background(c.chip).border(1.dp, c.line, CircleShape),
@@ -297,6 +299,14 @@ fun CommunityScreen(onPage: (String) -> Unit) {
             ) { LvIcon("c_user", size = 20.dp, tint = c.ink, contentDescription = "My profile") }
         }
 
+        if (extraView) {
+            when (extraTab) {
+                "proj" -> ProjectsView(myUid = myUid, onOpenUser = { profileUid = it }, onChat = { chatUid = it })
+                "champ" -> ChampionsView(myUid = myUid, onOpenUser = { profileUid = it })
+                else -> ToolsView()
+            }
+            return@LvScreen
+        }
         if (commView) {
             CommunitiesList(
                 comms = comms, wait = wait,
@@ -471,10 +481,11 @@ fun CommunityScreen(onPage: (String) -> Unit) {
 
     if (showDrawer) {
         CommunityDrawer(
-            inCommunities = tabComm && cur == null, currentFilter = filter, onDismiss = { showDrawer = false },
-            onCommunities = { showDrawer = false; tabComm = true; cur = null },
-            onFeed = { showDrawer = false; tabComm = false; cur = null; filter = "all"; loaded = false },
-            onFilter = { f -> showDrawer = false; tabComm = false; filter = f; loaded = false },
+            inCommunities = tabComm && cur == null, extraTab = extraTab, currentFilter = filter, onDismiss = { showDrawer = false },
+            onCommunities = { showDrawer = false; extraTab = ""; tabComm = true; cur = null },
+            onFeed = { showDrawer = false; extraTab = ""; tabComm = false; cur = null; filter = "all"; loaded = false },
+            onExtra = { t -> showDrawer = false; extraTab = t; tabComm = false; cur = null },
+            onFilter = { f -> showDrawer = false; extraTab = ""; tabComm = false; filter = f; loaded = false },
             onMyProfile = { showDrawer = false; profileUid = myUid }
         )
     }
@@ -833,7 +844,7 @@ private data class QDraft(val q: String = "", val o: List<String> = listOf("", "
 
 /** The old page used <input type=range>; this is a plain bar you tap or drag. */
 @Composable
-private fun ProgressBar(value: Int, onChange: (Int) -> Unit) {
+internal fun ProgressBar(value: Int, onChange: (Int) -> Unit) {
     val c = LvTheme.colors
     BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(32.dp)) {
         val w = constraints.maxWidth.toFloat()

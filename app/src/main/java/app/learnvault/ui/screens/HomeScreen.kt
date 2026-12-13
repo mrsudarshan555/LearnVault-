@@ -59,6 +59,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
@@ -278,7 +281,7 @@ fun HomeScreen(onTab: (String) -> Unit, onPage: (String) -> Unit, onSettings: ()
         HomeGauge(
             total = stats.total,
             g = stats.g,
-            msg = if (trackOn) tmsg else "Videos, reels & shorts you watched today (approx.)",
+            msg = if (trackOn) tmsg + " · counted today (approx.)" else "Videos, reels & shorts you watched today (approx.)",
             tracking = trackOn,
             seen = LinkFlow.trackSeen(ctx),
             onTrack = { trackGate() },
@@ -658,147 +661,176 @@ private fun runOnMain(f: () -> Unit) {
 private fun safeMb(ctx: Context, lang: String): Int =
     try { Models.expectedMB(lang) } catch (e: Throwable) { 40 }
 
+private const val GMIN = 0.05f
+
+/** easeOutCubic like the old animateGauge(): e = 1 - (1 - p)^3 */
+private val EaseOutCubic = androidx.compose.animation.core.Easing { p -> 1f - (1f - p) * (1f - p) * (1f - p) }
+
+/**
+ * The Home meter. Numbers are the FINAL css of index.html (the later .gauge block overrides the first one):
+ * box aspect 360/250, margin -9px -16px 0, svg mask black to 80% / .5 at 90% / clear at 100%,
+ * number top 45.2% 46px serif, caption top 64% (left/right 20%) 12.5px / line-height 1.2, button top 80%
+ * (pill 46 high, padding 22, 15px, gap 8, icons 18). Animation as animateGauge(): 1.3 s easeOutCubic arc + marker + counting number,
+ * ticks fade in one after the other, rocket bobs (2.6 s), marker pulses (2.2 s).
+ */
 @Composable
 private fun HomeGauge(total: Int, g: Double, msg: String, tracking: Boolean, seen: Boolean, onTrack: () -> Unit, onStop: () -> Unit) {
     val c = LvTheme.colors
     val isDark = c.base.luminance() < 0.45f
+    val gv = maxOf(g.toFloat(), GMIN)
+    val prog = remember { androidx.compose.animation.core.Animatable(0f) }
+    val tickT = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(total, g) {
+        prog.snapTo(0f); tickT.snapTo(0f)
+        kotlinx.coroutines.coroutineScope {
+            launch { tickT.animateTo(1.5f, androidx.compose.animation.core.tween(1500, easing = androidx.compose.animation.core.LinearEasing)) }
+            prog.animateTo(1f, androidx.compose.animation.core.tween(1300, easing = EaseOutCubic))
+        }
+    }
+    val inf = androidx.compose.animation.core.rememberInfiniteTransition(label = "gauge")
+    val bob by inf.animateFloat(
+        0f, 1f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(2600, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse),
+        label = "bob"
+    )
+    val pulse by inf.animateFloat(
+        0f, 1f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(2200, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse),
+        label = "pulse"
+    )
+    val e = prog.value
+    val shownTotal = Math.round(total * e)
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .layout { measurable, constraints ->
-                val padPx = 20.dp.roundToPx()
+                val padPx = 16.dp.roundToPx()          // margin: -9px -16px 0
+                val upPx = 9.dp.roundToPx()
                 val fullW = constraints.maxWidth + padPx * 2
                 val p = measurable.measure(constraints.copy(minWidth = fullW, maxWidth = fullW))
-                layout(constraints.maxWidth, p.height) { p.placeRelative(-padPx, 0) }
+                layout(constraints.maxWidth, p.height - upPx) { p.placeRelative(-padPx, -upPx) }
             }
     ) {
-        val h = maxWidth * 248f / 430f
-        Box(Modifier.fillMaxWidth().height(h).clipToBounds()) {
-            Canvas(Modifier.fillMaxSize()) {
+        val h = maxWidth * 250f / 360f
+        Box(Modifier.fillMaxWidth().height(h)) {
+            Canvas(
+                Modifier.fillMaxSize().clipToBounds()
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+            ) {
                 val sc = maxOf(size.width / 360f, size.height / 250f)
                 val dx = (size.width - 360f * sc) / 2f
                 translate(left = dx, top = 0f) {
-                scale(sc, sc, pivot = Offset.Zero) {
-                    if (!isDark) {
-                        val dome = Path().apply {
-                            addOval(androidx.compose.ui.geometry.Rect(GCX - 348f, 426f - 348f, GCX + 348f, 426f + 348f))
-                        }
-                        drawPath(
-                            dome,
-                            Brush.linearGradient(
-                                listOf(Color(0xFFFCE8D2), Color(0xFFFBDCCB), Color(0xFFF9D3CC)),
-                                start = Offset(0f, 70f), end = Offset(360f, 250f)
+                    scale(sc, sc, pivot = Offset.Zero) {
+                        if (!isDark) {
+                            val dome = Path().apply { addOval(androidx.compose.ui.geometry.Rect(GCX - 348f, 426f - 348f, GCX + 348f, 426f + 348f)) }
+                            drawPath(
+                                dome,
+                                Brush.linearGradient(
+                                    listOf(Color(0xFFFCE8D2), Color(0xFFFBDCCB), Color(0xFFF9D3CC)),
+                                    start = Offset(0f, 70f), end = Offset(360f, 250f)
+                                )
                             )
-                        )
-                        drawCircle(Color(0xFFFFF3E4).copy(alpha = .70f), 346f, Offset(GCX, 426f), style = Stroke(3f))
-                    }
-                    val gv = g.toFloat().coerceAtLeast(.05f)
-                    for (i in 0..62) {
-                        val f = i / 62f
-                        if (f <= gv + .006f) continue
-                        val a = gp(f, GR - 3.5f)
-                        val b = gp(f, GR + 3.5f)
-                        drawLine(if (isDark) Color(0xFF44403A) else Color(0xFFD8D5D1), a, b, strokeWidth = 2.3f, cap = StrokeCap.Round)
-                    }
-                    if (gv > 0f) {
-                        val p0 = gp(0f, GR)
-                        val path = Path().apply {
-                            moveTo(p0.x, p0.y)
-                            arcTo(
-                                androidx.compose.ui.geometry.Rect(GCX - GR, GCY - GR, GCX + GR, GCY + GR),
-                                -90f - GA, 2f * GA * gv, false
-                            )
+                            drawCircle(Color(0xFFFFF3E4).copy(alpha = .70f), 346f, Offset(GCX, 426f), style = Stroke(3f))
                         }
-                        drawPath(path, Color(0xFFF28A34), style = Stroke(6.5f, cap = StrokeCap.Butt))
-                        drawMarker(gv)
+                        for (i in 0..62) {
+                            val f = i / 62f
+                            if (f <= gv + .006f) continue
+                            val delay = .15f + i * .011f
+                            val alpha = ((tickT.value - delay) / .4f).coerceIn(0f, 1f)
+                            if (alpha <= 0f) continue
+                            drawLine(Color(0xFFD8D5D1).copy(alpha = alpha), gp(f, GR - 3.5f), gp(f, GR + 3.5f), strokeWidth = 2.3f, cap = StrokeCap.Round)
+                        }
+                        val sweepF = gv * e
+                        if (sweepF > 0f) {
+                            val p0 = gp(0f, GR)
+                            val path = Path().apply {
+                                moveTo(p0.x, p0.y)
+                                arcTo(androidx.compose.ui.geometry.Rect(GCX - GR, GCY - GR, GCX + GR, GCY + GR), -90f - GA, 2f * GA * sweepF, false)
+                            }
+                            drawPath(path, Color(0xFFF28A34), style = Stroke(6.5f, cap = StrokeCap.Butt))
+                        }
+                        drawMarker(GMIN + (gv - GMIN) * e, -2.5f * pulse)
+                        drawRocket(.89f, -3f * bob, 4f * bob)
                     }
-                    drawRocket(.89f)
                 }
-                }
-                if (!isDark) {
-                    drawRect(
-                        Brush.verticalGradient(
-                            0.58f to Color.Transparent,
-                            0.78f to c.base.copy(alpha = 0.55f),
-                            1.0f to c.base
-                        )
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(top = h * .22f),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                BasicText(total.toString(), style = serifStyle(58))
+                // the old mask-image on the svg: black to 80%, .5 at 90%, clear at 100%
+                drawRect(
+                    Brush.verticalGradient(
+                        0f to Color.Black, 0.8f to Color.Black, 0.9f to Color.Black.copy(alpha = .5f), 1f to Color.Transparent
+                    ),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                )
             }
             BasicText(
+                shownTotal.toString(),
+                style = serifStyle(46).copy(lineHeight = 46.sp, textAlign = TextAlign.Center),
+                modifier = Modifier.fillMaxWidth().padding(top = h * .452f)
+            )
+            BasicText(
                 msg,
-                style = LvType.small.copy(fontSize = 14.sp, color = c.grey, lineHeight = 19.sp, textAlign = TextAlign.Center),
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = h * .47f).padding(horizontal = 48.dp),
+                style = LvType.small.copy(fontSize = 12.5.sp, color = c.grey, lineHeight = 15.sp, textAlign = TextAlign.Center),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = h * .64f).padding(horizontal = maxWidth * .20f),
                 maxLines = 2
             )
             Row(
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = h * .71f),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = h * .80f),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
                     modifier = Modifier
-                        .height(42.dp)
-                        .shadow(8.dp, RoundedCornerShape(percent = 50), ambientColor = Color(0x28000000), spotColor = Color(0x28000000))
+                        .height(46.dp)
+                        .shadow(8.dp, RoundedCornerShape(percent = 50), ambientColor = Color(0x2E000000), spotColor = Color(0x2E000000))
                         .clip(RoundedCornerShape(percent = 50))
                         .background(c.pill)
                         .lvClick(onClick = if (tracking) onStop else onTrack)
-                        .padding(horizontal = 20.dp),
+                        .padding(horizontal = 22.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    LvIcon(if (tracking) "stop" else "play", size = 16.dp, tint = c.pillText)
+                    LvIcon(if (tracking) "stop" else "play", size = 18.dp, tint = c.pillText)
                     BasicText(
                         if (tracking) "Stop tracking" else if (seen) "Start tracking" else "Get started",
-                        style = LvType.body.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.pillText)
+                        style = LvType.body.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.pillText)
                     )
-                    LvIcon("chev", size = 14.dp, tint = c.pillText)
+                    LvIcon("chev", size = 18.dp, tint = c.pillText)
                 }
             }
         }
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMarker(f: Float) {
+/** marker = translate(point) rotate(angle); the pulse moves it up by up to 2.5 in its own (rotated) space. Triangle is filled AND stroked 2 (round join). */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMarker(f: Float, dy: Float) {
     val p = gp(f, GR)
     val angle = -GA + 2 * GA * f
-    rotate(angle, pivot = p) {
-        val tri = Path().apply {
-            moveTo(p.x - 7.5f, p.y - 17.5f)
-            lineTo(p.x + 7.5f, p.y - 17.5f)
-            lineTo(p.x, p.y - 8f)
-            close()
-        }
+    withTransform({ translate(p.x, p.y); rotate(angle, pivot = Offset.Zero); translate(0f, dy) }) {
+        val tri = Path().apply { moveTo(-7.5f, -17.5f); lineTo(7.5f, -17.5f); lineTo(0f, -8f); close() }
         drawPath(tri, Color(0xFFF28A34))
-        drawLine(Color(0xFFE8913F), Offset(p.x, p.y - 8f), Offset(p.x, p.y + 8f), 2f, cap = StrokeCap.Round)
+        drawPath(tri, Color(0xFFF28A34), style = Stroke(2f, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        drawLine(Color(0xFFE8913F).copy(alpha = .9f), Offset(0f, -8f), Offset(0f, 8f), 2f, cap = StrokeCap.Round)
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRocket(f: Float) {
+/** rocket = translate(point) rotate(angle) translate(0 -1); bob = up to 3 and rotate 4 degrees */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRocket(f: Float, dy: Float, rot: Float) {
     val p = gp(f, GR)
     val angle = -GA + 2 * GA * f
-    rotate(angle, pivot = p) {
+    withTransform({ translate(p.x, p.y); rotate(angle, pivot = Offset.Zero); translate(0f, -1f); translate(0f, dy); rotate(rot, pivot = Offset.Zero) }) {
         val body = Path().apply {
-            moveTo(p.x, p.y - 8f)
-            cubicTo(p.x + 3f, p.y - 5f, p.x + 3.5f, p.y + 1f, p.x + 2.2f, p.y + 5f)
-            lineTo(p.x - 2.2f, p.y + 5f)
-            cubicTo(p.x - 3.5f, p.y + 1f, p.x - 3f, p.y - 5f, p.x, p.y - 8f)
+            moveTo(0f, -8f)
+            cubicTo(3f, -5f, 3.5f, 1f, 2.2f, 5f)
+            lineTo(-2.2f, 5f)
+            cubicTo(-3.5f, 1f, -3f, -5f, 0f, -8f)
             close()
         }
         drawPath(body, Color(0xFFF28A34))
-        val wingL = Path().apply {
-            moveTo(p.x - 2.2f, p.y + 2f); lineTo(p.x - 5f, p.y + 6f); lineTo(p.x - 2f, p.y + 5.2f); close()
+        val wings = Path().apply {
+            moveTo(-2.2f, 2f); lineTo(-5f, 6f); lineTo(-2f, 5.2f); close()
+            moveTo(2.2f, 2f); lineTo(5f, 6f); lineTo(2f, 5.2f); close()
         }
-        val wingR = Path().apply {
-            moveTo(p.x + 2.2f, p.y + 2f); lineTo(p.x + 5f, p.y + 6f); lineTo(p.x + 2f, p.y + 5.2f); close()
-        }
-        drawPath(wingL, Color(0xFFF28A34)); drawPath(wingR, Color(0xFFF28A34))
-        drawCircle(Color(0xFFFCE8D2), 1.2f, Offset(p.x, p.y - 2f))
+        drawPath(wings, Color(0xFFF28A34))
+        drawCircle(Color(0xFFFCE8D2), 1.2f, Offset(0f, -2f))
     }
 }
 

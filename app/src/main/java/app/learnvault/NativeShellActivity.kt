@@ -4,7 +4,22 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import android.app.KeyguardManager
+import android.content.Context
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import app.learnvault.data.P8Store
+import app.learnvault.ui.theme.LvTheme as LvThemeObj
 import androidx.core.view.WindowCompat
 import app.learnvault.data.ItemsRepo
 import app.learnvault.data.LegacyMigration
@@ -19,6 +34,12 @@ import app.learnvault.ui.theme.ThemeState
  * to MainActivity and the WebView activity is deleted (PORT_STATUS.md).
  */
 class NativeShellActivity : ComponentActivity() {
+    /** Study tools > App lock: Android's own confirm-credential screen (fingerprint, face or phone PIN) before the app shows anything. */
+    private var unlocked by mutableStateOf(true)
+    private val gate = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == RESULT_OK) unlocked = true else finish()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -26,7 +47,20 @@ class NativeShellActivity : ComponentActivity() {
         window.navigationBarColor = Color.TRANSPARENT
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         ThemeState.load(this)          // theme is known before the first frame, so there is no light/dark flash
-        setContent { LvTheme { LvApp() } }
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        if (km != null && km.isDeviceSecure && try { P8Store.read(this).optBoolean("bio") } catch (e: Throwable) { false }) {
+            val i = km.createConfirmDeviceCredentialIntent("LearnVault", "Confirm it is you")
+            if (i != null) { unlocked = false; gate.launch(i) }
+        }
+        setContent {
+            LvTheme {
+                if (unlocked) {
+                    val d = LocalDensity.current
+                    // Large text: the old page made chat and note text 19px (+26%); here the text scale goes up by 20%
+                    CompositionLocalProvider(LocalDensity provides (if (ThemeState.large) Density(d.density, d.fontScale * 1.2f) else d)) { LvApp() }
+                } else Box(Modifier.fillMaxSize().background(LvThemeObj.colors.base))
+            }
+        }
         // after the first frame: rescue the old localStorage once (does nothing when already done)
         // The state file is only read AFTER the migration, so the old data is never skipped. If the migration fails the next start retries;
         // after 5 failures the native app starts empty (the old app and its data are untouched).

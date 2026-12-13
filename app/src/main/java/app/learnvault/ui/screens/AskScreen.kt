@@ -49,6 +49,49 @@ import app.learnvault.ui.theme.LvType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.border
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
+import app.learnvault.R
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.core.content.ContextCompat
+import app.learnvault.Store
+import app.learnvault.data.LiveTalk
+import app.learnvault.ui.components.lvClick
+import app.learnvault.ui.components.toast
+import app.learnvault.ui.icons.LvIcon
+import app.learnvault.ui.theme.LvFonts
 import org.json.JSONObject
 
 @Composable
@@ -131,111 +174,329 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit) {
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        LvTopBar(
-            title = "Saathi", serif = true, onBack = onBack,
-            actions = {
-                LvCircleButton("history", { history = true }, size = 40.dp, description = "Chats")
-                LvCircleButton("plus", {
-                    chatId = Chats.create(ctx); msgs = emptyList()
-                }, size = 40.dp, description = "New chat")
-            }
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-            LvChip("Ask notes", onClick = { onPage("allnotes") })
-            LvChip("Tools", onClick = { onPage("p5tools") })
-            LvChip("Connectors", onClick = { onPage("p5conn") })
-        }
-        LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (msgs.isEmpty()) item("hello") {
-                Column(modifier = Modifier.fillMaxWidth().padding(top = 24.dp)) {
-                    BasicText("What do you want to understand today?", style = LvType.title.copy(fontSize = 24.sp, color = c.ink))
-                    Spacer(Modifier.height(6.dp))
-                    BasicText("Ask about a note, paste a doubt, or attach a photo, PDF or audio file.", style = LvType.body.copy(color = c.grey))
-                    Spacer(Modifier.height(18.dp))
-                    val ideas = listOf("Explain this simply", "Make a quiz from my notes", "Summarise the attached PDF")
-                    ideas.forEach { idea ->
-                        LvChip(idea, onClick = { text = idea; send() }, modifier = Modifier.padding(bottom = 8.dp))
+    // ---- live voice talk (the old "Ask Saathi" button) ----
+    val lstate by LiveTalk.state.collectAsState()
+    val llines by LiveTalk.lines.collectAsState()
+    val llevel by LiveTalk.level.collectAsState()
+    val lspeaking by LiveTalk.speaking.collectAsState()
+    val lmuted by LiveTalk.muted.collectAsState()
+    val liveOn = lstate == "connecting" || lstate == "live"
+    var wasLive by remember { mutableStateOf(false) }
+    val chatIdNow by rememberUpdatedState(chatId)
+    fun flushLive() {
+        val ls = LiveTalk.lines.value
+        if (ls.isEmpty()) return
+        for ((r, t) in ls) if (t.isNotBlank()) Chats.add(ctx, chatIdNow, r, t.trim())
+        LiveTalk.lines.value = emptyList()
+        msgs = Chats.msgs(ctx, chatIdNow)
+    }
+    fun beginLive() {
+        val st = Store(ctx)
+        if (st.key.isBlank()) { toast(ctx, "Add your Gemini key in Settings first"); return }
+        val r = LiveTalk.start(ctx)
+        if (r != "ok") toast(ctx, "Could not start the talk")
+    }
+    val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) beginLive() else toast(ctx, "Allow the microphone to talk with Saathi")
+    }
+    fun startTalk() {
+        if (liveOn) return
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginLive()
+        else micPerm.launch(Manifest.permission.RECORD_AUDIO)
+    }
+    LaunchedEffect(lstate) {
+        if (liveOn) wasLive = true
+        else if (wasLive) { wasLive = false; flushLive() }
+    }
+    DisposableEffect(Unit) { onDispose { if (LiveTalk.state.value != "off") { flushLive(); LiveTalk.stop() } } }
+
+    var drawer by remember { mutableStateOf(false) }
+    var plusMenu by remember { mutableStateOf(false) }
+    var moreMenu by remember { mutableStateOf(false) }
+    var dq by remember { mutableStateOf("") }
+    val cfgW = LocalConfiguration.current
+    val maxBub = (minOf(cfgW.screenWidthDp, 430) - 32) * 0.84f
+    val chatMode = msgs.isNotEmpty() || busy || liveOn || llines.isNotEmpty()
+    val chatTitle = if (chatMode) (Chats.get(ctx, chatId)?.optString("title").orEmpty().ifBlank { "New chat" }) else ""
+    fun newChat() { chatId = Chats.create(ctx); msgs = emptyList(); text = ""; attachments = emptyList(); attachmentNames = emptyList() }
+
+    Box(modifier = Modifier.fillMaxSize().background(c.ddbg)) {
+        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp).imePadding()) {
+            // header: menu (44) on the left, chat title, new chat + more (36) on the right  (.shist .hdpill #chtitle)
+            Box(modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                Box(
+                    Modifier.align(Alignment.CenterStart).size(44.dp).lvClick(onClick = { drawer = true }).clip(CircleShape).background(c.bar),
+                    contentAlignment = Alignment.Center
+                ) { LvIcon("a_menu3", size = 20.dp, tint = c.ink, contentDescription = "Chats") }
+                if (chatMode) BasicText(
+                    chatTitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = LvType.strong.copy(fontSize = 15.5.sp, color = c.ink),
+                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 52.dp, end = 88.dp)
+                )
+                Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(36.dp).lvClick(onClick = { newChat() }).clip(CircleShape).background(c.bar), contentAlignment = Alignment.Center) {
+                        LvIcon("a20_new", size = 22.dp, tint = c.grey, contentDescription = "New chat")
+                    }
+                    Box(Modifier.size(36.dp).lvClick(onClick = { moreMenu = true }).clip(CircleShape).background(c.bar), contentAlignment = Alignment.Center) {
+                        LvIcon("dots", size = 20.dp, tint = c.grey, contentDescription = "More")
                     }
                 }
             }
-            items(msgs.size, key = { it }) { i ->
-                val m = msgs[i]
-                val user = m.role == "u"
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = if (user) Arrangement.End else Arrangement.Start) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(if (user) 0.86f else 0.94f)
-                            .background(if (user) c.ink else c.card, RoundedCornerShape(18.dp))
-                            .padding(horizontal = 14.dp, vertical = 11.dp)
+
+            if (!chatMode) {
+                // empty state: orb, "Instant Notes / From What You Watch", two chips
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Spacer(Modifier.height((cfgW.screenHeightDp * 0.10f).dp))
+                    Box(Modifier.size(150.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(132.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color(0x33FF9646), Color.Transparent))))
+                        Image(painter = painterResource(id = R.drawable.ai_assistant_icon), contentDescription = null, modifier = Modifier.size(92.dp))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    BasicText("Instant Notes", style = LvType.title.copy(fontSize = 30.sp, lineHeight = 34.5.sp, color = Color(0xFF9A9A9A), textAlign = TextAlign.Center))
+                    BasicText("From What You Watch", style = LvType.title.copy(fontSize = 30.sp, lineHeight = 34.5.sp, color = c.ink, textAlign = TextAlign.Center))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        BasicText(
-                            m.text,
-                            style = LvType.body.copy(fontSize = 14.5.sp, color = if (user) c.base else c.ink)
-                        )
+                        listOf("Recap my day", "Revise by talking").forEach { label ->
+                            val shape = RoundedCornerShape(percent = 50)
+                            Box(
+                                Modifier.lvClick(onClick = { if (label == "Recap my day") { text = label; send() } else startTalk() })
+                                    .shadow(6.dp, shape, ambientColor = Color(0x24E7772D), spotColor = Color(0x24E7772D))
+                                    .background(c.chip, shape).border(1.5.dp, Color(0x59E7772D), shape)
+                                    .padding(horizontal = 18.dp, vertical = 11.dp)
+                            ) { BasicText(label, style = LvType.strong.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.ink)) }
+                        }
                     }
                 }
-            }
-            if (busy) item("thinking") {
-                BasicText("Saathi is thinking...", style = LvType.small.copy(color = c.grey))
-            }
-            item("space") { Spacer(Modifier.height(8.dp)) }
-        }
-        if (attachmentNames.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-                attachmentNames.take(2).forEach { n ->
-                    BasicText(n, style = LvType.small.copy(color = c.grey), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else {
+                val shownMsgs = msgs + llines.map { Chats.Msg(it.first, it.second) }
+                LaunchedEffect(shownMsgs.size, llines.lastOrNull()?.second?.length ?: 0) { if (shownMsgs.isNotEmpty()) listState.animateScrollToItem(shownMsgs.size) }
+                LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(shownMsgs.size, key = { it }) { i ->
+                        val m = shownMsgs[i]
+                        if (m.role == "u") {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                Box(
+                                    modifier = Modifier.widthIn(max = maxBub.dp)
+                                        .background(c.ubub, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 6.dp, bottomStart = 20.dp))
+                                        .border(1.dp, c.line, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 6.dp, bottomStart = 20.dp))
+                                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                                ) {
+                                    SelectionContainer { BasicText(m.text, style = LvType.body.copy(fontSize = 15.sp, lineHeight = 22.sp, color = c.ink)) }
+                                }
+                            }
+                        } else {
+                            Box(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 4.dp, bottom = 2.dp)) {
+                                SelectionContainer { AskMarkdown(m.text) }
+                            }
+                        }
+                    }
+                    if (busy) item("thinking") {
+                        BasicText("…", style = LvType.body.copy(fontSize = 22.sp, color = c.grey), modifier = Modifier.padding(start = 2.dp))
+                    }
+                    item("space") { Spacer(Modifier.height(8.dp)) }
                 }
-                BasicText("${attachmentNames.size} file(s)", style = LvType.small.copy(color = c.orange))
+            }
+
+            if (attachmentNames.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                    attachmentNames.take(2).forEach { n ->
+                        Box(Modifier.background(c.bar, RoundedCornerShape(percent = 50)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                            BasicText(n, style = LvType.small.copy(fontSize = 11.sp, color = c.grey), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (attachmentNames.size > 2) BasicText("+${attachmentNames.size - 2}", style = LvType.small.copy(color = c.orange))
+                }
+            }
+
+            // composer  (.tool: radius 30, bg --tool, 1px line, shadow 0 8 22 .07, padding 6)
+            val toolShape = RoundedCornerShape(30.dp)
+            val hasText = text.isNotBlank() || attachments.isNotEmpty()
+            if (liveOn) {
+                val pulse by animateFloatAsState(targetValue = 1f + llevel.coerceIn(0f, 1f) * 0.45f, label = "orb")
+                Row(
+                    modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(top = 8.dp, bottom = 12.dp)
+                        .shadow(8.dp, toolShape, ambientColor = Color(0x12000000), spotColor = Color(0x12000000))
+                        .background(c.tool, toolShape).border(1.dp, c.line, toolShape).padding(6.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(40.dp).graphicsLayer { scaleX = pulse; scaleY = pulse }.clip(CircleShape).background(Brush.radialGradient(listOf(Color(0xFFFFA08A), Color(0x33FF9646)))))
+                        Image(painter = painterResource(id = R.drawable.ai_assistant_icon), contentDescription = null, modifier = Modifier.size(26.dp))
+                    }
+                    BasicText(
+                        when { lstate == "connecting" -> "Connecting…"; lmuted -> "Muted"; lspeaking -> "Saathi is speaking"; else -> "Listening…" },
+                        modifier = Modifier.weight(1f), style = LvType.label.copy(fontSize = 14.sp, color = c.ink)
+                    )
+                    Box(
+                        Modifier.size(44.dp).lvClick(onClick = { LiveTalk.setMuted(!lmuted) }).clip(CircleShape).background(if (lmuted) c.orange else c.chip),
+                        contentAlignment = Alignment.Center
+                    ) { LvIcon("a20_mic", size = 22.dp, tint = if (lmuted) Color.White else c.ink, contentDescription = if (lmuted) "Unmute" else "Mute") }
+                    Box(
+                        Modifier.height(44.dp).lvClick(onClick = { LiveTalk.stop() }).clip(RoundedCornerShape(percent = 50)).background(Color(0xFFE5484D)).padding(horizontal = 18.dp),
+                        contentAlignment = Alignment.Center
+                    ) { BasicText("End", style = LvType.label.copy(fontSize = 14.sp, color = Color.White)) }
+                }
+            } else
+            Row(
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(top = 8.dp, bottom = 12.dp)
+                    .shadow(8.dp, toolShape, ambientColor = Color(0x12000000), spotColor = Color(0x12000000))
+                    .background(c.tool, toolShape).border(1.dp, c.line, toolShape).padding(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (!hasText) {
+                    val pill = RoundedCornerShape(percent = 50)
+                    Row(
+                        Modifier.height(48.dp).lvClick(onClick = { startTalk() }).background(c.chip, pill).padding(start = 10.dp, end = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Image(painter = painterResource(id = R.drawable.ai_assistant_icon), contentDescription = null, modifier = Modifier.size(24.dp))
+                        BasicText("Ask Saathi", style = LvType.label.copy(fontSize = 13.sp, color = c.ink), maxLines = 1)
+                    }
+                }
+                BasicTextField(
+                    value = text, onValueChange = { text = it },
+                    modifier = Modifier.weight(1f).heightIn(min = 44.dp, max = 132.dp).padding(start = 12.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
+                    textStyle = LvType.body.copy(fontSize = 15.sp, lineHeight = 22.sp, color = c.ink),
+                    cursorBrush = SolidColor(c.orange),
+                    maxLines = 5
+                )
+                if (hasText) {
+                    Box(
+                        Modifier.padding(2.dp).size(44.dp).lvClick(onClick = { send() })
+                            .shadow(6.dp, CircleShape, ambientColor = Color(0x47F4533B), spotColor = Color(0x47F4533B))
+                            .background(Brush.linearGradient(listOf(Color(0xFFFF9A6B), Color(0xFFF4533B))), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) { LvIcon("a_send", size = 24.dp, tint = Color.White, contentDescription = "Send") }
+                }
+                Box(Modifier.size(48.dp).lvClick(onClick = { startTalk() }), contentAlignment = Alignment.Center) {
+                    LvIcon("a20_mic", size = 24.dp, tint = c.grey, contentDescription = "Microphone")
+                }
+                Box(Modifier.size(48.dp).lvClick(onClick = { plusMenu = true }), contentAlignment = Alignment.Center) {
+                    LvIcon("a20_plus", size = 24.dp, tint = c.grey, contentDescription = "Add photo, files, live camera, screen share")
+                }
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 10.dp),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            LvCircleButton("plus", { picker.launch("*/*") }, size = 46.dp, description = "Attach a file")
-            LvInput(
-                value = text, onValueChange = { text = it }, placeholder = "Message Saathi…",
-                singleLine = false, maxLines = 5, minHeight = 46.dp,
-                modifier = Modifier.weight(1f)
-            )
-            LvCircleButton(
-                "send", { send() }, size = 46.dp,
-                tint = c.pillText, bg = if (busy) c.soft else c.pill,
-                description = "Send"
-            )
+
+        if (drawer) {
+            Box(Modifier.fillMaxSize().background(Color(0x61000000)).clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { drawer = false })
+            Column(
+                modifier = Modifier.fillMaxHeight().fillMaxWidth(0.82f).widthIn(max = 330.dp)
+                    .background(c.base).statusBarsPadding().navigationBarsPadding()
+                    .padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 14.dp)
+            ) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Image(painter = painterResource(id = R.drawable.ai_assistant_icon), contentDescription = null, modifier = Modifier.size(30.dp).clip(CircleShape))
+                        BasicText("Saathi", style = LvType.title.copy(fontSize = 26.sp, color = c.ink))
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp).background(c.chip, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LvIcon("a20_search", size = 18.dp, tint = c.grey)
+                    Box(Modifier.weight(1f).height(44.dp), contentAlignment = Alignment.CenterStart) {
+                        if (dq.isEmpty()) BasicText("Search chats and notes", style = LvType.body.copy(fontSize = 14.5.sp, color = c.grey))
+                        BasicTextField(value = dq, onValueChange = { dq = it }, singleLine = true, textStyle = LvType.body.copy(fontSize = 14.5.sp, color = c.ink), cursorBrush = SolidColor(c.orange), modifier = Modifier.fillMaxWidth())
+                    }
+                }
+                val all = Chats.all(ctx).filter { dq.isBlank() || it.optString("title").contains(dq.trim(), ignoreCase = true) }
+                BasicText("Chats", style = LvType.small.copy(fontSize = 14.sp, color = c.grey), modifier = Modifier.padding(start = 6.dp, top = 14.dp, bottom = 4.dp))
+                LazyColumn(Modifier.weight(1f)) {
+                    items(all.size, key = { all[it].optString("id") }) { i ->
+                        val o = all[i]
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).lvClick(onClick = { drawer = false; open(o.optString("id")) }).padding(horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            LvIcon("a_chat", size = 20.dp, tint = c.grey)
+                            BasicText(o.optString("title").ifBlank { "Chat" }, style = LvType.body.copy(fontSize = 16.sp, color = c.ink), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.End) {
+                    val dark = c.dark
+                    Box(
+                        Modifier.height(52.dp).lvClick(onClick = { drawer = false; newChat() })
+                            .background(if (dark) Color(0xFFF3EFE9) else Color(0xFF111111), RoundedCornerShape(percent = 50)).padding(horizontal = 24.dp),
+                        contentAlignment = Alignment.Center
+                    ) { BasicText("+ New chat", style = LvType.label.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (dark) Color(0xFF111111) else Color.White)) }
+                }
+            }
         }
     }
 
-    if (history) {
-        LvSheet(onDismiss = { history = false }) {
-            BasicText("Saved chats", style = LvType.title.copy(fontSize = 23.sp, color = c.ink))
-            Spacer(Modifier.height(8.dp))
-            val chats = Chats.all(ctx).take(12)
-            if (chats.isEmpty()) BasicText("No chats yet.", style = LvType.small.copy(color = c.grey))
-            chats.forEach { o ->
-                val id = o.optString("id")
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f).padding(end = 8.dp)
-                    ) {
-                        BasicText(
-                            o.optString("title", "Chat"), style = LvType.label.copy(color = c.ink),
-                            maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
-                        BasicText("${Chats.msgs(ctx, id).size} messages", style = LvType.small.copy(color = c.grey))
-                    }
-                    LvChip("Open", onClick = { history = false; open(id) })
-                }
+    if (plusMenu) {
+        LvSheet(onDismiss = { plusMenu = false }) {
+            listOf(
+                "Add photo or file" to { plusMenu = false; picker.launch("*/*") },
+                "Connectors" to { plusMenu = false; onPage("p5conn") },
+                "Tools" to { plusMenu = false; onPage("p5tools") }
+            ).forEach { (label, act) ->
+                BasicText(label, style = LvType.body.copy(fontSize = 16.sp, color = c.ink), modifier = Modifier.fillMaxWidth().lvClick(onClick = act).padding(vertical = 14.dp))
             }
-            Spacer(Modifier.height(8.dp))
-            LvPill("New chat", {
-                history = false; chatId = Chats.create(ctx); msgs = emptyList(); text = ""
-            }, modifier = Modifier.fillMaxWidth())
         }
+    }
+    if (moreMenu) {
+        LvSheet(onDismiss = { moreMenu = false }) {
+            BasicText("New chat", style = LvType.body.copy(fontSize = 16.sp, color = c.ink), modifier = Modifier.fillMaxWidth().lvClick(onClick = { moreMenu = false; newChat() }).padding(vertical = 14.dp))
+            BasicText("Delete this chat", style = LvType.body.copy(fontSize = 16.sp, color = c.useless), modifier = Modifier.fillMaxWidth().lvClick(onClick = {
+                moreMenu = false
+                if (chatId.isNotBlank()) Chats.delete(ctx, chatId)
+                chatId = Chats.create(ctx); msgs = emptyList()
+            }).padding(vertical = 14.dp))
+        }
+    }
+}
+
+/** Small markdown for AI answers: headings, bullets, **bold**, `code`, ``` blocks (the old page renders full markdown; tables are not drawn yet). */
+@Composable
+private fun AskMarkdown(src: String) {
+    val c = LvTheme.colors
+    val base = LvType.body.copy(fontSize = 15.sp, lineHeight = 24.sp, color = c.ink)
+    fun inline(t: String): AnnotatedString = buildAnnotatedString {
+        var i = 0
+        while (i < t.length) {
+            if (t.startsWith("**", i)) {
+                val e = t.indexOf("**", i + 2)
+                if (e > 0) { withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(t.substring(i + 2, e)) }; i = e + 2; continue }
+            }
+            if (t[i] == '`') {
+                val e = t.indexOf('`', i + 1)
+                if (e > 0) { withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = c.bar, fontSize = 13.5.sp)) { append(t.substring(i + 1, e)) }; i = e + 1; continue }
+            }
+            append(t[i]); i++
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        var inCode = false
+        val code = StringBuilder()
+        for (raw in src.split("\n")) {
+            val line = raw.trimEnd()
+            if (line.trimStart().startsWith("```")) {
+                if (inCode) {
+                    Box(Modifier.fillMaxWidth().background(c.bar, RoundedCornerShape(12.dp)).padding(10.dp)) {
+                        BasicText(code.toString().trimEnd(), style = base.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 19.sp))
+                    }
+                    code.clear(); inCode = false
+                } else inCode = true
+                continue
+            }
+            if (inCode) { code.append(raw).append('\n'); continue }
+            val h = Regex("^(#{1,3})\\s+(.*)").find(line)
+            val b = Regex("^\\s*[-*•]\\s+(.*)").find(line)
+            when {
+                line.isBlank() -> Spacer(Modifier.height(4.dp))
+                h != null -> BasicText(inline(h.groupValues[2]), style = base.copy(fontWeight = FontWeight.SemiBold, fontSize = if (h.groupValues[1].length == 1) 19.sp else 17.sp, lineHeight = 26.sp), modifier = Modifier.padding(top = 6.dp))
+                b != null -> Row { BasicText("•  ", style = base); BasicText(inline(b.groupValues[1]), style = base, modifier = Modifier.weight(1f)) }
+                else -> BasicText(inline(line), style = base)
+            }
+        }
+        if (inCode && code.isNotEmpty()) BasicText(code.toString(), style = base.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp))
     }
 }

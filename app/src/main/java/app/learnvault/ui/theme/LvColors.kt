@@ -32,7 +32,8 @@ class LvColors(
     val sky: Color,       // --sky
     val good: Color,      // --good
     val medium: Color,    // --medium
-    val useless: Color    // --useless
+    val useless: Color,   // --useless
+    val ubub: Color       // --ubub (your message bubble in the chat)
 )
 
 val LvLightColors: LvColors = LvColors(
@@ -59,7 +60,8 @@ val LvLightColors: LvColors = LvColors(
     sky = Color(0xFFDCEBFA),
     good = Color(0xFF2E9E5B),
     medium = Color(0xFFF2B705),
-    useless = Color(0xFFE5484D)
+    useless = Color(0xFFE5484D),
+    ubub = Color(0xFFEFEDE7)
 )
 
 val LvDarkColors: LvColors = LvColors(
@@ -87,5 +89,16 @@ val LvDarkColors: LvColors = LvColors(
     sky = Color(0xFFDCEBFA),
     good = Color(0xFF2E9E5B),
     medium = Color(0xFFF2B705),
-    useless = Color(0xFFE5484D)
+    useless = Color(0xFFE5484D),
+    ubub = Color(0xFF2B2824)
+)
+
+/** html.p8amoled: pure black base in dark mode (--base #000, --card #080808, --line #1c1c1c, --chip #141414, --ink #f2f2f2, --grey #a0a0a0, --soft #777). */
+val LvAmoledColors: LvColors = LvColors(
+    dark = true,
+    base = Color(0xFF000000), card = Color(0xFF080808), ink = Color(0xFFF2F2F2), grey = Color(0xFFA0A0A0), soft = Color(0xFF777777),
+    line = Color(0xFF1C1C1C), ddbg = LvDarkColors.ddbg, chip = Color(0xFF141414), bar = LvDarkColors.bar, tool = LvDarkColors.tool,
+    pill = LvDarkColors.pill, pillText = LvDarkColors.pillText, dotline = LvDarkColors.dotline, gs = LvDarkColors.gs, ms = LvDarkColors.ms, us = LvDarkColors.us,
+    orange = LvDarkColors.orange, peach = LvDarkColors.peach, peachd = LvDarkColors.peachd, sky = LvDarkColors.sky,
+    good = LvDarkColors.good, medium = LvDarkColors.medium, useless = LvDarkColors.useless, ubub = LvDarkColors.ubub
 )

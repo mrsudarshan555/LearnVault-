@@ -27,16 +27,19 @@ object LvIcons {
         val hit = cache[name]
         if (hit != null) return hit
         val parts: List<Pair<String, Boolean>> = LV_ICON_PATHS[name] ?: LV_ICON_PATHS_EXTRA[name] ?: LV_ICON_PATHS.getValue("spark")
+        val box = if (name.startsWith("a20_")) 20f else 24f
         val b = ImageVector.Builder(
             name = name,
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
-            viewportWidth = 24f,
-            viewportHeight = 24f
+            viewportWidth = box,
+            viewportHeight = box
         )
         for (p in parts) {
             val nodes = addPathNodes(p.first)
-            if (p.second) {
+            if (name.startsWith("a20_")) {
+                b.addPath(pathData = nodes, fill = SolidColor(Color.Black))          // the old chat icons are plain filled shapes, no stroke
+            } else if (p.second) {
                 b.addPath(
                     pathData = nodes,
                     fill = SolidColor(Color.Black),

@@ -186,7 +186,7 @@ fun NewCommunitySheet(wait: Int, onDismiss: () -> Unit, onCreated: () -> Unit) {
 
 /** The menu of the Community tab. Projects, Champions and Tools are part 3 and are marked "Soon". */
 @Composable
-fun CommunityDrawer(inCommunities: Boolean, onDismiss: () -> Unit, onCommunities: () -> Unit, onFeed: () -> Unit, onFilter: (String) -> Unit, onMyProfile: () -> Unit, currentFilter: String) {
+fun CommunityDrawer(inCommunities: Boolean, extraTab: String, onExtra: (String) -> Unit, onDismiss: () -> Unit, onCommunities: () -> Unit, onFeed: () -> Unit, onFilter: (String) -> Unit, onMyProfile: () -> Unit, currentFilter: String) {
     val c = LvTheme.colors
     val flt = listOf("all" to "All", "following" to "Following", "discussion" to "Discussions", "question" to "Questions", "poll" to "Polls", "showcase" to "Showcase", "joined" to "My communities", "saved" to "Saved", "mine" to "My posts")
     @Composable
@@ -206,13 +206,13 @@ fun CommunityDrawer(inCommunities: Boolean, onDismiss: () -> Unit, onCommunities
             BasicText("Community", style = LvType.title.copy(fontSize = 22.sp, color = c.ink))
             Spacer(Modifier.height(6.dp))
             BasicText("Browse", style = LvType.small.copy(color = c.grey), modifier = Modifier.padding(start = 6.dp, top = 8.dp))
-            item("c_users", "Communities", inCommunities, false, onCommunities)
-            item("home", "Home feed", !inCommunities, false, onFeed)
-            item("c_proj", "Projects", false, true, {})
-            item("c_cup", "Champions", false, true, {})
-            item("c_tool", "Tools", false, true, {})
+            item("c_users", "Communities", inCommunities && extraTab.isEmpty(), false, onCommunities)
+            item("home", "Home feed", !inCommunities && extraTab.isEmpty(), false, onFeed)
+            item("c_proj", "Projects", extraTab == "proj", false, { onExtra("proj") })
+            item("c_cup", "Champions", extraTab == "champ", false, { onExtra("champ") })
+            item("c_tool", "Tools", extraTab == "tools", false, { onExtra("tools") })
             BasicText("Feed", style = LvType.small.copy(color = c.grey), modifier = Modifier.padding(start = 6.dp, top = 12.dp))
-            for (f in flt) item("", f.second, !inCommunities && currentFilter == f.first, false, { onFilter(f.first) })
+            for (f in flt) item("", f.second, !inCommunities && extraTab.isEmpty() && currentFilter == f.first, false, { onFilter(f.first) })
             BasicText("You", style = LvType.small.copy(color = c.grey), modifier = Modifier.padding(start = 6.dp, top = 12.dp))
             item("c_user", "My profile", false, false, onMyProfile)
         }

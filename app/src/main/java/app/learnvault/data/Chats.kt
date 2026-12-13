@@ -36,6 +36,24 @@ object Chats {
         sp(c).edit().putString(KEY, a.toString()).apply()
     }
 
+    /** For backups: the saved chats exactly as stored. */
+    fun rawJson(c: Context): JSONArray = readRaw(c)
+
+    /** For restore: adds the chats whose id is not here yet. Returns how many were added. */
+    fun mergeRaw(c: Context, extra: JSONArray?): Int {
+        if (extra == null) return 0
+        val a = readRaw(c)
+        val have = HashSet<String>()
+        for (i in 0 until a.length()) a.optJSONObject(i)?.let { have.add(it.optString("id")) }
+        var n = 0
+        for (i in 0 until extra.length()) {
+            val o = extra.optJSONObject(i) ?: continue
+            if (o.optString("id").isNotEmpty() && o.optString("id") !in have) { a.put(o); n++ }
+        }
+        if (n > 0) write(c, a)
+        return n
+    }
+
     fun all(c: Context): List<JSONObject> {
         val a = readRaw(c); val out = ArrayList<JSONObject>(a.length())
         for (i in 0 until a.length()) a.optJSONObject(i)?.let { out.add(it) }

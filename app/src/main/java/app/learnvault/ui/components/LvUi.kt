@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,7 +31,12 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -94,10 +100,10 @@ fun LvCard(
 fun LvCircleButton(
     icon: String,
     onClick: () -> Unit,
-    size: Dp = 40.dp,
+    size: Dp = 44.dp,                       // .circle { width:44px;height:44px }
     tint: Color = LvTheme.colors.ink,
     bg: Color = LvTheme.colors.chip,
-    border: Boolean = true,
+    border: Boolean = false,                // the old .circle has no border, only a soft shadow (0 6px 18px .07)
     description: String? = null
 ) {
     val c = LvTheme.colors
@@ -106,12 +112,12 @@ fun LvCircleButton(
         modifier = Modifier
             .size(size)
             .lvClick(onClick = onClick)
-            .shadow(3.dp, shape, ambientColor = Color(0x0C000000), spotColor = Color(0x0C000000))
+            .shadow(6.dp, shape, ambientColor = Color(0x12000000), spotColor = Color(0x12000000))
             .background(bg, shape)
             .then(if (border) Modifier.border(1.dp, c.line, shape) else Modifier),
         contentAlignment = Alignment.Center
     ) {
-        LvIcon(icon, size = size * 0.45f, tint = tint, contentDescription = description)
+        LvIcon(icon, size = if (size >= 44.dp) 20.dp else size * 0.45f, tint = tint, contentDescription = description)
     }
 }
 
@@ -121,18 +127,17 @@ fun LvTopBar(
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
     serif: Boolean = false,
-    titleSize: Int = 30,
+    titleSize: Int = 28,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     val c = LvTheme.colors
     Row(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(bottom = if (onBack != null) 20.dp else 6.dp),   // page header: margin-bottom 20; tab header (hdr): 6
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (onBack != null) {
             LvCircleButton("back", onBack, description = "Back")
-            Spacer(Modifier.width(2.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
             BasicText(
@@ -150,7 +155,7 @@ fun LvTopBar(
 
 @Composable
 fun LvHeaderButton(icon: String, onClick: () -> Unit, description: String? = null) {
-    LvCircleButton(icon, onClick, size = 40.dp, description = description)
+    LvCircleButton(icon, onClick, size = 44.dp, description = description)
 }
 
 @Composable
@@ -165,11 +170,10 @@ fun LvChip(
     val c = LvTheme.colors
     val shape = RoundedCornerShape(percent = 50)
     var m = modifier
-        .height(36.dp)
-        .shadow(4.dp, shape, ambientColor = Color(0x0D000000), spotColor = Color(0x0D000000))
+        .height(34.dp)                      // padding 9px + line-height 1.25 * 13px
+        .shadow(4.dp, shape, ambientColor = Color(0x0D000000), spotColor = Color(0x0D000000))   // 0 4px 14px .05
         .clip(shape)
-        .background(if (on) c.ink else c.chip, shape)
-        .border(1.dp, if (on) Color.Transparent else c.line, shape)
+        .background(if (on) c.pill else c.chip, shape)   // .chip.dk.on = pill / pilltext, no border
     if (onClick != null) m = m.lvClick(enabled = enabled, onClick = onClick)
     Row(
         modifier = m.padding(horizontal = 16.dp),
@@ -181,7 +185,7 @@ fun LvChip(
         }
         BasicText(
             text,
-            style = LvType.label.copy(fontSize = 13.sp, color = if (on) c.base else c.ink),
+            style = LvType.label.copy(fontSize = 13.sp, color = if (on) c.pillText else c.ink),
             maxLines = 1
         )
     }
@@ -310,62 +314,120 @@ fun platformColor(platform: String?): Color {
 }
 
 @Composable
-fun LvThumb(item: JSONObject, width: Dp = 64.dp, height: Dp = 48.dp) {
+fun LvThumb(item: JSONObject, width: Dp? = null, height: Dp? = null) {
     val c = LvTheme.colors
     val ctx = LocalContext.current
     val raw = item.optString("thumb")
+    val shot = raw.contains("/shots/")
+    val w = width ?: (if (shot) 58.dp else 44.dp)
+    val h = height ?: (if (shot) 78.dp else 44.dp)
     val model: Any? = when {
         raw.isBlank() -> null
-        raw.contains("/shots/") -> {
+        shot -> {
             val id = raw.substringAfterLast('/').substringBefore('.')
             File(Shots.dir(ctx), "$id.jpg").takeIf { it.exists() }
         }
-        raw.startsWith("data:") -> raw
         else -> raw
     }
+    val kind = item.optInt("kind", 0).coerceIn(0, 2)
+    val kindIcon = listOf("vid", "reel", "short")[kind]
     val shape = RoundedCornerShape(12.dp)
-    Box(modifier = Modifier.width(width).height(height).clip(shape).background(c.tool)) {
-        if (model != null) {
-            AsyncImage(
-                model = ImageRequest.Builder(ctx).data(model).crossfade(true).build(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                LvIcon("vid", size = 20.dp, tint = c.grey)
-            }
-        }
-        val p = item.optString("platform")
-        if (p.isNotBlank()) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(4.dp)
-                    .size(18.dp)
-                    .background(platformColor(p), RoundedCornerShape(5.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                BasicText(
-                    (p.firstOrNull() ?: '?').uppercase(),
-                    style = LvType.strong.copy(fontSize = 10.sp, color = if (platformColor(p) == Color(0xFFFFFC00)) Color(0xFF111111) else Color.White)
+    val pl = item.optString("platform").lowercase()
+    val brand: Color? = when {
+        pl.contains("youtube") -> Color(0xFFFF0033)
+        pl.contains("instagram") -> Color(0xFFE1306C)
+        pl.contains("facebook") -> Color(0xFF1877F2)
+        else -> null
+    }
+    Box(modifier = Modifier.size(w, h)) {
+        Box(modifier = Modifier.matchParentSize().clip(shape).background(c.bar)) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LvIcon(kindIcon, size = 18.dp, tint = c.grey) }
+            if (model != null) {
+                AsyncImage(
+                    model = ImageRequest.Builder(ctx).data(model).crossfade(true).build(),
+                    contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
                 )
             }
         }
+        if (brand != null) {
+            Box(
+                modifier = Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).size(18.dp)
+                    .background(brand, RoundedCornerShape(percent = 50)).border(2.dp, c.card, RoundedCornerShape(percent = 50)),
+                contentAlignment = Alignment.Center
+            ) { LvIcon(kindIcon, size = 9.dp, tint = Color.White) }
+        }
+    }
+}
+
+private val BRAND: Map<String, Pair<Color, Color>> = mapOf(
+    "youtube" to (Color(0xFFFF0000) to Color.White), "instagram" to (Color(0xFFE1306C) to Color.White),
+    "facebook" to (Color(0xFF1877F2) to Color.White), "tiktok" to (Color(0xFF111111) to Color.White),
+    "snapchat" to (Color(0xFFFFFC00) to Color(0xFF111111)), "x" to (Color(0xFF111111) to Color.White),
+    "twitter" to (Color(0xFF111111) to Color.White), "linkedin" to (Color(0xFF0A66C2) to Color.White),
+    "whatsapp" to (Color(0xFF25D366) to Color.White), "moj" to (Color(0xFFFF4B4B) to Color.White),
+    "josh" to (Color(0xFFF5A623) to Color.White), "sharechat" to (Color(0xFFF26B26) to Color.White),
+    "phone audio" to (Color(0xFF8F6BD1) to Color.White), "text" to (Color(0xFF7A6F68) to Color.White)
+)
+
+/** platIcon(): the icon of the installed app when there is one (names match like the old page), else the brand colour tile with the first letter. */
+private object AppIconLookup {
+    private var at = 0L
+    private var apps: List<Pair<String, String>> = emptyList()      // (lower-case app name, package)
+    private val bmps = HashMap<String, androidx.compose.ui.graphics.ImageBitmap?>()
+
+    @Synchronized
+    fun find(ctx: Context, platform: String): androidx.compose.ui.graphics.ImageBitmap? {
+        val k = platform.lowercase()
+        val now = System.currentTimeMillis()
+        if (now - at > 60000L) {
+            at = now
+            val out = ArrayList<Pair<String, String>>()
+            try {
+                val arr = app.learnvault.AppLock.installed(ctx.applicationContext)
+                for (i in 0 until arr.length()) { val o = arr.getJSONObject(i); out.add(o.optString("n").lowercase() to o.optString("p")) }
+            } catch (e: Throwable) { }
+            apps = out
+        }
+        var pkg: String? = null
+        for (a in apps) {
+            if (a.first.isNotEmpty() && (a.first == k || (k.length > 2 && a.first.startsWith(k)))) { pkg = a.second; break }
+        }
+        if (pkg == null) return null
+        if (bmps.containsKey(pkg)) return bmps[pkg]
+        val bm = try {
+            val d = ctx.packageManager.getApplicationIcon(pkg)
+            val b = android.graphics.Bitmap.createBitmap(88, 88, android.graphics.Bitmap.Config.ARGB_8888)
+            d.setBounds(0, 0, 88, 88)
+            d.draw(android.graphics.Canvas(b))
+            b.asImageBitmap()
+        } catch (e: Throwable) { null }
+        bmps[pkg] = bm
+        return bm
     }
 }
 
 @Composable
 fun LvPlatformIcon(platform: String, size: Dp = 44.dp) {
-    val color = platformColor(platform)
-    Box(
-        modifier = Modifier.size(size).background(color, RoundedCornerShape((size.value * 0.24f).dp)),
-        contentAlignment = Alignment.Center
-    ) {
+    val ctx = LocalContext.current
+    val icon by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, platform) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AppIconLookup.find(ctx, platform) }
+    }
+    val shape = RoundedCornerShape((size.value * 0.24f).dp)
+    val ic = icon
+    if (ic != null) {
+        androidx.compose.foundation.Image(bitmap = ic, contentDescription = null, modifier = Modifier.size(size).clip(shape))
+        return
+    }
+    val k = platform.lowercase()
+    val brand: Pair<Color, Color> = BRAND[k] ?: run {
+        var hue = 0
+        for (ch in k) hue = (hue * 31 + ch.code) % 360
+        Color.hsl(hue.toFloat(), 0.55f, 0.48f) to Color.White
+    }
+    Box(modifier = Modifier.size(size).background(brand.first, shape), contentAlignment = Alignment.Center) {
         BasicText(
             (platform.firstOrNull() ?: '?').uppercase(),
-            style = LvType.strong.copy(fontSize = (size.value * 0.46f).sp, color = if (color == Color(0xFFFFFC00)) Color(0xFF111111) else Color.White)
+            style = LvType.strong.copy(fontSize = (size.value * 0.46f).sp, fontWeight = FontWeight.Bold, color = brand.second)
         )
     }
 }
@@ -396,8 +458,38 @@ fun LvSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) 
     }
 }
 
+/** The old #toast: a pill (bg --pill, text --pilltext, 13px, padding 10/18) above the bottom bar, fades in 250 ms. Shown by LvToastHost (in LvApp). */
+object ToastState {
+    var msg: String by androidx.compose.runtime.mutableStateOf("")
+    var stamp: Long by androidx.compose.runtime.mutableStateOf(0L)
+}
+
 fun toast(ctx: Context, msg: String) {
-    try { Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show() } catch (e: Exception) { }
+    if (msg.isBlank()) return
+    ToastState.msg = msg
+    ToastState.stamp = System.nanoTime()
+}
+
+@Composable
+fun LvToastHost(modifier: Modifier = Modifier) {
+    val c = LvTheme.colors
+    val stamp = ToastState.stamp
+    var visible by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(stamp) {
+        if (stamp == 0L) return@LaunchedEffect
+        visible = true
+        kotlinx.coroutines.delay(2200)
+        visible = false
+    }
+    val a by androidx.compose.animation.core.animateFloatAsState(if (visible) 1f else 0f, androidx.compose.animation.core.tween(250), label = "toast")
+    if (a > 0.01f) {
+        Box(modifier.fillMaxWidth().padding(bottom = 110.dp), contentAlignment = Alignment.BottomCenter) {
+            Box(
+                Modifier.graphicsLayer { alpha = a; translationY = (1f - a) * 20.dp.toPx() }
+                    .background(c.pill, RoundedCornerShape(percent = 50)).padding(horizontal = 18.dp, vertical = 10.dp)
+            ) { BasicText(ToastState.msg, style = LvType.body.copy(fontSize = 13.sp, color = c.pillText)) }
+        }
+    }
 }
 
 fun openUrl(ctx: Context, url: String) {
