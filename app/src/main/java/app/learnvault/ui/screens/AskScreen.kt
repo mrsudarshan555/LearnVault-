@@ -78,15 +78,12 @@ import androidx.compose.ui.text.withStyle
 import app.learnvault.R
 import android.Manifest
 import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.core.content.ContextCompat
-import app.learnvault.Store
 import app.learnvault.data.LiveTalk
 import app.learnvault.ui.components.lvClick
 import app.learnvault.ui.components.toast
