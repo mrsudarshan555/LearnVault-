@@ -712,7 +712,10 @@ private fun HomeGauge(total: Int, g: Double, msg: String, tracking: Boolean, see
                 layout(constraints.maxWidth, p.height - upPx) { p.placeRelative(-padPx, -upPx) }
             }
     ) {
-        val h = maxWidth * 250f / 360f
+        val bw = maxWidth
+        val h = bw * 250f / 360f
+        val bobF: Float = bob
+        val pulseF: Float = pulse
         Box(Modifier.fillMaxWidth().height(h)) {
             Canvas(
                 Modifier.fillMaxSize().clipToBounds()
@@ -750,8 +753,8 @@ private fun HomeGauge(total: Int, g: Double, msg: String, tracking: Boolean, see
                             }
                             drawPath(path, Color(0xFFF28A34), style = Stroke(6.5f, cap = StrokeCap.Butt))
                         }
-                        drawMarker(GMIN + (gv - GMIN) * e, -2.5f * pulse)
-                        drawRocket(.89f, -3f * bob, 4f * bob)
+                        drawMarker(GMIN + (gv - GMIN) * e, -2.5f * pulseF)
+                        drawRocket(.89f, -3f * bobF, 4f * bobF)
                     }
                 }
                 // the old mask-image on the svg: black to 80%, .5 at 90%, clear at 100%
@@ -770,7 +773,7 @@ private fun HomeGauge(total: Int, g: Double, msg: String, tracking: Boolean, see
             BasicText(
                 msg,
                 style = LvType.small.copy(fontSize = 12.5.sp, color = c.grey, lineHeight = 15.sp, textAlign = TextAlign.Center),
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = h * .64f).padding(horizontal = maxWidth * .20f),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = h * .64f).padding(horizontal = bw * .20f),
                 maxLines = 2
             )
             Row(
