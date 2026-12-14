@@ -213,7 +213,7 @@ fun NoteScreen(onBack: () -> Unit, onPage: (String) -> Unit, onRevise: () -> Uni
         Spacer(Modifier.height(10.dp))
     }
 
-    if (remAsk) RemindSheet(id, title) { remAsk = false }
+    if (remAsk && id != null) RemindSheet(id, title) { remAsk = false }
     if (langAsk) {
         LvSheet({ langAsk = false }) {
             BasicText("Change language to\u2026", style = LvType.strong.copy(fontFamily = LvFonts.serif, fontSize = 24.sp, color = LvTheme.colors.ink))
