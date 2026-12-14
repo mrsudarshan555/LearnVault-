@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.learnvault.DailySummary
@@ -31,103 +32,23 @@ import app.learnvault.data.Repo
 import app.learnvault.ui.components.LvCard
 import app.learnvault.ui.components.LvChip
 import app.learnvault.ui.components.LvInput
+import app.learnvault.ui.components.LvLabel
 import app.learnvault.ui.components.LvPill
 import app.learnvault.ui.components.LvScreen
 import app.learnvault.ui.components.LvSectionTitle
 import app.learnvault.ui.components.LvSwitch
 import app.learnvault.ui.components.LvTopBar
 import app.learnvault.ui.components.toast
+import app.learnvault.ui.theme.LvFonts
 import app.learnvault.ui.theme.LvTheme
 import app.learnvault.ui.theme.LvType
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
 
+/** The focus-today block that used to be the whole Progress page. It now sits under the HTML-style learning report (ProgressPage.kt). */
 @Composable
-fun PlanScreen(onBack: () -> Unit, onPage: (String) -> Unit) {
-    val c = LvTheme.colors
-    val ctx = LocalContext.current
-    val plan = remember { StudyPlan.get(ctx) }
-    LvScreen {
-        LvTopBar(title = "Study plan", onBack = onBack, serif = true, titleSize = 32)
-        BasicText("A plan turns your goal into sessions that ring on time. Each session can name what to study that day.",
-            style = LvType.body.copy(color = c.grey))
-        if (plan == null) {
-            LvCard(modifier = Modifier.padding(top = 14.dp), padding = 18.dp) {
-                BasicText("No plan yet", style = LvType.strong.copy(fontSize = 19.sp, color = c.ink))
-                BasicText("Choose a subject, a start date and daily times.", style = LvType.small.copy(color = c.grey))
-                Spacer(Modifier.height(12.dp))
-                LvPill("Make a plan", { onPage("planform") }, modifier = Modifier.fillMaxWidth())
-            }
-        } else {
-            val sessions = plan.optJSONArray("sessions") ?: JSONArray()
-            LvSectionTitle("${plan.optInt("days")} days from ${plan.optString("start")}")
-            sessions.let {
-                for (i in 0 until it.length()) {
-                    val s = it.optJSONObject(i) ?: continue
-                    LvCard(modifier = Modifier.padding(bottom = 8.dp), padding = 14.dp) {
-                        BasicText(s.optString("subject", "Study"), style = LvType.strong.copy(color = c.ink))
-                        BasicText("${s.optString("from")} to ${s.optString("to")}", style = LvType.small.copy(color = c.grey))
-                    }
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LvChip("New plan", onClick = { onPage("planform") })
-                LvChip("Cancel plan", onClick = {
-                    StudyPlan.cancel(ctx); toast(ctx, "Plan cancelled"); onBack()
-                })
-            }
-        }
-    }
-}
-
-@Composable
-fun PlanFormScreen(onBack: () -> Unit) {
-    val c = LvTheme.colors
-    val ctx = LocalContext.current
-    var subject by remember { mutableStateOf("") }
-    var start by remember { mutableStateOf(java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())) }
-    var days by remember { mutableStateOf("30") }
-    var from by remember { mutableStateOf("18:00") }
-    var to by remember { mutableStateOf("19:00") }
-
-    LvScreen {
-        LvTopBar(title = "New plan", onBack = onBack)
-        BasicText("Keep it small enough to follow. One subject and one daily block is a good start.",
-            style = LvType.body.copy(color = c.grey))
-        LvSectionTitle("Subject")
-        LvInput(subject, { subject = it }, placeholder = "e.g. Polity, Python, Editing")
-        LvSectionTitle("Dates and time")
-        BasicText("Start", style = LvType.small.copy(color = c.grey))
-        LvInput(start, { start = it }, placeholder = "2026-12-11")
-        Spacer(Modifier.height(8.dp))
-        BasicText("How many days", style = LvType.small.copy(color = c.grey))
-        LvInput(days, { days = it }, placeholder = "30")
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Column(Modifier.weight(1f)) {
-                BasicText("From", style = LvType.small.copy(color = c.grey))
-                LvInput(from, { from = it }, placeholder = "18:00")
-            }
-            Column(Modifier.weight(1f)) {
-                BasicText("To", style = LvType.small.copy(color = c.grey))
-                LvInput(to, { to = it }, placeholder = "19:00")
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        LvPill("Save plan", {
-            val n = days.toIntOrNull() ?: 0
-            val session = JSONObject().put("subject", subject.trim().ifBlank { "Study" }).put("from", from.trim()).put("to", to.trim())
-                .put("items", JSONArray())
-            val plan = JSONObject().put("start", start.trim()).put("days", n).put("sessions", JSONArray().put(session))
-            val err = StudyPlan.save(ctx, plan)
-            if (err != null) toast(ctx, err) else { toast(ctx, "Plan saved"); onBack() }
-        }, modifier = Modifier.fillMaxWidth())
-    }
-}
-
-@Composable
-fun ProgressScreen(onBack: () -> Unit) {
+internal fun ProgressFocusBlock() {
     val c = LvTheme.colors
     val ctx = LocalContext.current
     val items by ItemsRepo.items.collectAsState()
@@ -144,8 +65,8 @@ fun ProgressScreen(onBack: () -> Unit) {
             java.util.TimeZone.getDefault()
         )
     }
-    LvScreen {
-        LvTopBar(title = "Progress", onBack = onBack, serif = true, titleSize = 32)
+    Column(Modifier.fillMaxWidth()) {
+        LvSectionTitle("Focus today")
         LvCard(padding = 18.dp) {
             Row(verticalAlignment = Alignment.Bottom) {
                 BasicText("${counts.optInt("focus")}", style = LvType.title.copy(fontSize = 44.sp, color = c.ink))
@@ -213,51 +134,124 @@ private fun StatCard(name: String, value: String, color: androidx.compose.ui.gra
 }
 
 @Composable
-fun DsumScreen(onBack: () -> Unit) {
+internal fun DsTile(label: String, value: String, sub: String, modifier: Modifier) {
+    val c = LvTheme.colors
+    LvCard(modifier = modifier, padding = 14.dp) {
+        BasicText(label, style = LvType.small.copy(fontSize = 12.sp, color = c.grey))
+        BasicText(value, modifier = Modifier.padding(top = 6.dp), style = TextStyle(fontFamily = LvFonts.serif, fontSize = 32.sp, lineHeight = 35.sp, color = c.ink))
+        BasicText(sub, style = LvType.small.copy(fontSize = 11.sp, color = c.grey))
+    }
+}
+
+private fun dsMin(m: Int): String { val h = m / 60; val r = m % 60; return if (h > 0) "${h}h" + (if (r > 0) " ${r}m" else "") else "$r min" }
+
+/** Daily summary page, copy of the HTML PGS.dsum (index.html 3757): the day in numbers first, then the evening settings. */
+@Composable
+fun DsumScreen(onBack: () -> Unit, onPage: (String) -> Unit = {}) {
     val c = LvTheme.colors
     val ctx = LocalContext.current
-    val st = remember { DailySummary.status(ctx) }
+    var rev by remember { mutableStateOf(0) }
+    val st = remember(rev) { DailySummary.status(ctx) }
+    val d = remember(rev) { DailySummary.counts(ctx) }
     var on by remember { mutableStateOf(st.optBoolean("on")) }
     var time by remember { mutableStateOf(st.optString("time", "21:00")) }
-    var target by remember { mutableStateOf(st.optInt("target", 60).toString()) }
+    var target by remember { mutableStateOf(st.optInt("target", 60)) }
+    var empty by remember { mutableStateOf(st.optBoolean("empty")) }
     var ai by remember { mutableStateOf(st.optBoolean("ai")) }
+    val state by Repo.state.collectAsState()
+    val today = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
+    var todayNotes = 0; var firstTag = ""
+    for (i in 0 until state.notes.length()) {
+        val n = state.notes.optJSONObject(i) ?: continue
+        if (n.optLong("t") >= today) { if (todayNotes == 0) firstTag = n.optJSONArray("tags")?.optString(0) ?: ""; todayNotes++ }
+    }
+    val videos = d.optInt("videos")
+    val memLine = if (todayNotes > 0) "Today: $todayNotes note" + (if (todayNotes > 1) "s" else "") + " on #" + firstTag.ifBlank { "notes" } + "."
+        else if (videos > 0) "Today: $videos video" + (if (videos > 1) "s" else "") + " saved, no own note yet." else ""
+    val dateText = java.text.SimpleDateFormat("EEEE, d MMMM", java.util.Locale.ENGLISH).format(java.util.Date())
+    val nextText = if (st.optBoolean("on") && st.optLong("next_at") > 0L) {
+        val t = st.optLong("next_at")
+        " Next: " + java.text.SimpleDateFormat("EEE", java.util.Locale.ENGLISH).format(java.util.Date(t)) + " " +
+            java.text.SimpleDateFormat("h:mm a", java.util.Locale.ENGLISH).format(java.util.Date(t)) + "."
+    } else ""
+    val hint = LvType.small.copy(fontSize = 12.5.sp, lineHeight = 18.sp, color = c.grey)
 
     LvScreen {
-        LvTopBar(title = "Daily summary", onBack = onBack)
-        BasicText("One short recap each evening: focus minutes, notes, videos and quiz. No note text is sent.",
-            style = LvType.body.copy(color = c.grey))
-        LvCard(modifier = Modifier.padding(top = 12.dp), padding = 14.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    BasicText("Evening summary", style = LvType.label.copy(color = c.ink))
-                    BasicText("At $time", style = LvType.small.copy(color = c.grey))
-                }
-                LvSwitch(on = on, onChange = { on = it })
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    BasicText("Warm AI line", style = LvType.label.copy(color = c.ink))
-                    BasicText("One sentence about the best thing today.", style = LvType.small.copy(color = c.grey))
-                }
-                LvSwitch(on = ai, onChange = { ai = it })
-            }
+        LvTopBar(title = "Daily summary", onBack = onBack, serif = true)
+        LvCard(modifier = Modifier.padding(bottom = 12.dp), padding = 16.dp) {
+            BasicText("Your day today", style = TextStyle(fontFamily = LvFonts.serif, fontSize = 19.sp, color = c.ink))
+            BasicText("$dateText. Everything here is counted on this phone.", modifier = Modifier.padding(top = 6.dp), style = hint)
         }
-        LvSectionTitle("Time and target")
-        BasicText("Summary time", style = LvType.small.copy(color = c.grey))
-        LvInput(time, { time = it }, placeholder = "21:00")
-        Spacer(Modifier.height(8.dp))
-        BasicText("Daily focus target (minutes)", style = LvType.small.copy(color = c.grey))
-        LvInput(target, { target = it }, placeholder = "60")
-        Spacer(Modifier.height(14.dp))
-        LvPill("Save", {
-            val err = DailySummary.save(ctx, JSONObject().put("on", on).put("time", time.trim())
-                .put("empty", false).put("ai", ai).put("target", target.toIntOrNull() ?: 60).toString())
-            if (err != null) toast(ctx, err.take(160)) else toast(ctx, "Summary saved")
-        }, modifier = Modifier.fillMaxWidth())
         if (st.optString("ai_line").isNotBlank()) {
-            LvSectionTitle("Today")
-            BasicText(st.optString("ai_line"), style = LvType.body.copy(color = c.ink))
+            LvCard(modifier = Modifier.padding(bottom = 12.dp), padding = 14.dp) { BasicText(st.optString("ai_line"), style = LvType.body.copy(fontSize = 14.sp, lineHeight = 21.sp, color = c.ink)) }
+        }
+        if (memLine.isNotBlank()) {
+            LvCard(modifier = Modifier.padding(bottom = 12.dp), padding = 14.dp) { BasicText(memLine, style = LvType.body.copy(fontSize = 13.5.sp, lineHeight = 20.sp, color = c.ink)) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            DsTile("Focus", dsMin(d.optInt("focus")), d.optInt("pct").toString() + "% of your " + dsMin(d.optInt("target", 60)) + " goal", Modifier.weight(1f))
+            DsTile("Notes made", d.optInt("notes").toString(), "your own notes today", Modifier.weight(1f))
+        }
+        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            DsTile("Videos and reels", videos.toString(), "counted today", Modifier.weight(1f))
+            DsTile("Revise", d.optInt("right").toString() + " / " + d.optInt("answered"), "answered right", Modifier.weight(1f))
+        }
+        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val sk = d.optInt("streak")
+            DsTile("Streak", sk.toString() + (if (sk == 1) " day" else " days"), "in a row, something done", Modifier.weight(1f))
+            DsTile("Tomorrow", d.optInt("due_tomorrow").toString(), "quiz questions to revise", Modifier.weight(1f))
+        }
+        if (d.optInt("due_tomorrow") > 0) LvChip("Revise now", onClick = { onPage("rev") }, on = true, modifier = Modifier.padding(top = 12.dp))
+
+        BasicText("Every evening", modifier = Modifier.padding(top = 18.dp, bottom = 8.dp), style = LvType.small.copy(fontSize = 12.sp, color = c.grey))
+        LvCard(padding = 16.dp) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                BasicText("Evening summary", style = LvType.strong.copy(fontSize = 15.sp, color = c.ink))
+                LvChip(if (on) "On" else "Off", onClick = { on = !on }, on = on)
+            }
+            BasicText("A short notification at the time you choose. Tap it to open this page.$nextText", modifier = Modifier.padding(top = 6.dp), style = hint)
+            LvLabel("Time")
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BasicText("Send at", style = LvType.small.copy(color = c.grey))
+                LvChip(time, onClick = {
+                    val hh = time.substringBefore(":").toIntOrNull() ?: 21; val mm = time.substringAfter(":", "0").toIntOrNull() ?: 0
+                    android.app.TimePickerDialog(ctx, { _, h, m -> time = String.format(java.util.Locale.US, "%02d:%02d", h, m) }, hh, mm, false).show()
+                })
+            }
+            LvLabel("Daily focus goal")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(30, 60, 90).forEach { m -> LvChip(dsMin(m), onClick = { target = m }, on = target == m) }
+            }
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(120, 180).forEach { m -> LvChip(dsMin(m), onClick = { target = m }, on = target == m) }
+            }
+            BasicText("The goal % in the summary is your focus minutes divided by this.", modifier = Modifier.padding(top = 6.dp), style = hint)
+            LvLabel("If nothing was done today")
+            LvChip(if (empty) "Still send it" else "Do not send", onClick = { empty = !empty }, on = empty)
+            LvLabel("One line from the AI")
+            LvChip(if (ai) "On" else "Off", onClick = { ai = !ai }, on = ai)
+            BasicText("A short line about the best thing you did today. Only the numbers are sent, no notes and no goal text. It uses one AI call a day. Without it, or with no internet, you still get the full summary.",
+                modifier = Modifier.padding(top = 6.dp), style = hint)
+            if (on && !st.optBoolean("notif", true)) {
+                BasicText("Notifications are off for LearnVault in the phone Settings. You can still open this page from here.", modifier = Modifier.padding(top = 10.dp), style = hint)
+            }
+            if (on && !st.optBoolean("exact", true)) {
+                LvChip("Allow exact alarms", onClick = { onPage("alarmperm") }, modifier = Modifier.padding(top = 8.dp))
+            }
+            Spacer(Modifier.height(16.dp))
+            LvPill("Save", {
+                if (time.isBlank()) toast(ctx, "Choose the time")
+                else {
+                    val err = DailySummary.save(ctx, JSONObject().put("on", on).put("time", time.trim())
+                        .put("empty", empty).put("ai", ai).put("target", target).toString())
+                    if (err != null) toast(ctx, err.take(160)) else { toast(ctx, if (on) "Daily summary is on" else "Daily summary is off"); rev++ }
+                }
+            }, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(10.dp))
+            LvChip("Show the notification now", onClick = {
+                val r = try { DailySummary.preview(ctx) } catch (e: Throwable) { "err" }
+                toast(ctx, if (r == null) "Sent. Look at your notifications" else r.take(120))
+            })
         }
     }
 }

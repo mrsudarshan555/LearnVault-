@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HTML plus menu "Share screen" icon (index.html line 3044): rect 2.5,4.5 19x13 r2.5 + arrow up + stand -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FF000000" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M5,4.5 L19,4.5 A2.5,2.5 0 0 1 21.5,7 L21.5,15 A2.5,2.5 0 0 1 19,17.5 L5,17.5 A2.5,2.5 0 0 1 2.5,15 L2.5,7 A2.5,2.5 0 0 1 5,4.5 Z" />
+    <path android:strokeColor="#FF000000" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M12,14 L12,8 M9,11 L12,8 L15,11 M8,21 L16,21" />
+</vector>

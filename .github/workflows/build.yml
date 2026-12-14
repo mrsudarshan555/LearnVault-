@@ -42,6 +42,15 @@ jobs:
           grep -q "object CommunityApi" app/src/main/kotlin/app/learnvault/data/CommunityApi.kt
           echo "CommunityApi source found."
 
+      - name: Get Instrument Serif (the heading and name font of the old page)
+        run: |
+          mkdir -p app/src/main/assets/fonts
+          if [ ! -s app/src/main/assets/fonts/InstrumentSerif-Regular.ttf ]; then
+            curl -fsSL -o app/src/main/assets/fonts/InstrumentSerif-Regular.ttf \
+              https://github.com/google/fonts/raw/main/ofl/instrumentserif/InstrumentSerif-Regular.ttf \
+              || { echo "font download failed - the app falls back to Noto Serif"; rm -f app/src/main/assets/fonts/InstrumentSerif-Regular.ttf; }
+          fi
+
       - name: Kotlin unit tests (SRS, streak, tags, state)
         run: gradle testDebugUnitTest --no-daemon
 

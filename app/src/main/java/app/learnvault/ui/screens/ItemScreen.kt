@@ -5,11 +5,19 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -82,6 +90,90 @@ fun ItemScreen(onPage: (String) -> Unit, onBack: () -> Unit) {
             BasicText("This item was removed.", style = LvType.small.copy(color = LvTheme.colors.grey))
         }
         return
+    }
+
+    var editBusy by remember(id) { mutableStateOf(false) }
+    var undo by remember(id) { mutableStateOf<JSONObject?>(null) }
+    var langAsk by remember(id) { mutableStateOf(false) }
+    var remAsk by remember(id) { mutableStateOf(false) }
+    var changeAsk by remember(id) { mutableStateOf(false) }
+    var changeText by remember(id) { mutableStateOf("") }
+    var quizBusy by remember(id) { mutableStateOf(false) }
+
+    /** Snapshot of the editable fields, the same keys HTML editRun() sends and Undo restores. */
+    fun snap(): JSONObject = JSONObject()
+        .put("title", item.optString("title"))
+        .put("summary", item.optString("summary"))
+        .put("points", item.optJSONArray("points") ?: JSONArray())
+        .put("terms", item.optJSONArray("terms") ?: JSONArray())
+
+    /** HTML editRun() for a video note: the AI rewrites title, summary, points and terms; Undo brings the old text back. */
+    fun runEdit(instr: String) {
+        if (editBusy) return
+        val store = app.learnvault.Store(ctx)
+        if (store.key.isBlank()) { toast(ctx, "Add your Gemini key in Settings first"); return }
+        if (item.optString("summary").isBlank()) { toast(ctx, "This note is not written yet"); return }
+        editBusy = true; toast(ctx, "Working on it…")
+        val payload = snap()
+        Thread {
+            val r = try { Ai.editNote(store.key, store.lang, payload, instr) } catch (e: Throwable) { Ai.Result(null, "format") }
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                editBusy = false
+                val d = r.data
+                if (d == null) {
+                    toast(ctx, when (r.error) { "key" -> "Could not reach the server. Try again."; "network" -> "No internet. Try again."; else -> "Could not change it. Try again." })
+                    return@post
+                }
+                val f = JSONObject()
+                if (d.optString("title").isNotBlank()) f.put("title", d.optString("title").take(120))
+                if (d.optString("summary").isNotBlank()) f.put("summary", d.optString("summary"))
+                d.optJSONArray("points")?.let { a ->
+                    val o = JSONArray(); for (i in 0 until a.length()) o.put(a.optString(i)); f.put("points", o)
+                }
+                d.optJSONArray("terms")?.let { a ->
+                    val o = JSONArray()
+                    for (i in 0 until a.length()) {
+                        val z = a.optJSONObject(i) ?: continue
+                        if (z.optString("w").isBlank()) continue
+                        o.put(JSONObject().put("w", z.optString("w")).put("m", z.optString("m")))
+                    }
+                    f.put("terms", o)
+                }
+                if (f.length() == 0) { toast(ctx, "Could not read the change"); return@post }
+                undo = payload
+                ItemsRepo.update(id, f.put("edited", 1))
+                toast(ctx, "Done \u00B7 tap Undo to go back")
+            }
+        }.start()
+    }
+
+    /** HTML eqz: make quiz questions from this note. */
+    fun quizNow() {
+        if (quizBusy) return
+        val text = item.optString("title") + "\n\n" + item.optString("summary") + "\n\n" +
+            (item.optJSONArray("points")?.let { a -> (0 until a.length()).joinToString("\n") { a.optString(it) } } ?: "")
+        if (text.trim().length < 80) { toast(ctx, "This needs a longer note or a video note first"); return }
+        quizBusy = true
+        val t = item.optString("title").ifBlank { item.optString("platform") }
+        val st = app.learnvault.data.AiJobs.quiz(ctx, id, t, text) { data, err ->
+            quizBusy = false
+            if (err != null || data == null) {
+                toast(ctx, when (err) { "key" -> "Could not reach the server. Try again."; "network" -> "No internet. Try again."; else -> "Could not make the quiz. Try again." })
+                return@quiz
+            }
+            var added = 0
+            Repo.update { cur ->
+                val (ns, n) = app.learnvault.data.QuizRepo.mergeQuiz(cur, id, t, "item", data)
+                added = n
+                ns
+            }
+            if (added > 0) { toast(ctx, "$added questions ready"); onPage("rev") }
+            else toast(ctx, "No new questions came back. Try again.")
+        }
+        if (st != "ok") {
+            quizBusy = false
+            toast(ctx, if (st == "nokey") "Add your Gemini key in Settings first" else "Wi-Fi only is on. Connect to Wi-Fi first")
+        }
     }
 
     fun beginEdit() {
@@ -172,6 +264,30 @@ fun ItemScreen(onPage: (String) -> Unit, onBack: () -> Unit) {
             )
         } else {
             DocView(item, state.lang, state.cfgString("fmt", "PDF"), Modifier.padding(top = 18.dp))
+            // HTML .edbar (index.html 2748): AI edit chips for a video note
+            Row(
+                Modifier.fillMaxWidth().padding(top = 12.dp).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                VoiceEditChip { runEdit(it) }
+                LvChip("Shorter", onClick = { runEdit("Make it shorter and tighter") }, on = true)
+                LvChip("Simpler", onClick = { runEdit("Explain it in simpler words") }, on = true)
+                LvChip("More detail", onClick = { runEdit("Add more detail and one clear example") }, on = true)
+                LvChip("Step by step", onClick = { runEdit("Turn the key points into a short step-by-step list") }, on = true)
+                LvChip("Change language", onClick = { langAsk = true }, on = true)
+                LvChip("Tell what to change\u2026", onClick = { changeAsk = true }, on = true)
+                LvChip("Remind me", onClick = { remAsk = true }, on = true)
+                if (undo != null) LvChip("Undo", onClick = {
+                    undo?.let { u ->
+                        ItemsRepo.update(id, JSONObject().put("title", u.optString("title")).put("summary", u.optString("summary"))
+                            .put("points", u.optJSONArray("points") ?: JSONArray()).put("terms", u.optJSONArray("terms") ?: JSONArray()))
+                        undo = null
+                    }
+                }, on = true)
+                LvChip("Quiz me", onClick = { quizNow() }, on = true)
+            }
+            TrickCard(item)
+            SkillCard(item)
         }
 
         TranscriptCard(item, onOpen = { onPage("trp") })
@@ -236,6 +352,33 @@ fun ItemScreen(onPage: (String) -> Unit, onBack: () -> Unit) {
         Spacer(Modifier.height(10.dp))
     }
 
+    if (remAsk) RemindSheet(id, item.optString("title")) { remAsk = false }
+    if (langAsk) {
+        LvSheet({ langAsk = false }) {
+            BasicText("Change language to\u2026", style = LvType.strong.copy(fontFamily = LvFonts.serif, fontSize = 24.sp, color = LvTheme.colors.ink))
+            Column(Modifier.padding(top = 10.dp).heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                LANGS.filter { it.first != "Auto" }.forEach { (code, label) ->
+                    BasicText(label + (if (label != code) "  \u00B7  $code" else ""), modifier = Modifier.fillMaxWidth().lvClick {
+                        langAsk = false; runEdit("Translate this note into $label and keep the meaning exactly.")
+                    }.padding(vertical = 12.dp), style = LvType.body.copy(fontSize = 15.sp, color = LvTheme.colors.ink))
+                }
+            }
+            LvPill("Cancel", { langAsk = false }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), secondary = true)
+        }
+    }
+    if (changeAsk) {
+        LvSheet({ changeAsk = false }) {
+            BasicText("What should change?", style = LvType.strong.copy(fontFamily = LvFonts.serif, fontSize = 24.sp, color = LvTheme.colors.ink))
+            BasicText("Say it your way, in Hindi, Hinglish or English. For example: \u201Cisko 5 lines mein karo\u201D, \u201Cexamples add karo\u201D.",
+                style = LvType.small.copy(fontSize = 13.5.sp, lineHeight = 20.sp, color = LvTheme.colors.grey), modifier = Modifier.padding(top = 8.dp, bottom = 12.dp))
+            LvInput(changeText, { changeText = it.take(300) }, singleLine = false, maxLines = 4, minHeight = 80.dp)
+            LvPill("Change it", {
+                val t = changeText.trim()
+                if (t.isNotEmpty()) { changeAsk = false; changeText = ""; runEdit(t) }
+            }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+            LvPill("Cancel", { changeAsk = false }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), secondary = true)
+        }
+    }
     if (removeAsk) {
         LvSheet({ removeAsk = false }) {
             BasicText("Remove this item?", style = LvType.strong.copy(fontFamily = LvFonts.serif, fontSize = 24.sp, color = LvTheme.colors.ink))
@@ -255,7 +398,7 @@ fun ItemScreen(onPage: (String) -> Unit, onBack: () -> Unit) {
 }
 
 @Composable
-private fun DocView(x: JSONObject, lang: String, chosen: String, modifier: Modifier = Modifier) {
+internal fun DocView(x: JSONObject, lang: String, chosen: String, modifier: Modifier = Modifier) {
     val c = LvTheme.colors
     val H = ExportDocs.head(lang)
     val title = x.optString("title").ifBlank { x.optString("platform") }
@@ -304,87 +447,174 @@ private fun DocView(x: JSONObject, lang: String, chosen: String, modifier: Modif
             }
         }
         if (x.optString("url").isNotBlank()) sb.append("\n").append(H.src).append(": ").append(x.optString("url"))
-        LvCard(modifier = modifier.fillMaxWidth(), padding = 16.dp) {
-            BasicText(sb.toString().trim(), style = LvType.small.copy(fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, color = c.ink, lineHeight = 19.sp))
-        }
+        TextFileView(sb.toString().trim(), chosen == "Markdown", modifier)
         return
     }
 
     val web = chosen == "Article"
-    LvCard(modifier = modifier.fillMaxWidth(), padding = 18.dp) {
-        if (web) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 12.dp)) {
-                Box(Modifier.size(8.dp).clip(RoundedCornerShape(percent = 50)).background(Color(0xFFE5484D)))
-                Spacer(Modifier.size(5.dp))
-                Box(Modifier.size(8.dp).clip(RoundedCornerShape(percent = 50)).background(Color(0xFFF2B705)))
-                Spacer(Modifier.size(5.dp))
-                Box(Modifier.size(8.dp).clip(RoundedCornerShape(percent = 50)).background(Color(0xFF2E9E5B)))
-                BasicText("  notes.html", style = LvType.small.copy(fontSize = 10.sp, color = c.grey))
-            }
-        }
-        BasicText(title, style = LvType.strong.copy(fontFamily = LvFonts.serif, fontSize = if (web) 22.sp else 17.sp, color = c.ink))
-        BasicText(meta, style = LvType.small.copy(fontSize = 11.sp, color = c.grey), modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+    val paper = !web   // HTML .v3paper: white sheet with an orange bar on top
+    val ink = if (web) Color(0xFF2A2622) else Color(0xFF1C1B1A)
+    val grey = Color(0xFF6B6760)
+    val fs = if (web) 12.5.sp else 11.5.sp
+    val lh = if (web) 19.sp else 17.sp
+    DocBox(modifier, web) {
+        BasicText(title, style = LvType.strong.copy(fontFamily = LvFonts.serif, fontSize = if (web) 19.sp else 16.sp, color = ink))
+        BasicText(meta, style = LvType.small.copy(fontSize = 11.sp, color = grey), modifier = Modifier.padding(top = 2.dp, bottom = 4.dp))
 
         if (pars.isNotEmpty()) {
-            Head(H.sum)
-            pars.forEach { p -> BasicText(p, style = LvType.body.copy(fontSize = 15.sp, color = c.ink, lineHeight = 23.sp), modifier = Modifier.padding(bottom = 10.dp)) }
+            Head(H.sum, paper, web)
+            pars.forEach { p -> BasicText(p, style = LvType.body.copy(fontSize = fs, color = ink, lineHeight = lh), modifier = Modifier.padding(bottom = 10.dp)) }
         }
         if (pts != null && pts.length() > 0) {
-            Head(H.pts)
+            Head(H.pts, paper, web)
             for (i in 0 until pts.length()) {
                 Row(Modifier.padding(bottom = 6.dp)) {
-                    BasicText("•  ", style = LvType.body.copy(fontSize = 15.sp, color = c.ink))
-                    BasicText(pts.optString(i), style = LvType.body.copy(fontSize = 15.sp, color = c.ink, lineHeight = 22.sp))
+                    BasicText("•  ", style = LvType.body.copy(fontSize = fs, color = ink))
+                    BasicText(pts.optString(i), style = LvType.body.copy(fontSize = fs, color = ink, lineHeight = lh))
                 }
             }
         }
         if (sections != null && sections.length() > 0) {
-            Head(x.optString("sh").ifBlank { H.sum })
+            Head(x.optString("sh").ifBlank { H.sum }, paper, web)
             for (i in 0 until sections.length()) {
                 val z = sections.optJSONObject(i) ?: continue
                 if (z.optString("h").isNotBlank()) {
-                    BasicText(z.optString("h"), style = LvType.strong.copy(fontSize = 15.sp, color = c.ink), modifier = Modifier.padding(top = 4.dp, bottom = 3.dp))
+                    BasicText(z.optString("h"), style = LvType.strong.copy(fontSize = fs, color = ink), modifier = Modifier.padding(top = 4.dp, bottom = 3.dp))
                 }
                 z.optString("p").split(Regex("\n{2,}")).map { it.trim() }.filter { it.isNotBlank() }.forEach { p ->
-                    BasicText(p, style = LvType.body.copy(fontSize = 15.sp, color = c.ink, lineHeight = 23.sp), modifier = Modifier.padding(bottom = 8.dp))
+                    BasicText(p, style = LvType.body.copy(fontSize = fs, color = ink, lineHeight = lh), modifier = Modifier.padding(bottom = 8.dp))
                 }
             }
         }
         if (terms != null && terms.length() > 0) {
-            Head(H.terms)
+            Head(H.terms, paper, web)
             for (i in 0 until terms.length()) {
                 val z = terms.optJSONObject(i) ?: continue
                 BasicText(
-                    z.optString("w") + (if (z.optString("m").isNotBlank()) " — " + z.optString("m") else ""),
-                    style = LvType.body.copy(fontSize = 15.sp, color = c.ink, lineHeight = 22.sp),
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)) { append(z.optString("w")) }
+                        if (z.optString("m").isNotBlank()) append(" — " + z.optString("m"))
+                    },
+                    style = LvType.body.copy(fontSize = fs, color = ink, lineHeight = lh),
                     modifier = Modifier.padding(bottom = 5.dp)
                 )
             }
         }
         if (todo != null && todo.length() > 0) {
-            Head(x.optString("th").ifBlank { H.pts })
+            Head(x.optString("th").ifBlank { H.pts }, paper, web)
             for (i in 0 until todo.length()) {
-                BasicText("☐  " + todo.optString(i), style = LvType.body.copy(fontSize = 15.sp, color = c.ink), modifier = Modifier.padding(bottom = 5.dp))
+                BasicText("☐  " + todo.optString(i), style = LvType.body.copy(fontSize = fs, color = ink), modifier = Modifier.padding(bottom = 5.dp))
             }
         }
         if (x.optString("url").isNotBlank()) {
-            BasicText("${H.src}: ${x.optString("url")}", style = LvType.small.copy(fontSize = 11.sp, color = c.grey), modifier = Modifier.padding(top = 12.dp))
+            BasicText("${H.src}: ${x.optString("url")}", style = LvType.small.copy(fontSize = if (paper) 10.5.sp else 11.sp, color = grey), modifier = Modifier.padding(top = 12.dp))
         }
-        BasicText(
-            "LearnVault · ${H.page} 1 ${H.of} 1",
-            style = LvType.small.copy(fontSize = 10.sp, color = c.grey),
-            modifier = Modifier.padding(top = 12.dp)
-        )
+        if (!web) {
+            if (paper) Box(Modifier.padding(top = 16.dp).fillMaxWidth().height(1.dp).background(Color(0xFFDDDDDD)))
+            BasicText(
+                "LearnVault · ${H.page} 1 ${H.of} 1",
+                style = LvType.small.copy(fontSize = 9.5.sp, color = Color(0xFF8A857D), textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+                modifier = Modifier.padding(top = if (paper) 6.dp else 12.dp).fillMaxWidth()
+            )
+        }
     }
 }
 
 @Composable
-private fun Head(text: String) {
+private fun DocBox(modifier: Modifier, web: Boolean, content: @Composable () -> Unit) {
+    if (web) {
+        // HTML .v3web: a small browser window with a cream page
+        val sh = RoundedCornerShape(12.dp)
+        Column(modifier.fillMaxWidth().shadow(10.dp, sh, ambientColor = Color(0x2E000000), spotColor = Color(0x2E000000)).clip(sh).background(Color.White)) {
+            Row(Modifier.fillMaxWidth().background(Color(0xFFECE8E3)).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                for (i in 0 until 3) { Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFC9C3BB))); Spacer(Modifier.width(5.dp)) }
+                Spacer(Modifier.width(3.dp))
+                Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White).padding(horizontal = 10.dp, vertical = 2.dp)) {
+                    BasicText("notes.html", style = LvType.small.copy(fontSize = 10.sp, color = Color(0xFF6B6760)), maxLines = 1)
+                }
+            }
+            Column(Modifier.fillMaxWidth().background(Color(0xFFFBF5EC)).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 18.dp)) { content() }
+        }
+        return
+    }
+    val sh = RoundedCornerShape(6.dp)
+    Box(modifier.fillMaxWidth().shadow(10.dp, sh, ambientColor = Color(0x2E000000), spotColor = Color(0x2E000000)).clip(sh).background(Color.White)) {
+        Box(Modifier.fillMaxWidth().height(5.dp).background(Color(0xFFE8772E)))
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 14.dp)) { content() }
+    }
+}
+
+@Composable
+private fun Head(text: String, paper: Boolean = false, web: Boolean = false) {
+    if (web) {
+        BasicText(text, style = LvType.strong.copy(fontSize = 14.sp, color = Color(0xFFC25A14)), modifier = Modifier.padding(top = 12.dp, bottom = 3.dp))
+        return
+    }
+    if (paper) {
+        Column(Modifier.padding(top = 14.dp, bottom = 3.dp).fillMaxWidth()) {
+            BasicText(text, style = LvType.strong.copy(fontSize = 12.5.sp, color = Color(0xFFC25A14)), modifier = Modifier.padding(bottom = 3.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFEADFD6)))
+        }
+        Spacer(Modifier.height(3.dp))
+        return
+    }
     BasicText(
         text,
         style = LvType.strong.copy(fontFamily = LvFonts.serif, fontSize = 17.sp, color = LvTheme.colors.ink),
         modifier = Modifier.padding(top = 8.dp, bottom = 6.dp)
     )
+}
+
+/** Markdown: dark editor window. Plain text: white text file. Same text the export writes. */
+@Composable
+private fun TextFileView(text: String, markdown: Boolean, modifier: Modifier) {
+    val sh = RoundedCornerShape(14.dp)
+    val bg = if (markdown) Color(0xFF1E1E1E) else Color.White
+    val fg = if (markdown) Color(0xFFE8E6E1) else Color(0xFF222222)
+    val bar = if (markdown) Color(0xFF2A2A2A) else Color(0xFFF1EEEA)
+    val dot = if (markdown) Color(0xFF5A5A5A) else Color(0xFFC9C3BB)
+    var m = modifier.fillMaxWidth().shadow(10.dp, sh, ambientColor = Color(0x2E000000), spotColor = Color(0x2E000000)).clip(sh).background(bg)
+    if (!markdown) m = m.border(1.dp, Color(0xFFDDDDDD), sh)
+    Column(m) {
+        Row(Modifier.fillMaxWidth().background(bar).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            for (i in 0 until 3) { Box(Modifier.size(8.dp).clip(CircleShape).background(dot)); Spacer(Modifier.width(5.dp)) }
+            BasicText("  " + (if (markdown) "notes.md" else "notes.txt"), style = LvType.small.copy(fontSize = 10.sp, color = Color(0xFF9A958D)))
+        }
+        val ann = remember(text, markdown) { if (markdown) mdColored(text) else androidx.compose.ui.text.AnnotatedString(text) }
+        androidx.compose.foundation.text.selection.SelectionContainer {
+            BasicText(ann, style = LvType.small.copy(fontFamily = FontFamily.Monospace, fontSize = 11.5.sp, lineHeight = 18.sp, color = fg), modifier = Modifier.padding(14.dp).fillMaxWidth())
+        }
+    }
+}
+
+private fun mdColored(t: String): androidx.compose.ui.text.AnnotatedString {
+    val orange = Color(0xFFFFA860)
+    val dim = Color(0xFF8A857D)
+    return androidx.compose.ui.text.buildAnnotatedString {
+        val lines = t.split("\n")
+        lines.forEachIndexed { li, line ->
+            when {
+                line.startsWith("#") -> withStyle(androidx.compose.ui.text.SpanStyle(color = orange, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)) { append(line) }
+                line.length > 2 && line.startsWith("_") && line.endsWith("_") -> withStyle(androidx.compose.ui.text.SpanStyle(color = dim, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)) { append(line) }
+                else -> {
+                    var rest = line
+                    if (rest.startsWith("- ")) { withStyle(androidx.compose.ui.text.SpanStyle(color = orange)) { append("- ") }; rest = rest.substring(2) }
+                    var i = 0
+                    while (i < rest.length) {
+                        val a = rest.indexOf("**", i)
+                        val b = if (a >= 0) rest.indexOf("**", a + 2) else -1
+                        if (a < 0 || b < 0) { append(rest.substring(i)); break }
+                        append(rest.substring(i, a))
+                        withStyle(androidx.compose.ui.text.SpanStyle(color = dim)) { append("**") }
+                        withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)) { append(rest.substring(a + 2, b)) }
+                        withStyle(androidx.compose.ui.text.SpanStyle(color = dim)) { append("**") }
+                        i = b + 2
+                    }
+                }
+            }
+            if (li < lines.size - 1) append("\n")
+        }
+    }
 }
 
 @Composable

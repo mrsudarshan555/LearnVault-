@@ -53,7 +53,20 @@ object LvFonts {
     )
     // The old page asked Google Fonts for Instrument Serif and fell back to Georgia/serif. There is no bundled copy of it,
     // so the bundled Noto Serif (also used for the PDFs) stands in. See BUILD_NOTES.md.
-    val serif: FontFamily = FontFamily(Font(R.font.noto_serif_regular, FontWeight.Normal))
+    private val noto: FontFamily = FontFamily(Font(R.font.noto_serif_regular, FontWeight.Normal))
+
+    /** Instrument Serif (the heading/name font of the old page) when assets/fonts/InstrumentSerif-Regular.ttf is present, else Noto Serif. */
+    var serif: FontFamily by mutableStateOf(noto)
+        private set
+
+    fun init(ctx: Context) {
+        try {
+            val am = ctx.applicationContext.assets
+            if (am.list("fonts")?.contains("InstrumentSerif-Regular.ttf") == true) {
+                serif = FontFamily(Font("fonts/InstrumentSerif-Regular.ttf", am, FontWeight.Normal))
+            }
+        } catch (e: Throwable) { }
+    }
 }
 
 object LvType {
@@ -61,7 +74,7 @@ object LvType {
     val label: TextStyle = TextStyle(fontFamily = LvFonts.sans, fontSize = 14.sp, fontWeight = FontWeight.Medium)
     val strong: TextStyle = TextStyle(fontFamily = LvFonts.sans, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     val small: TextStyle = TextStyle(fontFamily = LvFonts.sans, fontSize = 12.sp, fontWeight = FontWeight.Normal)
-    val title: TextStyle = TextStyle(fontFamily = LvFonts.serif, fontSize = 30.sp, fontWeight = FontWeight.Normal)
+    val title: TextStyle get() = TextStyle(fontFamily = LvFonts.serif, fontSize = 30.sp, fontWeight = FontWeight.Normal)
 }
 
 private val LocalLvColors = staticCompositionLocalOf<LvColors> { LvLightColors }
@@ -75,6 +88,8 @@ object LvTheme {
 
 @Composable
 fun LvTheme(content: @Composable () -> Unit) {
+    val fctx = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { LvFonts.init(fctx) }
     val mode = ThemeState.mode
     val dark = when (mode) {
         "dark" -> true

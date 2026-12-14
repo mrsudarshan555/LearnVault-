@@ -66,19 +66,19 @@ val LvLightColors: LvColors = LvColors(
 
 val LvDarkColors: LvColors = LvColors(
     dark = true,
-    base = Color(0xFF12110F),
-    card = Color(0xF51C1A17),        // rgba(28,26,23,.96)
+    base = Color(0xFF000000),
+    card = Color(0xFF0A0A0A),
     ink = Color(0xFFF4F1EB),
     grey = Color(0xFFABA49A),
     soft = Color(0xFF8E877D),
     line = Color(0x1FFFFFFF),        // rgba(255,255,255,.12)
-    ddbg = Color(0xFF24211D),
-    chip = Color(0xFF211F1C),
-    bar = Color(0xFF2D2A26),
-    tool = Color(0xFF211F1C),
+    ddbg = Color(0xFF0A0A0A),
+    chip = Color(0xFF141414),
+    bar = Color(0xFF1C1C1C),
+    tool = Color(0xFF141414),
     pill = Color(0xFFF4F1EB),
-    pillText = Color(0xFF12110F),
-    dotline = Color(0xFF3B3732),
+    pillText = Color(0xFF000000),
+    dotline = Color(0xFF2A2A2A),
     gs = Color(0xFF5EAD7C),
     ms = Color(0xFFD4B25C),
     us = Color(0xFFD9797D),
@@ -90,7 +90,7 @@ val LvDarkColors: LvColors = LvColors(
     good = Color(0xFF2E9E5B),
     medium = Color(0xFFF2B705),
     useless = Color(0xFFE5484D),
-    ubub = Color(0xFF2B2824)
+    ubub = Color(0xFF1C1C1C)
 )
 
 /** html.p8amoled: pure black base in dark mode (--base #000, --card #080808, --line #1c1c1c, --chip #141414, --ink #f2f2f2, --grey #a0a0a0, --soft #777). */

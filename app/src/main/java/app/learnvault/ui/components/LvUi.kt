@@ -165,7 +165,8 @@ fun LvChip(
     on: Boolean = false,
     dot: Color? = null,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    textColor: Color? = null
 ) {
     val c = LvTheme.colors
     val shape = RoundedCornerShape(percent = 50)
@@ -185,7 +186,7 @@ fun LvChip(
         }
         BasicText(
             text,
-            style = LvType.label.copy(fontSize = 13.sp, color = if (on) c.pillText else c.ink),
+            style = LvType.label.copy(fontSize = 13.sp, color = textColor ?: (if (on) c.pillText else c.ink)),
             maxLines = 1
         )
     }
@@ -232,7 +233,8 @@ fun LvInput(
     singleLine: Boolean = true,
     minHeight: Dp = 50.dp,
     maxLines: Int = if (singleLine) 1 else 30,
-    style: TextStyle = LvType.body.copy(fontSize = 15.sp)
+    style: TextStyle = LvType.body.copy(fontSize = 15.sp),
+    number: Boolean = false
 ) {
     val c = LvTheme.colors
     val shape = RoundedCornerShape(20.dp)
@@ -244,6 +246,7 @@ fun LvInput(
         cursorBrush = SolidColor(c.orange),
         singleLine = singleLine,
         maxLines = maxLines,
+        keyboardOptions = if (number) androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal) else androidx.compose.foundation.text.KeyboardOptions.Default,
         decorationBox = { inner ->
             Box(
                 modifier = Modifier
@@ -406,12 +409,20 @@ private object AppIconLookup {
     }
 }
 
+private val ICON_CACHE = java.util.concurrent.ConcurrentHashMap<String, androidx.compose.ui.graphics.ImageBitmap>()
+private val ICON_MISS = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
 @Composable
 fun LvPlatformIcon(platform: String, size: Dp = 44.dp) {
     val ctx = LocalContext.current
-    val icon by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, platform) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AppIconLookup.find(ctx, platform) }
+    var missed by remember(platform) { mutableStateOf(ICON_MISS.contains(platform)) }
+    val icon by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(ICON_CACHE[platform], platform) {
+        if (value == null && !ICON_MISS.contains(platform)) {
+            val f = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AppIconLookup.find(ctx, platform) }
+            if (f != null) { ICON_CACHE[platform] = f; value = f } else { ICON_MISS.add(platform); missed = true }
+        }
     }
+    val settled = icon != null || missed
     val shape = RoundedCornerShape((size.value * 0.24f).dp)
     val ic = icon
     if (ic != null) {
@@ -424,6 +435,11 @@ fun LvPlatformIcon(platform: String, size: Dp = 44.dp) {
         for (ch in k) hue = (hue * 31 + ch.code) % 360
         Color.hsl(hue.toFloat(), 0.55f, 0.48f) to Color.White
     }
+    if (!settled) {
+        // the icon is still being looked up: draw a calm empty tile, never the letter, so there is no flash of "Y"
+        Box(modifier = Modifier.size(size).background(brand.first.copy(alpha = 0.18f), shape))
+        return
+    }
     Box(modifier = Modifier.size(size).background(brand.first, shape), contentAlignment = Alignment.Center) {
         BasicText(
             (platform.firstOrNull() ?: '?').uppercase(),
@@ -435,12 +451,13 @@ fun LvPlatformIcon(platform: String, size: Dp = 44.dp) {
 @Composable
 fun LvSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val c = LvTheme.colors
+    LvBlurWhile(true)
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val noInteraction = remember { MutableInteractionSource() }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.42f))
+                .background(Color.Black.copy(alpha = 0.22f))
                 .clickable(interactionSource = noInteraction, indication = null) { onDismiss() },
             contentAlignment = Alignment.BottomCenter
         ) {

@@ -31,6 +31,7 @@ import app.learnvault.ui.components.LvCard
 import app.learnvault.ui.components.LvChip
 import app.learnvault.ui.components.LvCircleButton
 import app.learnvault.ui.components.LvInput
+import app.learnvault.ui.components.LvLabel
 import app.learnvault.ui.components.LvPill
 import app.learnvault.ui.components.LvScreen
 import app.learnvault.ui.components.LvSectionTitle
@@ -41,6 +42,8 @@ import app.learnvault.ui.components.toast
 import app.learnvault.ui.theme.LvTheme
 import app.learnvault.ui.theme.LvType
 import app.learnvault.ui.theme.LvFonts
+import app.learnvault.Mindful
+import androidx.compose.ui.graphics.asImageBitmap
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -73,6 +76,16 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import app.learnvault.ui.components.LvBlurWhile
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -132,6 +145,7 @@ fun FocusScreen(onBack: () -> Unit, onPage: (String) -> Unit) {
         }
     }
     if (run.optBoolean("on", false)) {
+        BackHandler(onBack = onBack)
         FocusRunningScreen(
             cfg = cfg,
             run = run,
@@ -305,10 +319,17 @@ private fun FocusSheet(
         )
     }
     val sheet = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0x73000000))) {
+    // The page behind keeps its own colours: a light blur (LvBlurWhile, same as Ask) plus a soft dark tint, never a flat grey.
+    LvBlurWhile(true)
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val enter by animateFloatAsState(if (shown) 1f else 0f, tween(260), label = "fsEnter")   // html @keyframes fsu: up from 60px + fade
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0x47000000))) {
         Box(Modifier.matchParentSize().lvClick(onClick = onClose))
         Column(
             Modifier.align(Alignment.BottomCenter)
+                .graphicsLayer { translationY = (1f - enter) * 60.dp.toPx(); alpha = enter }
                 .widthIn(max = 460.dp)
                 .fillMaxWidth()
                 .heightIn(max = maxHeight * 0.92f)
@@ -578,10 +599,15 @@ private fun FocusSheet(
                         }
                     }
                     BasicText(
-                        when (mode) {
-                            "timer" -> "Timer: you choose how long to focus. Short breaks come by themselves."
-                            "stopwatch" -> "Stopwatch: no end time. It counts up until you stop. Good when you do not know how long you will study. Paused and break time are not counted. A small suggestion to rest comes every 25, 50 or 90 minutes."
-                            else -> "Pomodoro: rounds of focus, then a short break. For example 25 minutes + 5 minutes, four times."
+                        buildAnnotatedString {
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = c.ink)) { append(when (mode) { "timer" -> "Timer"; "stopwatch" -> "Stopwatch"; else -> "Pomodoro" }) }
+                            append(
+                                when (mode) {
+                                    "timer" -> ": you choose how long to focus. Short breaks come by themselves."
+                                    "stopwatch" -> ": no end time. It counts up until you stop. Good when you do not know how long you will study. Paused and break time are not counted. A small suggestion to rest comes every 25, 50 or 90 minutes."
+                                    else -> ": rounds of focus, then a short break. For example 25 minutes + 5 minutes, four times."
+                                }
+                            )
                         },
                         style = LvType.small.copy(fontSize = 12.5.sp, color = c.grey, lineHeight = 18.75.sp),
                         modifier = Modifier.padding(horizontal = 2.dp, vertical = 10.dp)
@@ -626,6 +652,7 @@ private fun FocusSheet(
         picker?.let { p ->
             FocusPicker(p) { picker = null }
         }
+    }
     }
 }
 
@@ -890,6 +917,12 @@ fun AlarmPermScreen(onBack: () -> Unit) {
     }
 }
 
+private fun pickTime(ctx: android.content.Context, cur: String, set: (String) -> Unit) {
+    val hh = cur.substringBefore(":").toIntOrNull() ?: 0; val mm = cur.substringAfter(":", "0").toIntOrNull() ?: 0
+    android.app.TimePickerDialog(ctx, { _, h, m -> set(String.format(Locale.US, "%02d:%02d", h, m)) }, hh, mm, false).show()
+}
+
+/** Bedtime page, copy of the HTML PGS.bedtime (index.html 3715). */
 @Composable
 fun BedtimeScreen(onBack: () -> Unit, onPage: (String) -> Unit) {
     val c = LvTheme.colors
@@ -900,108 +933,278 @@ fun BedtimeScreen(onBack: () -> Unit, onPage: (String) -> Unit) {
     var wake by remember { mutableStateOf(status.optString("wake", "06:30")) }
     var lock by remember { mutableStateOf(status.optBoolean("lock", true)) }
     var alarm by remember { mutableStateOf(status.optBoolean("alarm", false)) }
+    var remind by remember { mutableStateOf(status.optInt("remind", 30)) }
+    var days by remember {
+        mutableStateOf(run {
+            val a = status.optJSONArray("days"); val l = (0 until (a?.length() ?: 0)).map { a!!.optInt(it) }.filter { it in 1..7 }
+            if (l.isEmpty()) (1..7).toSet() else l.toSet()
+        })
+    }
+    val hint = LvType.small.copy(fontSize = 12.5.sp, lineHeight = 18.sp, color = c.grey)
+    fun clock(ms: Long): String = java.text.SimpleDateFormat("h:mm a", Locale.ENGLISH).format(java.util.Date(ms))
+    fun dayName(ms: Long): String = java.text.SimpleDateFormat("EEE", Locale.ENGLISH).format(java.util.Date(ms))
+    val names = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
     LvScreen {
-        LvTopBar(title = "Bedtime", onBack = onBack, serif = true, titleSize = 32)
-        BasicText("A gentle reminder before bed, a quiet phone at night and a short morning summary.",
-            style = LvType.body.copy(color = c.grey))
-        LvCard(modifier = Modifier.padding(top = 12.dp), padding = 14.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    BasicText("Bedtime is on", style = LvType.label.copy(color = c.ink))
-                    BasicText("Reminder, lock and summary follow these times.", style = LvType.small.copy(color = c.grey))
-                }
-                LvSwitch(on = on, onChange = { on = it })
+        LvTopBar(title = "Bedtime", onBack = onBack, serif = true)
+        LvCard(modifier = Modifier.padding(bottom = 16.dp), padding = 16.dp) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                BasicText("Bedtime", style = androidx.compose.ui.text.TextStyle(fontFamily = LvFonts.serif, fontSize = 19.sp, color = c.ink))
+                LvChip(if (on) "On" else "Off", onClick = { on = !on }, on = on)
             }
+            BasicText("Set your sleep time and wake time. Everything stays on this phone.", modifier = Modifier.padding(top = 6.dp), style = hint)
         }
-        LvSectionTitle("Sleep and wake")
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.weight(1f)) {
-                BasicText("Bed", style = LvType.small.copy(color = c.grey))
-                LvInput(bed, { bed = it }, placeholder = "23:00")
+        if (status.optBoolean("running")) {
+            Box(Modifier.padding(bottom = 12.dp).fillMaxWidth().background(Color(0x2EE5484D), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                BasicText("Bedtime is running now" + (if (status.optLong("wake_at") > 0L) " until " + clock(status.optLong("wake_at")) else "") + ".",
+                    style = LvType.strong.copy(fontSize = 13.sp, lineHeight = 19.sp, color = c.ink))
             }
-            Column(Modifier.weight(1f)) {
-                BasicText("Wake", style = LvType.small.copy(color = c.grey))
-                LvInput(wake, { wake = it }, placeholder = "06:30")
-            }
-        }
-        LvCard(modifier = Modifier.padding(top = 12.dp), padding = 14.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    BasicText("Lock chosen apps at night", style = LvType.label.copy(color = c.ink))
-                    BasicText("Uses App lock. You can change the apps there.", style = LvType.small.copy(color = c.grey))
-                }
-                LvSwitch(on = lock, onChange = { lock = it })
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    BasicText("Wake-up alarm", style = LvType.label.copy(color = c.ink))
-                    BasicText("Rings at the wake time.", style = LvType.small.copy(color = c.grey))
-                }
-                LvSwitch(on = alarm, onChange = { alarm = it })
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        LvPill("Save", {
-            val err = Bedtime.save(ctx, JSONObject().put("on", on).put("bed", bed).put("wake", wake)
-                .put("remind", 30).put("lock", lock).put("alarm", alarm).toString())
-            if (err != null) toast(ctx, err.take(160)) else { status = Bedtime.status(ctx); toast(ctx, "Bedtime saved") }
-        }, modifier = Modifier.fillMaxWidth())
-        if (status.optBoolean("on")) {
-            Spacer(Modifier.height(8.dp))
-            LvPill("Skip tonight", {
+            LvChip("Skip tonight", onClick = {
                 val err = Bedtime.skipTonight(ctx)
-                if (err != null) toast(ctx, err.take(160)) else { status = Bedtime.status(ctx); toast(ctx, "Skipped for tonight") }
-            }, secondary = true, modifier = Modifier.fillMaxWidth())
+                if (err != null) toast(ctx, err.take(160)) else { status = Bedtime.status(ctx); toast(ctx, "Tonight is skipped") }
+            }, on = true, modifier = Modifier.padding(bottom = 12.dp))
+        } else if (status.optBoolean("skipped")) {
+            BasicText("Tonight is skipped. Tomorrow night runs as usual.", modifier = Modifier.padding(bottom = 8.dp), style = LvType.small.copy(fontSize = 13.sp, color = c.grey))
+            LvChip("Undo skip", onClick = {
+                val err = Bedtime.unskip(ctx)
+                if (err != null) toast(ctx, err.take(160)) else { status = Bedtime.status(ctx); toast(ctx, "Skip is undone") }
+            }, modifier = Modifier.padding(bottom = 12.dp))
+        } else if (status.optBoolean("on") && status.optLong("next_bed") > 0L) {
+            val nb = status.optLong("next_bed")
+            BasicText("Next bedtime: " + dayName(nb) + " " + clock(nb), modifier = Modifier.padding(bottom = 8.dp), style = LvType.small.copy(fontSize = 13.sp, color = c.grey))
+            LvChip("Skip tonight", onClick = {
+                val err = Bedtime.skipTonight(ctx)
+                if (err != null) toast(ctx, err.take(160)) else { status = Bedtime.status(ctx); toast(ctx, "Tonight is skipped") }
+            }, modifier = Modifier.padding(bottom = 12.dp))
         }
-        Spacer(Modifier.height(10.dp))
-        LvCard(onClick = { onPage("applock") }, padding = 14.dp) {
-            BasicText("Choose the apps", style = LvType.label.copy(color = c.ink))
-            BasicText("${status.optInt("apps")} apps are chosen for app lock.", style = LvType.small.copy(color = c.grey))
+        LvLabel("Bed time and wake time", top = 4.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            BasicText("Bed time", style = LvType.small.copy(color = c.grey))
+            LvChip(bed, onClick = { pickTime(ctx, bed) { bed = it } })
+            BasicText("Wake time", style = LvType.small.copy(color = c.grey))
+            LvChip(wake, onClick = { pickTime(ctx, wake) { wake = it } })
         }
+        LvLabel("Nights")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            (1..4).forEach { d -> LvChip(names[d - 1], onClick = { days = if (d in days) days - d else days + d }, on = d in days) }
+        }
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            (5..7).forEach { d -> LvChip(names[d - 1], onClick = { days = if (d in days) days - d else days + d }, on = d in days) }
+        }
+        BasicText("The day you go to bed.", modifier = Modifier.padding(top = 6.dp), style = hint)
+        LvLabel("Remind me before bed")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0 to "None", 15 to "15 min", 30 to "30 min", 60 to "60 min").forEach { (m, t) -> LvChip(t, onClick = { remind = m }, on = remind == m) }
+        }
+        BasicText("The reminder also says how many quiz questions are ready to revise.", modifier = Modifier.padding(top = 6.dp), style = hint)
+        LvLabel("Close my apps at night")
+        LvChip(if (lock) "On" else "Off", onClick = { lock = !lock }, on = lock)
+        BasicText("The same apps as \"Lock these apps\". They stay closed from bed time to wake time and open again by themselves in the morning.", modifier = Modifier.padding(top = 6.dp), style = hint)
+        if (lock && status.optInt("apps") == 0) {
+            BasicText("No apps chosen yet.", modifier = Modifier.padding(top = 6.dp), style = hint)
+            LvChip("Choose apps", onClick = { onPage("applock") }, modifier = Modifier.padding(top = 6.dp))
+        }
+        if (lock && !status.optBoolean("accessibility")) {
+            BasicText("Accessibility is off, so apps cannot be closed yet. Turn it on in Android Settings.", modifier = Modifier.padding(top = 6.dp), style = hint)
+        }
+        LvLabel("Wake-up alarm")
+        LvChip(if (alarm) "On" else "Off", onClick = { alarm = !alarm }, on = alarm)
+        BasicText("Adds one alarm at your wake time on the same days. Saving again replaces it, it is never added twice.", modifier = Modifier.padding(top = 6.dp), style = hint)
+        if (alarm && !status.optBoolean("exact", true)) LvChip("Allow exact alarms", onClick = { onPage("alarmperm") }, modifier = Modifier.padding(top = 6.dp))
+        Spacer(Modifier.height(16.dp))
+        LvPill("Save Bedtime", {
+            if (bed == wake) toast(ctx, "Bed time and wake time cannot be the same")
+            else if (days.isEmpty()) toast(ctx, "Choose at least one night")
+            else {
+                val da = JSONArray(); days.sorted().forEach { da.put(it) }
+                val err = Bedtime.save(ctx, JSONObject().put("on", on).put("bed", bed).put("wake", wake).put("days", da)
+                    .put("remind", remind).put("lock", lock).put("alarm", alarm).toString())
+                if (err != null) toast(ctx, err.take(160))
+                else { toast(ctx, if (on) "Bedtime is on" else "Bedtime is off"); onBack() }
+            }
+        }, modifier = Modifier.fillMaxWidth())
     }
 }
 
+/** App lock page, copy of the HTML PGS.applock (index.html 3682): Mindful Launch card, rule text, how long, app grid with icons, Save. */
 @Composable
 fun AppLockScreen(onBack: () -> Unit) {
     val c = LvTheme.colors
     val ctx = LocalContext.current
-    var chosen by remember { mutableStateOf(AppLock.chosen(ctx)) }
-    var on by remember { mutableStateOf(AppLock.status(ctx).optBoolean("on")) }
-    var installing by remember { mutableStateOf(AppLock.installed(ctx)) }
+    var st by remember { mutableStateOf(AppLock.status(ctx)) }
+    var mf by remember { mutableStateOf(try { Mindful.status(ctx) } catch (e: Throwable) { JSONObject() }) }
+    val apps = remember { AppLock.installed(ctx) }
+    var sel by remember { mutableStateOf((0 until (st.optJSONArray("pkgs")?.length() ?: 0)).map { st.optJSONArray("pkgs")!!.optString(it) }.toSet()) }
+    var mode by remember { mutableStateOf(60) }          // minutes, -1 = daily time, 0 = until I stop it
+    var from by remember { mutableStateOf("") }
+    var to by remember { mutableStateOf("") }
+    val icons = androidx.compose.runtime.produceState<Map<String, androidx.compose.ui.graphics.ImageBitmap>>(emptyMap()) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val out = HashMap<String, androidx.compose.ui.graphics.ImageBitmap>()
+            try {
+                val o = AppLock.icons(ctx)
+                val it = o.keys()
+                while (it.hasNext()) {
+                    val k = it.next()
+                    try {
+                        val raw = android.util.Base64.decode(o.optString(k).substringAfter("base64,"), android.util.Base64.DEFAULT)
+                        val bmp = android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.size)
+                        if (bmp != null) out[k] = bmp.asImageBitmap()
+                    } catch (e: Throwable) { }
+                }
+            } catch (e: Throwable) { }
+            out
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) { kotlinx.coroutines.delay(1000); st = AppLock.status(ctx) }
+    }
+    val active = st.optBoolean("active")
+    val hint = LvType.small.copy(fontSize = 12.5.sp, lineHeight = 18.sp, color = c.grey)
+    val names = HashMap<String, String>()
+    for (i in 0 until apps.length()) { val a = apps.optJSONObject(i) ?: continue; names[a.optString("p")] = a.optString("n") }
+    val mfApps = (0 until (st.optJSONArray("pkgs")?.length() ?: 0)).map { st.optJSONArray("pkgs")!!.optString(it) }
+
+    fun left(u: Long): String { val m = Math.max(0L, Math.round((u - System.currentTimeMillis()) / 60000.0)); return if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min" }
+    fun mfSave(on: Boolean, delay: Int, pass: Int) {
+        val err = Mindful.save(ctx, JSONObject().put("on", on).put("delay", delay).put("pass", pass).toString())
+        if (err == null) { mf = Mindful.status(ctx); toast(ctx, if (on) "Mindful Launch is on" else "Mindful Launch is off") } else toast(ctx, err.take(160))
+    }
+    fun save(off: Boolean) {
+        val pk = if (off) emptySet() else sel
+        var f = ""; var t = ""; var mins = 0
+        if (!off) { if (mode == -1) { f = from; t = to; if (f.isEmpty() || t.isEmpty()) { toast(ctx, "Choose both times"); return } } else mins = mode }
+        val a = JSONArray(); pk.sorted().forEach { a.put(it) }
+        val err = AppLock.save(ctx, JSONObject().put("on", pk.isNotEmpty()).put("pkgs", a).put("from", f).put("to", t).put("mins", mins).toString())
+        if (err != null) toast(ctx, err.take(160)) else { toast(ctx, if (pk.isNotEmpty()) "App lock is on" else "App lock is off"); onBack() }
+    }
 
     LvScreen {
-        LvTopBar(title = "App lock", onBack = onBack)
-        BasicText("Chosen apps ask for a slow, deliberate unlock. LearnVault can also close them during focus and bedtime.",
-            style = LvType.body.copy(color = c.grey))
-        LvCard(modifier = Modifier.padding(top = 12.dp), padding = 14.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    BasicText("App lock is on", style = LvType.label.copy(color = c.ink))
-                    BasicText("${chosen.size} apps chosen", style = LvType.small.copy(color = c.grey))
+        LvTopBar(title = "App lock", onBack = onBack, serif = true)
+        // Mindful Launch
+        LvCard(modifier = Modifier.padding(bottom = 16.dp), padding = 16.dp) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                BasicText("Mindful Launch", style = androidx.compose.ui.text.TextStyle(fontFamily = LvFonts.serif, fontSize = 19.sp, color = c.ink))
+                LvChip(if (mf.optBoolean("on")) "On" else "Off", onClick = { mfSave(!mf.optBoolean("on"), mf.optInt("delay", 10), mf.optInt("pass", 5)) }, on = mf.optBoolean("on"))
+            }
+            BasicText("A full-screen pause with a breathing circle, a countdown and your goal comes before a chosen app opens. It uses the same apps as \"Lock these apps\" below, so there is no second list.",
+                modifier = Modifier.padding(top = 6.dp), style = hint)
+            LvLabel("Wait before opening")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(5, 10, 15).forEach { n -> LvChip("$n sec", onClick = { mfSave(mf.optBoolean("on"), n, mf.optInt("pass", 5)) }, on = mf.optInt("delay", 10) == n) }
+            }
+            LvLabel("Free pass after \"Open anyway\"")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(2, 5, 10).forEach { n -> LvChip("$n min", onClick = { mfSave(mf.optBoolean("on"), mf.optInt("delay", 10), n) }, on = mf.optInt("pass", 5) == n) }
+            }
+            if (mfApps.isEmpty()) {
+                BasicText("No apps chosen yet. Pick them below in \"Apps\".", modifier = Modifier.padding(top = 8.dp), style = hint)
+            } else {
+                BasicText("Apps: " + mfApps.joinToString(", ") { names[it] ?: it }, modifier = Modifier.padding(top = 8.dp), style = hint)
+                val counts = mf.optJSONObject("counts") ?: JSONObject()
+                BasicText("Today: " + mfApps.joinToString(" \u00B7 ") { (names[it] ?: it) + " " + counts.optInt(it, 0) + "\u00D7" },
+                    modifier = Modifier.padding(top = 6.dp), style = hint.copy(fontSize = 12.sp))
+            }
+        }
+        BasicText("Pick the apps you cannot resist. While the rule is on, opening one sends you straight back to the home screen. Phone, contacts, clock, Settings and LearnVault are never locked. LearnVault must be turned on in Accessibility.",
+            modifier = Modifier.padding(bottom = 12.dp), style = LvType.body.copy(fontSize = 13.5.sp, lineHeight = 21.sp, color = c.grey))
+        if (active) {
+            val until = st.optLong("until")
+            Box(Modifier.padding(bottom = 12.dp).fillMaxWidth().background(Color(0x2EE5484D), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                BasicText("App lock is running now" + (if (until > 0L) " and ends in " + left(until) + "." else if (st.optString("from").isNotEmpty()) " until " + st.optString("to") + "." else ". It stays on until you stop it.") + " It cannot be edited until it ends.",
+                    style = LvType.strong.copy(fontSize = 13.sp, lineHeight = 19.sp, color = c.ink))
+            }
+            val wait = st.optLong("stop_wait", -1L)
+            if (wait > 0L) {
+                LvCard(modifier = Modifier.padding(bottom = 12.dp), padding = 14.dp) {
+                    BasicText("You asked to stop it", style = LvType.strong.copy(fontSize = 15.sp, color = c.ink))
+                    BasicText((wait / 60).toString() + ":" + (wait % 60).toString().padStart(2, '0'), modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
+                        style = LvType.strong.copy(fontSize = 40.sp, color = c.ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center))
+                    BasicText("Wait for the counter to reach zero, then confirm. This short wait is on purpose: it is hard to quit on an impulse, and you are not stuck.",
+                        modifier = Modifier.fillMaxWidth(), style = LvType.small.copy(fontSize = 13.sp, lineHeight = 19.sp, color = c.grey, textAlign = androidx.compose.ui.text.style.TextAlign.Center))
+                    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LvChip("Check again", onClick = { st = AppLock.status(ctx) }, on = true)
+                        LvChip("Keep the lock on", onClick = { AppLock.cancelStop(ctx); st = AppLock.status(ctx); toast(ctx, "Lock stays on") })
+                    }
                 }
-                LvSwitch(on = on, onChange = { on = it })
+            } else if (wait == 0L) {
+                LvCard(modifier = Modifier.padding(bottom = 12.dp), padding = 14.dp) {
+                    BasicText("Still want to stop?", style = LvType.strong.copy(fontSize = 15.sp, color = c.ink))
+                    BasicText("The wait is over. If you stop now, the apps open again.", modifier = Modifier.padding(top = 6.dp), style = LvType.small.copy(fontSize = 13.sp, lineHeight = 19.sp, color = c.grey))
+                    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LvChip("Yes, stop the lock", onClick = {
+                            val err = AppLock.confirmStop(ctx)
+                            if (err != null) toast(ctx, err.take(160)) else { toast(ctx, "App lock is off"); onBack() }
+                        }, on = true)
+                        LvChip("No, keep it on", onClick = { AppLock.cancelStop(ctx); st = AppLock.status(ctx); toast(ctx, "Lock stays on") })
+                    }
+                }
+            } else {
+                LvChip("I want to stop this lock", onClick = {
+                    val err = AppLock.requestStop(ctx)
+                    if (err != null) toast(ctx, err.take(160)) else { toast(ctx, "Wait 2 minutes, then confirm"); st = AppLock.status(ctx) }
+                }, on = true, modifier = Modifier.padding(bottom = 12.dp))
+            }
+        } else {
+            LvLabel("How long?", top = 4.dp)
+            val du = listOf(30 to "30 min", 60 to "1 hour", 120 to "2 hours", 240 to "4 hours", -1 to "Daily time", 0 to "Until I stop it")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { du.take(4).forEach { (m, t) -> LvChip(t, onClick = { mode = m }, on = mode == m) } }
+            Row(Modifier.padding(top = 8.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { du.drop(4).forEach { (m, t) -> LvChip(t, onClick = { mode = m }, on = mode == m) } }
+            if (mode == -1) {
+                Row(Modifier.padding(top = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BasicText("From", style = LvType.small.copy(color = c.grey))
+                    LvChip(from.ifEmpty { "--:--" }, onClick = { pickTime(ctx, from.ifEmpty { "09:00" }) { from = it } })
+                    BasicText("To", style = LvType.small.copy(color = c.grey))
+                    LvChip(to.ifEmpty { "--:--" }, onClick = { pickTime(ctx, to.ifEmpty { "18:00" }) { to = it } })
+                }
+                BasicText("The lock runs every day in this time. You can stop it only after a short wait.", style = hint)
+            } else {
+                BasicText(if (mode == 0) "It stays on until you stop it. Stopping needs a short wait." else "It starts when you tap Save and ends by itself.", style = hint)
             }
         }
-        LvSectionTitle("Apps")
-        if (installing.length() == 0) BasicText("No launchable apps were found.", style = LvType.small.copy(color = c.grey))
-        for (i in 0 until installing.length()) {
-            val a = installing.optJSONObject(i) ?: continue
-            val pkg = a.optString("p")
-            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                BasicText(a.optString("n", pkg), modifier = Modifier.weight(1f), style = LvType.body.copy(color = c.ink))
-                LvSwitch(on = pkg in chosen, onChange = { yes ->
-                    chosen = if (yes) chosen + pkg else chosen - pkg
-                })
+        LvLabel("Apps (" + apps.length() + ")")
+        if (apps.length() == 0) {
+            BasicText("No apps found.", style = LvType.small.copy(fontSize = 13.sp, color = c.grey))
+        } else {
+            LvCard(padding = 8.dp) {
+                val list = (0 until apps.length()).mapNotNull { apps.optJSONObject(it) }
+                list.chunked(4).forEach { row ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                        row.forEach { a ->
+                            val pkg = a.optString("p"); val nm = a.optString("n", pkg); val on = pkg in sel
+                            Column(
+                                Modifier.weight(1f).padding(horizontal = 2.dp).lvClick(enabled = !active) { sel = if (on) sel - pkg else sel + pkg },
+                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(Modifier.size(60.dp), contentAlignment = Alignment.Center) {
+                                    val shape14 = RoundedCornerShape(14.dp)
+                                    val bm = icons.value[pkg]
+                                    Box(
+                                        Modifier.size(54.dp).clip(shape14).background(c.chip)
+                                            .then(if (on) Modifier.border(3.dp, c.orange, shape14) else Modifier)
+                                            .graphicsLayer { alpha = if (active) 0.55f else 1f },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (bm != null) androidx.compose.foundation.Image(bitmap = bm, contentDescription = null, modifier = Modifier.size(54.dp))
+                                        else BasicText(nm.take(1).uppercase(), style = LvType.strong.copy(fontSize = 20.sp, color = c.ink))
+                                    }
+                                    if (on) Box(Modifier.align(Alignment.TopEnd).size(21.dp).background(c.orange, RoundedCornerShape(percent = 50)), contentAlignment = Alignment.Center) {
+                                        BasicText("\u2713", style = LvType.strong.copy(fontSize = 13.sp, color = Color.White))
+                                    }
+                                }
+                                BasicText(nm, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    style = LvType.small.copy(fontSize = 11.5.sp, lineHeight = 14.sp, color = c.ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center))
+                            }
+                        }
+                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        LvPill("Save app lock", {
-            val a = JSONArray(); chosen.sorted().forEach { a.put(it) }
-            val err = AppLock.save(ctx, JSONObject().put("on", on && chosen.isNotEmpty()).put("pkgs", a).put("mins", 0).toString())
-            if (err != null) toast(ctx, err.take(160)) else toast(ctx, "App lock saved")
-        }, modifier = Modifier.fillMaxWidth())
+        LvPill("Save", { save(false) }, enabled = !active, modifier = Modifier.fillMaxWidth().padding(top = 16.dp))
+        if (st.optBoolean("on") && !active) {
+            LvChip("Turn app lock off", onClick = { save(true) }, on = true, modifier = Modifier.padding(top = 10.dp))
+        }
     }
 }
 

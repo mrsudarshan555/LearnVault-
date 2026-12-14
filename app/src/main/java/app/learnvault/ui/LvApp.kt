@@ -1,5 +1,23 @@
 package app.learnvault.ui
 
+import app.learnvault.ui.components.LvBlur
+
+import app.learnvault.ui.components.lvLightBackdrop
+
+import androidx.compose.animation.core.animateDpAsState
+
+import androidx.compose.runtime.setValue
+
+import androidx.compose.runtime.remember
+
+import androidx.compose.runtime.mutableStateOf
+
+import androidx.compose.runtime.LaunchedEffect
+
+import androidx.compose.ui.draw.blur
+
+import androidx.compose.ui.graphics.Color
+
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -31,10 +49,12 @@ import androidx.navigation.navArgument
 import app.learnvault.data.Repo
 import app.learnvault.ui.components.BottomNav
 import app.learnvault.ui.screens.AlarmPermScreen
+import app.learnvault.ui.screens.AlarmFormScreen
 import app.learnvault.ui.screens.AlarmsScreen
 import app.learnvault.ui.screens.AppLockScreen
 import app.learnvault.ui.screens.AskAtScreen
 import app.learnvault.ui.screens.AskScreen
+import app.learnvault.ui.screens.ReportsScreen
 import app.learnvault.ui.screens.AchievementsScreen
 import app.learnvault.ui.screens.BedtimeScreen
 import app.learnvault.ui.screens.CanvasScreen
@@ -75,6 +95,7 @@ import app.learnvault.ui.screens.SrcAppsScreen
 import app.learnvault.ui.screens.StudyHubScreen
 import app.learnvault.ui.screens.TimelineScreen
 import app.learnvault.ui.screens.ToolsScreen
+import app.learnvault.ui.screens.StudyToolsScreen
 import app.learnvault.ui.screens.AllNotesScreen
 import app.learnvault.ui.screens.AppfScreen
 import app.learnvault.ui.screens.HomeScreen
@@ -135,9 +156,12 @@ fun LvApp() {
     val route: String? = entry?.destination?.route
     val showNav: Boolean = route != null && TAB_ROUTES.contains(route)
 
-    Box(modifier = Modifier.fillMaxSize().background(c.base), contentAlignment = Alignment.TopCenter) {
+    var askOpen by remember { mutableStateOf(false) }
+    var focusOpen by remember { mutableStateOf(false) }   // the Focus sheet opens over the page you are on (like the html #fs), not as a page of its own
+    val blurDp by animateDpAsState(if (LvBlur.count > 0 || askOpen) 12.dp else 0.dp, label = "pageBlur")
+    Box(modifier = Modifier.fillMaxSize().then(if (c.dark) Modifier.background(Color.Black) else Modifier.lvLightBackdrop()), contentAlignment = Alignment.TopCenter) {
         // the old page is a single column, max 430 px wide
-        Box(modifier = Modifier.fillMaxHeight().fillMaxWidth().widthIn(max = 430.dp)) {
+        Box(modifier = Modifier.fillMaxHeight().fillMaxWidth().widthIn(max = 430.dp).blur(blurDp)) {
             NavHost(
                 navController = nav,
                 startDestination = Routes.HOME,
@@ -181,8 +205,9 @@ fun LvApp() {
                         "appf" -> AppfScreen(onPage = onPage, onBack = onBack)
                         "rev" -> RevSessionScreen(onBack = onBack)
                         "trp" -> TranscriptScreen(onBack = onBack, onPage = onPage)
-                        "ask" -> AskScreen(onBack = onBack, onPage = onPage)
-                        "p5tools", "tools" -> ToolsScreen(onBack = onBack, onPage = onPage)
+                        "ask" -> { LaunchedEffect(Unit) { askOpen = true; nav.popBackStack() } }
+                        "p5tools" -> ToolsScreen(onBack = onBack, onPage = onPage)
+                        "tools" -> StudyToolsScreen(onBack = onBack)
                         "p5conn", "p5browse", "p5custom" -> ConnectorsScreen(mode = name, onBack = onBack, onPage = onPage)
                         "profile" -> ProfileScreen(onBack = onBack, onPage = onPage)
                         "premium" -> PremiumScreen(onBack = onBack, onPage = onPage)
@@ -191,16 +216,16 @@ fun LvApp() {
                         "help" -> HelpScreen(onBack = onBack)
                         "about" -> AboutScreen(onBack = onBack, onPage = onPage)
                         "extra" -> ExtraScreen(onBack = onBack, onPage = onPage)
-                        "focus" -> FocusScreen(onBack = onBack, onPage = onPage)
-                        "alarmform" -> AlarmsScreen(onBack = onBack, onPage = onPage)
+                        "focus" -> { LaunchedEffect(Unit) { focusOpen = true; nav.popBackStack() } }
+                        "alarmform" -> AlarmFormScreen(onBack = onBack)
                         "alarmperm" -> AlarmPermScreen(onBack = onBack)
                         "bedtime" -> BedtimeScreen(onBack = onBack, onPage = onPage)
                         "applock" -> AppLockScreen(onBack = onBack)
                         "lock" -> LockScreen(onBack = onBack, onPage = onPage)
                         "plan" -> PlanScreen(onBack = onBack, onPage = onPage)
                         "planform" -> PlanFormScreen(onBack = onBack)
-                        "prog" -> ProgressScreen(onBack = onBack)
-                        "dsum" -> DsumScreen(onBack = onBack)
+                        "prog" -> ProgressScreen(onBack = onBack, onPage = onPage)
+                        "dsum" -> DsumScreen(onBack = onBack, onPage = onPage)
                         "p8hub" -> StudyHubScreen(onBack = onBack, onPage = onPage)
                         "p8cards" -> FlashcardsScreen(onBack = onBack)
                         "p8exam" -> ExamScreen(onBack = onBack)
@@ -220,8 +245,8 @@ fun LvApp() {
                         "p8at" -> AskAtScreen(onBack = onBack, onPage = onPage)
                         "p8settings" -> P8SettingsScreen(onBack = onBack)
                         "memory" -> MemoryScreen(onBack = onBack)
-                        "project" -> ProjectScreen(onBack = onBack)
-                        "rep" -> RepScreen(onBack = onBack, onPage = onPage)
+                        "project" -> ProjectScreen(onBack = onBack, onPage = onPage)
+                        "rep" -> ReportsScreen(onBack = onBack, onPage = onPage)
                         "rlog" -> RlogScreen(onBack = onBack)
                         else -> PageStub(name = name, onBack = onBack)
                     }
@@ -231,10 +256,16 @@ fun LvApp() {
                 BottomNav(
                     current = route,
                     onTab = { r -> openTab(nav, r) },
-                    onAsk = { nav.navigate(Routes.page("ask")) },
+                    onAsk = { askOpen = true },
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
             }
+        }
+        if (focusOpen) {
+            FocusScreen(onBack = { focusOpen = false }, onPage = { p -> focusOpen = false; nav.navigate(Routes.page(p)) })
+        }
+        if (askOpen) {
+            AskScreen(onBack = { askOpen = false }, onPage = { p -> askOpen = false; nav.navigate(Routes.page(p)) })
         }
         app.learnvault.ui.components.LvToastHost(Modifier.align(Alignment.BottomCenter))
     }

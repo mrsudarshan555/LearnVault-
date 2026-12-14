@@ -22,6 +22,9 @@ object LiveTalk {
     val speaking = MutableStateFlow(false)
     val lines = MutableStateFlow<List<Pair<String, String>>>(emptyList())
     val muted = MutableStateFlow(false)
+    /** The live camera / screen share are on (the Ask sheet shows a small preview or chip with Stop). */
+    val cam = MutableStateFlow(false)
+    val screen = MutableStateFlow(false)
 
     private var session: LiveSession? = null
     private var appCtx: Context? = null
@@ -85,10 +88,17 @@ object LiveTalk {
 
     fun interrupt() { session?.interruptSpeech() }
 
+    /** One small JPEG of the camera or the screen (about one a second). Same format as the old page's Android.liveImage. */
+    fun sendImage(jpeg: ByteArray) { try { session?.sendImage(jpeg) } catch (_: Exception) { } }
+
+    fun sendText(t: String) { try { session?.sendText(t) } catch (_: Exception) { } }
+
     fun stop() {
         val s = session
         session = null
         try { s?.stop() } catch (_: Exception) { }
+        cam.value = false
+        if (screen.value) { try { appCtx?.let { app.learnvault.LiveShareService.stop(it) } } catch (_: Throwable) { } }
         state.value = "off"; level.value = 0f; speaking.value = false
     }
 }

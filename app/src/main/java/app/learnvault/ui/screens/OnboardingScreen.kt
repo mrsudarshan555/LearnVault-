@@ -367,16 +367,14 @@ fun OnboardingScreen(onDone: () -> Unit) {
                         }
                         val langLabel = OB_LANGS.firstOrNull { it.first == lang }?.second ?: lang
                         BasicText("How a $fmt will look in $langLabel", style = LvType.small.copy(fontSize = 12.sp, color = c.grey), modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
-                        LvCard(modifier = Modifier.fillMaxWidth(), padding = 16.dp) {
-                            BasicText("Fundamental Rights – Polity", style = LvType.strong.copy(fontFamily = LvFonts.serif, fontSize = 19.sp, color = c.ink))
-                            BasicText(
-                                "The video explains the six Fundamental Rights in the Indian Constitution and how courts protect them.",
-                                style = LvType.small.copy(fontSize = 12.sp, color = c.grey, lineHeight = 17.sp),
-                                modifier = Modifier.padding(top = 6.dp)
-                            )
-                            BasicText("Key points", style = LvType.strong.copy(fontSize = 12.sp, color = c.ink), modifier = Modifier.padding(top = 10.dp))
-                            BasicText("• Article 32 lets you go straight to the Supreme Court.", style = LvType.small.copy(fontSize = 12.sp, color = c.ink), modifier = Modifier.padding(top = 5.dp))
+                        val sample = remember {
+                            org.json.JSONObject()
+                                .put("title", "Fundamental Rights – Polity").put("platform", "YouTube").put("channel", "").put("cls", 0)
+                                .put("summary", "The video explains the six Fundamental Rights in the Indian Constitution and how courts protect them. It also shows which rights can be limited during an emergency.")
+                                .put("points", org.json.JSONArray(listOf("Six rights: equality, freedom, against exploitation, religion, culture and education, and constitutional remedies.", "Article 32 lets you go straight to the Supreme Court.")))
+                                .put("terms", org.json.JSONArray().put(org.json.JSONObject().put("w", "Writ").put("m", "A court order to protect a right.")))
                         }
+                        DocView(sample, lang, fmt)
                         Spacer(Modifier.height(16.dp))
                     } else {
                         BasicText(langTitle, style = LvType.strong.copy(fontFamily = LvFonts.serif, fontSize = 30.sp, color = c.ink), modifier = Modifier.padding(top = 8.dp))

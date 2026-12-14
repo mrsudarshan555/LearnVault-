@@ -85,4 +85,13 @@ r = await call('POST', '/admin/api/agent/chat', { message: 'kaunsa free provider
 ck(r.s === 200 && typeof r.j.reply === 'string' && r.j.reply.length > 0, 'the chat answers with the best model');
 r = await call('POST', '/admin/api/agent/toggle', { enabled: true });
 ck(r.j.enabled === true, 'toggle ON');
+r = await call('POST', '/admin/api/agent/addkey', { id: 'evil', api_key: 'abcdefgh123' });
+ck(r.s === 400, 'a key is only accepted for a known provider');
+r = await call('POST', '/admin/api/agent/addkey', { id: 'cerebras', api_key: 'abcdefgh123' });
+ck(r.j.ok === false && !db.prepare("SELECT 1 FROM ai_providers WHERE id='cerebras'").get(), 'a key that fails is not saved');
+const f0 = globalThis.fetch;
+globalThis.fetch = async (u, i) => String(u).includes('api.cerebras.ai') ? new Response(JSON.stringify(String(u).endsWith('/models') ? { data: [{ id: 'llama-3.3-70b' }] } : { choices: [{ message: { content: 'OK' } }] }), { status: 200 }) : f0(u, i);
+r = await call('POST', '/admin/api/agent/addkey', { id: 'cerebras', api_key: 'abcdefgh123' });
+await Promise.all(pend);
+ck(r.j.ok === true && !!find('llama-3.3-70b'), 'a good key adds the provider and its model');
 console.log(bad ? bad + ' FAILED' : 'ALL OK'); process.exit(bad ? 1 : 0);

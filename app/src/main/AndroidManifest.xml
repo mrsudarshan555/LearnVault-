@@ -117,6 +117,7 @@
             android:taskAffinity=""
             android:launchMode="singleTask" />
         <service android:name=".AskBubbleService" android:exported="false" android:foregroundServiceType="microphone|camera|mediaProjection" />
+        <service android:name=".LiveShareService" android:exported="false" android:foregroundServiceType="mediaProjection" />
         <service android:name=".CaptureService" android:exported="false" android:foregroundServiceType="mediaProjection" />
         <service
             android:name=".ReelWatcher"

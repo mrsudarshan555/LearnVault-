@@ -10,6 +10,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import app.learnvault.ui.components.lvClick
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -64,6 +69,42 @@ fun NoteScreen(onBack: () -> Unit, onPage: (String) -> Unit, onRevise: () -> Uni
     var tags by remember(id) { mutableStateOf(NotesRepo.tagsOf(existing).joinToString(", ")) }
     var deleteAsk by remember(id) { mutableStateOf(false) }
     val fmt = state.cfgString("fmt", "PDF")
+    var editBusy by remember(id) { mutableStateOf(false) }
+    var undo by remember(id) { mutableStateOf<Pair<String, String>?>(null) }
+    var langAsk by remember(id) { mutableStateOf(false) }
+    var remAsk by remember(id) { mutableStateOf(false) }
+    var changeAsk by remember(id) { mutableStateOf(false) }
+    var changeText by remember(id) { mutableStateOf("") }
+
+    /** HTML editRun(): the AI rewrites the note by an instruction; Undo brings the old text back. */
+    fun runEdit(instr: String) {
+        if (editBusy) return
+        val store = app.learnvault.Store(ctx)
+        if (store.key.isBlank()) { toast(ctx, "Add your Gemini key in Settings first"); return }
+        val nid = id ?: return
+        editBusy = true; toast(ctx, "Working on it…")
+        val payload = JSONObject().put("title", title).put("body", body)
+        val prev = title to body
+        Thread {
+            val r = try { app.learnvault.Ai.editNote(store.key, store.lang, payload, instr) } catch (e: Throwable) { app.learnvault.Ai.Result(null, "format") }
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                editBusy = false
+                val d = r.data
+                if (d == null) {
+                    toast(ctx, when (r.error) { "key" -> "Could not reach the server. Try again."; "network" -> "No internet. Try again."; else -> "Could not change it. Try again." })
+                } else if (d.optString("title").isBlank() && d.optString("body").isBlank()) {
+                    toast(ctx, "Could not read the change")
+                } else {
+                    undo = prev
+                    if (d.optString("title").isNotBlank()) title = d.optString("title").take(120)
+                    if (d.optString("body").isNotBlank()) body = d.optString("body")
+                    val t2 = title.trim().ifBlank { "Untitled note" }; val b2 = body.trim()
+                    Repo.update { st -> NotesRepo.saveNote(st, nid, t2, b2, folder.trim().take(40), NotesRepo.parseTags(tags)) }
+                    toast(ctx, "Done \u00B7 tap Undo to go back")
+                }
+            }
+        }.start()
+    }
 
     fun save() {
         val bodyTrim = body.trim()
@@ -112,6 +153,25 @@ fun NoteScreen(onBack: () -> Unit, onPage: (String) -> Unit, onRevise: () -> Uni
         LvInput(body, { body = it }, placeholder = "Write your note…", singleLine = false, maxLines = 200, minHeight = 200.dp, modifier = Modifier.padding(top = 12.dp))
 
         if (existing != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 12.dp).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                VoiceEditChip { runEdit(it) }
+                LvChip("Shorter", onClick = { runEdit("Make it shorter and tighter") }, on = true)
+                LvChip("Simpler", onClick = { runEdit("Explain it in simpler words") }, on = true)
+                LvChip("More detail", onClick = { runEdit("Add more detail and one clear example") }, on = true)
+                LvChip("Step by step", onClick = { runEdit("Turn the key points into a short step-by-step list") }, on = true)
+                LvChip("Change language", onClick = { langAsk = true }, on = true)
+                LvChip("Tell what to change\u2026", onClick = { changeAsk = true }, on = true)
+                LvChip("Remind me", onClick = { remAsk = true }, on = true)
+                if (undo != null) LvChip("Undo", onClick = {
+                    undo?.let { (t0, b0) ->
+                        title = t0; body = b0; undo = null
+                        Repo.update { st -> NotesRepo.saveNote(st, id, t0.trim().ifBlank { "Untitled note" }, b0.trim(), folder.trim().take(40), NotesRepo.parseTags(tags)) }
+                    }
+                }, on = true)
+            }
             NotePdfCard(ctx, state, existing, fmt, onPage)
         }
 
@@ -147,12 +207,39 @@ fun NoteScreen(onBack: () -> Unit, onPage: (String) -> Unit, onRevise: () -> Uni
                 LvChip(if (existing.optBoolean("pinned")) "Pinned" else "Pin", onClick = {
                     Repo.update { st -> NotesRepo.toggleNoteFlag(st, id ?: "", "pinned") }
                 }, on = existing.optBoolean("pinned"))
-                LvChip("Delete", onClick = { deleteAsk = true })
+                LvChip("Delete", onClick = { deleteAsk = true }, textColor = Color(0xFFE5484D))
             }
         }
         Spacer(Modifier.height(10.dp))
     }
 
+    if (remAsk) RemindSheet(id, title) { remAsk = false }
+    if (langAsk) {
+        LvSheet({ langAsk = false }) {
+            BasicText("Change language to\u2026", style = LvType.strong.copy(fontFamily = LvFonts.serif, fontSize = 24.sp, color = LvTheme.colors.ink))
+            Column(Modifier.padding(top = 10.dp).heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                LANGS.filter { it.first != "Auto" }.forEach { (code, label) ->
+                    BasicText(label + (if (label != code) "  \u00B7  $code" else ""), modifier = Modifier.fillMaxWidth().lvClick {
+                        langAsk = false; runEdit("Translate this note into $label and keep the meaning exactly.")
+                    }.padding(vertical = 12.dp), style = LvType.body.copy(fontSize = 15.sp, color = LvTheme.colors.ink))
+                }
+            }
+            LvPill("Cancel", { langAsk = false }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), secondary = true)
+        }
+    }
+    if (changeAsk) {
+        LvSheet({ changeAsk = false }) {
+            BasicText("What should change?", style = LvType.strong.copy(fontFamily = LvFonts.serif, fontSize = 24.sp, color = LvTheme.colors.ink))
+            BasicText("Say it your way, in Hindi, Hinglish or English. For example: \u201Cisko 5 lines mein karo\u201D, \u201Cexamples add karo\u201D.",
+                style = LvType.small.copy(fontSize = 13.5.sp, lineHeight = 20.sp, color = LvTheme.colors.grey), modifier = Modifier.padding(top = 8.dp, bottom = 12.dp))
+            LvInput(changeText, { changeText = it.take(300) }, singleLine = false, maxLines = 4, minHeight = 80.dp)
+            LvPill("Change it", {
+                val t = changeText.trim()
+                if (t.isNotEmpty()) { changeAsk = false; changeText = ""; runEdit(t) }
+            }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+            LvPill("Cancel", { changeAsk = false }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), secondary = true)
+        }
+    }
     if (deleteAsk) {
         LvSheet({ deleteAsk = false }) {
             BasicText("Delete this note?", style = LvType.strong.copy(fontFamily = LvFonts.serif, fontSize = 24.sp, color = LvTheme.colors.ink))

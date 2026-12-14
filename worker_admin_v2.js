@@ -2757,6 +2757,10 @@ function renderAgent() {
     '<div class="agmeta">' + (d.enabled ? "Autopilot chalu hai: har 30 min models test karta hai, kharab ko band, theek ko chalu, naye achhe models jodta hai." : "Autopilot band hai.") + ' Pichhli baar: ' + agoText(d.last_run) + (d.done ? " · tested " + d.done.probed + ", band " + d.done.off + ", chalu " + d.done.on + ", naye " + d.done.added : "") + '</div>' +
     sg + vo +
     '<details data-k="chat"' + (AG.open.chat ? " open" : "") + '><summary>Manager se baat karo</summary><div class="chat" id="agchat">' + (chat || '<div class="ai">Poochho: kaun sa provider free hai, kaun sa model kis kaam ke liye achha hai, ya kya kharab hai.</div>') + '</div><div class="cin"><input id="agin" type="text" placeholder="Yahan likho…" autocomplete="off"><button class="btn sm" id="agsend">Bhejo</button></div></details>' +
+    '<details data-k="keys"' + (AG.open.keys ? " open" : "") + '><summary>Naye free provider jodo (' + (d.catalog || []).length + ')</summary>' +
+    (d.catalog || []).map(function (c) { return '<div class="sg tip"><i></i><div class="tx"><b>' + esc(c.name) + '</b><span>' + esc(c.free) + '</span><a href="' + esc(c.url) + '" target="_blank" rel="noopener">Key yahan se lo →</a>' +
+      '<span><input type="password" autocomplete="off" placeholder="Key paste karo" data-agk="' + esc(c.id) + '"> <button class="btn sm" data-agadd="' + esc(c.id) + '">Jodo</button></span></div></div>'; }).join("") +
+    ((d.found || []).length ? '<div class="lg"><div>Public list mein mile naye pate (khud jaancho): ' + d.found.map(esc).join(", ") + '</div></div>' : "") + '</details>' +
     '<details data-k="log"' + (AG.open.log ? " open" : "") + '><summary>Usne kya kiya (log)</summary><div class="lg">' + lg + '</div></details></div>';
   $("agtog").onclick = function () { post("/admin/api/agent/toggle", {enabled: !d.enabled}).then(function () { toast(d.enabled ? "Autopilot band" : "Autopilot chalu. Pehli jaanch ho rahi hai…"); setTimeout(drawAgent, d.enabled ? 100 : 6000); drawAgent(); }).catch(fail); };
   $("agrun").onclick = function () { var b = this; b.disabled = true; b.textContent = "Chal raha hai…"; post("/admin/api/agent/run", {}).then(function () { toast("Jaanch poori hui"); drawAgent(); if (ROUTE === "ai") pgAI(); }).catch(function (e) { fail(e); }).then(function () { b.disabled = false; }); };
@@ -2767,6 +2771,14 @@ function renderAgent() {
     var hist = AG.chat.slice(0, -2).slice(-8);
     post("/admin/api/agent/chat", {message: t, history: hist}).then(function (r) { AG.chat[AG.chat.length - 1].text = r.reply || "…"; }).catch(function () { AG.chat[AG.chat.length - 1].text = "Jawab nahi aaya. Dobara try karo."; }).then(function () { AG.busy = false; renderAgent(); var c = $("agchat"); if (c) c.scrollTop = c.scrollHeight; });
   }
+  [].forEach.call(box.querySelectorAll("[data-agadd]"), function (b) { b.onclick = function () {
+    var id = b.getAttribute("data-agadd"), inp = box.querySelector('[data-agk="' + id + '"]'); if (!inp.value.trim()) return;
+    b.disabled = true; b.textContent = "Jaanch…";
+    post("/admin/api/agent/addkey", {id: id, api_key: inp.value.trim()}).then(function (r) {
+      if (!r.ok) { toast(r.why || "Nahi juda"); b.disabled = false; b.textContent = "Jodo"; return; }
+      toast("Jud gaya. Models add ho rahe hain…"); setTimeout(function () { drawAgent(); if (ROUTE === "ai") pgAI(); }, 8000);
+    }).catch(function (e) { b.disabled = false; b.textContent = "Jodo"; fail(e); });
+  }; });
   $("agsend").onclick = send; $("agin").onkeydown = function (e) { if (e.key === "Enter") send(); };
   var c = $("agchat"); if (c) c.scrollTop = c.scrollHeight;
 }
@@ -3480,6 +3492,9 @@ const AG_FREE = [
   { id: "nvidia", name: "NVIDIA NIM", kind: "openai", base: "https://integrate.api.nvidia.com/v1", keyEnv: "NVIDIA_API_KEY", url: "https://build.nvidia.com", free: "Free credits/requests for developers, many big open models", good: "nemotron and llama models" },
   { id: "mistral", name: "Mistral", kind: "openai", base: "https://api.mistral.ai/v1", keyEnv: "MISTRAL_API_KEY", url: "https://console.mistral.ai/api-keys", free: "Free 'Experiment' plan (needs a phone number)", good: "mistral-small, mistral-large" },
   { id: "gemini", name: "Google AI Studio", kind: "gemini", base: "https://generativelanguage.googleapis.com", keyEnv: "GEMINI_API_KEY", url: "https://aistudio.google.com/apikey", free: "Free keys (small daily limit); a second key from another Google account doubles it", good: "gemini flash models" },
+  { id: "sambanova", name: "SambaNova", kind: "openai", base: "https://api.sambanova.ai/v1", keyEnv: "SAMBANOVA_API_KEY", url: "https://cloud.sambanova.ai", free: "Trial credit, may need a card: check the page", good: "flash / llama models" },
+  { id: "huggingface", name: "Hugging Face", kind: "openai", base: "https://router.huggingface.co/v1", keyEnv: "HF_API_KEY", url: "https://huggingface.co/settings/tokens", free: "Small monthly free credit", good: "flash / llama models" },
+  { id: "zai", name: "Z.ai", kind: "openai", base: "https://api.z.ai/api/paas/v4", keyEnv: "ZAI_API_KEY", url: "https://z.ai", free: "Some free GLM flash models: check the page", good: "flash / llama models" },
 ];
 
 const AG_SKIP_RE = /whisper|tts|embed|guard|rerank|moderation|audio|speech|orpheus|imagen|veo|image-gen|vision-preview|safety|transcribe|realtime|live|dall|diffusion|stable|flux/;
@@ -3570,6 +3585,50 @@ async function agProbeVoice(env) {
     out.live = { ok: false, note };
   } catch (e) { out.live = { ok: false, note: String(e).slice(0, 100) }; }
   return out;
+}
+
+// Once a day: read a public list of free APIs and remember host names we do not know. Names only: no key is ever sent to them.
+const AG_LIST = "https://raw.githubusercontent.com/open-free-llm-api/awesome-freellm-apis/main/README.md";
+async function agDiscover(st, now) {
+  if (st.found_at && now - st.found_at < AG_DAY) return 0;
+  st.found_at = now;
+  const res = await fetch(AG_LIST, { signal: AbortSignal.timeout(8000) });
+  if (!res.ok) return 0;
+  const text = (await res.text()).slice(0, 200000);
+  const known = new Set(AG_FREE.map((f) => new URL(f.base).hostname));
+  const hosts = new Set();
+  for (const m of text.matchAll(/https:\/\/(api\.[a-z0-9.-]+\.[a-z]{2,}|router\.[a-z0-9.-]+\.[a-z]{2,})/gi)) {
+    const h = m[1].toLowerCase();
+    if (!known.has(h)) hosts.add(h);
+  }
+  const before = new Set(st.found || []);
+  st.found = [...hosts].slice(0, 30);
+  return st.found.filter((h) => !before.has(h)).length;
+}
+
+// The owner pastes a key for a catalogue provider: check it with a real call, save it, then add the best models.
+async function agAddKey(env, ctx, body) {
+  const f = AG_FREE.find((x) => x.id === String(body.id || ""));
+  const key = String(body.api_key || "").trim();
+  if (!f) return json({ error: "unknown_provider" }, 400);
+  if (key.length < 8 || key.length > 4000 || /\s/.test(key)) return json({ error: "bad_api_key" }, 400);
+  if (!(await ensureProviderKeyColumn(env, true))) return json({ error: "tables_missing" }, 500);
+  const p = { id: f.id, provider: f.id, kind: f.kind, base_url: f.base, key_env: f.keyEnv, api_key: key };
+  const x = await fetchModelsWithKeys(env, p);
+  if (!x.ok) return json({ ok: false, why: "Model list nahi mili (" + (x.kind || "?") + " " + (x.status || 0) + "). Key save nahi ki." }, 200);
+  const test = x.models.filter((m) => !agClassify(m).skip && (f.id !== "openrouter" || /:free$/.test(m)))
+    .sort((a, b) => (agClassify(b).cls === "chat") - (agClassify(a).cls === "chat")).slice(0, 3);
+  let good = false;
+  for (const model of test) {
+    const t = await agProbe(env, Object.assign({}, p, { model }));
+    if (t.kind === "key") break;
+    if (t.ok || t.kind === "rate") { good = true; break; }
+  }
+  if (!good) return json({ ok: false, why: "Is key se test call nahi chali. Key save nahi ki." }, 200);
+  await env.DB.prepare("INSERT INTO ai_providers(id,kind,base_url,key_env,enabled,api_key) VALUES(?1,?2,?3,?4,1,?5) ON CONFLICT(id) DO UPDATE SET kind=?2,base_url=?3,enabled=1,api_key=?5")
+    .bind(f.id, f.kind, f.base, f.keyEnv, key).run();
+  if (ctx) ctx.waitUntil(agRun(env, { force: true, only: f.id, skipAi: true }));
+  return json({ ok: true }, 200);
 }
 
 function agSort(list, key) { return list.slice().sort((a, b) => key(b) - key(a)); }
@@ -3669,7 +3728,7 @@ async function agRun(env, opt) {
       if (!lst.length || budget < 3 || addedNow >= 4) continue;
       const mine = routes.filter((r) => r.provider === p.id);
       if (mine.length >= 8) continue;
-      const fresh = lst.filter((m) => !have.has(p.id + "/" + m) && !st.ignored[p.id + "/" + m] && !(st.dead[p.id + "/" + m] && now - st.dead[p.id + "/" + m] < 3 * AG_DAY))
+      const fresh = lst.filter((m) => (p.id !== "openrouter" || /:free$/.test(m)) && !have.has(p.id + "/" + m) && !st.ignored[p.id + "/" + m] && !(st.dead[p.id + "/" + m] && now - st.dead[p.id + "/" + m] < 3 * AG_DAY))
         .map((m) => [m, agClassify(m)]).filter((x) => !x[1].skip);
       const bestHeavy = agSort(fresh.filter((x) => x[1].cls === "heavy"), (x) => x[1].q)[0];
       const bestChat = agSort(fresh.filter((x) => x[1].cls === "chat" || x[1].cls === "mid"), (x) => x[1].q + (x[1].cls === "chat" ? 40 : 0))[0];
@@ -3681,6 +3740,7 @@ async function agRun(env, opt) {
         if (same.length && pick[1].q <= bestHave) continue;
         const rr = Object.assign({}, p, { provider: p.id, model: pick[0], vision: p.kind === "gemini" ? 1 : 0 });
         const x = await agProbe(env, rr); budget -= 1;
+        if (!x.ok && (x.kind === "key" || x.kind === "rate")) continue;
         if (!x.ok) { st.dead[p.id + "/" + pick[0]] = now; log("Tested new model " + p.id + "/" + pick[0] + ": not working (" + x.kind + " " + x.status + "), skipped"); continue; }
         const task = pick[1].cls === "heavy" ? "heavy" : pick[1].cls === "chat" ? "chat" : "all";
         await env.DB.prepare("INSERT INTO ai_routes(provider,model,plan,priority,vision,enabled,task) VALUES(?1,?2,'all',500,?3,1,?4)").bind(p.id, pick[0], rr.vision, task).run();
@@ -3726,6 +3786,12 @@ async function agRun(env, opt) {
       const v = await agProbeVoice(env);
       await agSet(env, "voice", v);
       if (!v.tts.ok || !v.live.ok) log("VOICE check: read-aloud " + (v.tts.ok ? "ok" : "FAILED " + (v.tts.note || "")) + ", Live " + (v.live.ok ? "ok" : "FAILED " + (v.live.note || "")));
+    }
+
+    // ---- 5b. hunt for providers we do not know yet
+    if (budget > 1) {
+      const n = await agDiscover(st, now).catch(() => 0);
+      if (n) log("FOUND " + n + " new provider address(es) in the public list: check them yourself");
     }
 
     // ---- 6. suggestions
@@ -3843,8 +3909,12 @@ async function agentApi(request, env, ctx, path, body) {
       enabled, last_run: st.last_run || 0, done: st.last_done || null, voice,
       suggestions: (st.suggestions || []).filter((s) => !dis[s.id]),
       log: (st.log || []).slice(0, 40), auto_off: st.auto_off || {}, health,
+      found: st.found || [],
+      catalog: await agProviders(env).then((ps) => AG_FREE.filter((f) => !ps.some((p) => p.id === f.id && routeKeys(env, p).length))
+        .map((f) => ({ id: f.id, name: f.name, url: f.url, free: f.free }))).catch(() => []),
     }, 200);
   }
+  if (m === "POST" && path === "/admin/api/agent/addkey") return await agAddKey(env, ctx, body);
   if (m === "POST" && path === "/admin/api/agent/toggle") {
     const on = !!body.enabled;
     await agSet(env, "enabled", on);

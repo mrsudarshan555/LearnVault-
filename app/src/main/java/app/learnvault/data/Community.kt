@@ -32,9 +32,9 @@ object Community {
         sp(c).edit().putString(KEY, a.toString()).apply()
     }
 
-    fun add(c: Context, name: String, text: String): String {
+    fun add(c: Context, name: String, text: String, title: String = ""): String {
         val id = UUID.randomUUID().toString()
-        val p = JSONObject().put("id", id).put("name", name.ifBlank { "You" }).put("text", text.trim())
+        val p = JSONObject().put("id", id).put("name", name.ifBlank { "You" }).put("text", text.trim()).put("title", title.trim())
             .put("t", System.currentTimeMillis()).put("likes", 0).put("liked", false).put("mine", true)
             .put("comments", JSONArray())
         write(c, listOf(p) + posts(c))

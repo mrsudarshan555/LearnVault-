@@ -1,11 +1,18 @@
 package app.learnvault.ui.screens
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -67,7 +74,10 @@ import app.learnvault.ui.components.toast
 import app.learnvault.ui.icons.LvIcon
 import app.learnvault.ui.theme.LvTheme
 import app.learnvault.ui.theme.LvType
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -93,6 +103,27 @@ private val FILTERS: List<Pair<String, String>> = listOf(
 private val AV_COLORS: List<Pair<Long, Long>> = listOf(
     0xFFFFB27AL to 0xFFFF7A1AL, 0xFF9CCBFFL to 0xFF4F9DE8L, 0xFFB8E3C8L to 0xFF2E9E5BL, 0xFFF6C1D3L to 0xFFD66A92L, 0xFFE3D3F7L to 0xFF8F6BD1L
 )
+
+/** Keeps the last feed in memory so coming back to the tab shows posts at once and refreshes in the background. */
+private object CommunityCache {
+    var posts: List<JSONObject> = emptyList()
+    var comms: List<JSONObject> = emptyList()
+    var wait: Int = 0
+}
+
+private val FILE_MIME: Set<String> = setOf("image/jpeg", "image/png", "image/webp", "application/pdf", "text/plain", "text/markdown", "text/csv", "application/json")
+
+private fun guessMime(ctx: Context, u: android.net.Uri, name: String): String {
+    val m = (ctx.contentResolver.getType(u) ?: "").lowercase()
+    if (m in FILE_MIME) return m
+    return when (name.substringAfterLast('.', "").lowercase()) {
+        "jpg", "jpeg" -> "image/jpeg"; "png" -> "image/png"; "webp" -> "image/webp"; "pdf" -> "application/pdf"
+        "txt" -> "text/plain"; "md" -> "text/markdown"; "csv" -> "text/csv"; "json" -> "application/json"
+        else -> ""
+    }
+}
+
+private fun fileSize(n: Int): String = if (n > 1048576) String.format(Locale.US, "%.1f MB", n / 1048576.0) else Math.max(1, Math.round(n / 1024.0)).toString() + " KB"
 
 private fun findActivity(ctx: Context): Activity? {
     var c: Context? = ctx
@@ -136,6 +167,8 @@ private fun errorText(code: String, fallback: String): String = when (code) {
     "not_member" -> "Join this community first"
     "daily_limit" -> "Daily limit reached"
     "file_too_big" -> "File is too big (max 700 KB)"
+    "bad_file_type" -> "This file type is not allowed"
+    "file_not_set_up" -> "The server is not ready for files yet. Try without the file"
     else -> fallback
 }
 
@@ -152,8 +185,8 @@ fun CommunityScreen(onPage: (String) -> Unit) {
 
     var filter by remember { mutableStateOf("all") }
     var day by remember { mutableStateOf("all") }
-    var posts by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
-    var loaded by remember { mutableStateOf(false) }
+    var posts by remember { mutableStateOf<List<JSONObject>>(CommunityCache.posts) }
+    var loaded by remember { mutableStateOf(CommunityCache.posts.isNotEmpty()) }
     var loadFailed by remember { mutableStateOf(false) }
     var reload by remember { mutableStateOf(0) }
 
@@ -170,8 +203,8 @@ fun CommunityScreen(onPage: (String) -> Unit) {
     var showNotifs by remember { mutableStateOf(false) }
     var tabComm by remember { mutableStateOf(false) }
     var cur by remember { mutableStateOf<JSONObject?>(null) }
-    var comms by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
-    var wait by remember { mutableStateOf(0) }
+    var comms by remember { mutableStateOf<List<JSONObject>>(CommunityCache.comms) }
+    var wait by remember { mutableStateOf(CommunityCache.wait) }
     var showDrawer by remember { mutableStateOf(false) }
     var showNewComm by remember { mutableStateOf(false) }
     var extraTab by remember { mutableStateOf("") }   // "", "proj", "champ" or "tools"
@@ -197,6 +230,7 @@ fun CommunityScreen(onPage: (String) -> Unit) {
             }
             posts = out
             loaded = true
+            if (sf == "all" && filter == "all" && curId == null) CommunityCache.posts = out
         } else {
             loaded = true
             loadFailed = r.code != 401
@@ -213,6 +247,7 @@ fun CommunityScreen(onPage: (String) -> Unit) {
             for (i in 0 until a.length()) a.optJSONObject(i)?.let { out.add(it) }
             comms = out
             wait = r.json?.optInt("wait") ?: 0
+            CommunityCache.comms = out; CommunityCache.wait = wait
         }
     }
 
@@ -256,6 +291,7 @@ fun CommunityScreen(onPage: (String) -> Unit) {
                     }
                 }
             }
+            LocalCommunity(state.prof.optString("name").ifEmpty { "You" })
             return@LvScreen
         }
 
@@ -337,7 +373,7 @@ fun CommunityScreen(onPage: (String) -> Unit) {
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            for (d in dayOptions()) LvChip(d.second, onClick = { day = d.first }, on = day == d.first)
+            for (d in dayOptions()) DayChip(d.second, on = day == d.first, onClick = { day = d.first })
         }
 
         if (curNow == null || curNow.optBoolean("joined")) {
@@ -432,7 +468,7 @@ fun CommunityScreen(onPage: (String) -> Unit) {
 
     if (showComposer) {
         ComposerSheet(
-            onDismiss = { showComposer = false }, onPosted = { showComposer = false; filter = "all"; loaded = false; reload++ },
+            onDismiss = { showComposer = false }, onPosted = { showComposer = false; filter = "all"; reload++ },
             curId = curId, curName = cur?.optString("name").orEmpty(), joined = comms.filter { it.optBoolean("joined") }
         )
     }
@@ -536,17 +572,43 @@ private fun gradientCard(): Brush {
     else Brush.linearGradient(listOf(Color(0xFFFBE8D6), Color(0xFFF3F1EA), Color(0xFFE4EBDC)))
 }
 
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.cmGlow(cx: Float, cy: Float, rx: Float, ry: Float, color: Color) {
+    val ox = size.width * cx; val oy = size.height * cy; val rw = size.width * rx; val rh = size.height * ry
+    if (rw <= 0f || rh <= 0f) return
+    withTransform({ scale(1f, rh / rw, Offset(ox, oy)) }) {
+        drawCircle(brush = Brush.radialGradient(0f to color, 1f to color.copy(alpha = 0f), center = Offset(ox, oy), radius = rw), radius = rw, center = Offset(ox, oy))
+    }
+}
+
+/** html .cmd: day chip, height q*54, black (#090909) when selected. */
+@Composable
+internal fun DayChip(text: String, on: Boolean, onClick: () -> Unit) {
+    val c = LvTheme.colors
+    val shape = RoundedCornerShape(percent = 50)
+    Box(
+        Modifier.height(40.dp).clip(shape).background(if (on) Color(0xFF090909) else c.card, shape).lvClick(onClick = onClick).padding(horizontal = 13.dp),
+        contentAlignment = Alignment.Center
+    ) { BasicText(text, maxLines = 1, style = LvType.body.copy(fontSize = 11.5.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal, color = if (on) Color.White else c.ink)) }
+}
+
 @Composable
 internal fun GCard(quiz: Boolean = false, content: @Composable () -> Unit) {
     val c = LvTheme.colors
-    val shape = RoundedCornerShape(30.dp)
-    val brush: Brush = if (quiz) {
-        if (c.dark) Brush.linearGradient(listOf(Color(0xFF35261F), Color(0xFF1B1B1B), Color(0xFF1D2A36)))
-        else Brush.linearGradient(listOf(Color(0xFFF8D9CC), Color(0xFFFFFFFF), Color(0xFFD3E8F6)))
-    } else gradientCard()
+    val shape = RoundedCornerShape(27.dp)   // html .cmc: radius q*36, padding q*24 q*25, margin-top q*24 (q = 393/522)
+    val quizBrush: Brush = if (c.dark) Brush.linearGradient(listOf(Color(0xFF35261F), Color(0xFF1B1B1B), Color(0xFF1D2A36)))
+    else Brush.linearGradient(listOf(Color(0xFFF5D6C8), Color(0xFFFDEEE8), Color(0xFFEAF4FC), Color(0xFFD4E8F6)))
     Box(
-        modifier = Modifier.padding(top = 16.dp).fillMaxWidth()
-            .clip(shape).background(brush).border(1.dp, if (c.dark) Color(0x0FFFFFFF) else Color(0xD9FFFFFF), shape).padding(16.dp)
+        modifier = Modifier.padding(top = 18.dp).fillMaxWidth()
+            .shadow(5.dp, shape, ambientColor = Color(0x08000000), spotColor = Color(0x08000000))
+            .clip(shape).background(c.card)
+            .then(if (quiz) Modifier.background(quizBrush) else Modifier)
+            .then(if (c.dark) Modifier else Modifier.drawBehind {
+                // the three soft glows along the top edge (first one in the css is on top, so it is drawn last)
+                cmGlow(0.08f, 0f, 0.60f, 0.30f, Color(0xFFFDF3EA))
+                cmGlow(0.52f, 0f, 0.80f, 0.36f, Color(0xFFF8E5C9))
+                cmGlow(0.98f, 0f, 1.00f, 0.34f, Color(0xFFD6DACB))
+            })
+            .padding(start = 19.dp, end = 19.dp, top = 18.dp, bottom = 19.dp)
     ) { Column { content() } }
 }
 
@@ -572,6 +634,59 @@ internal fun Avatar(uid: String, name: String, photo: String, size: Int) {
             BasicText(String(Character.toChars(ci)).uppercase(), style = LvType.strong.copy(fontSize = (size * 0.42f).sp, color = Color.White))
             AsyncImage(model = photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size.dp).clip(CircleShape))
         } else BasicText(String(Character.toChars(ci)).uppercase(), style = LvType.strong.copy(fontSize = (size * 0.42f).sp, color = Color.White))
+    }
+}
+
+/** Signed-out mode like the old page: notes stay on this phone, day strip, composer. */
+@Composable
+private fun LocalCommunity(myName: String) {
+    val c = LvTheme.colors
+    val ctx = LocalContext.current
+    var list by remember { mutableStateOf(app.learnvault.data.Community.posts(ctx)) }
+    var day by remember { mutableStateOf("0") }
+    var title by remember { mutableStateOf("") }
+    var text by remember { mutableStateOf("") }
+    val cal = Calendar.getInstance()
+    val fmt = SimpleDateFormat("d MMM", Locale.US)
+    val days = (-3..3).map { off ->   // html chipsHtml: three days back, today, three days ahead
+        val t = System.currentTimeMillis() + off * 86_400_000L
+        (-off).toString() to (if (off == 0) "Today" else fmt.format(Date(t)))
+    }
+    Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (d in days) DayChip(d.second, on = day == d.first, onClick = { day = d.first })
+    }
+    val shown = list.filter { dayDiff(it.optLong("t")) == day.toIntOrNull() }
+    if (shown.isEmpty()) GCard { BasicText(if ((day.toIntOrNull() ?: 0) < 0) "Nothing here yet." else "No notes shared on this day.", style = LvType.body.copy(fontSize = 15.sp, color = c.grey, textAlign = androidx.compose.ui.text.style.TextAlign.Center), modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp)) }
+    for (p in shown) key(p.optString("id")) {
+        GCard {
+            BasicText("Learning Community", style = LvType.small.copy(fontSize = 10.sp, color = c.grey))
+            BasicText(p.optString("title").ifEmpty { p.optString("text").lineSequence().firstOrNull().orEmpty().take(50).ifEmpty { "Untitled note" } },
+                maxLines = 1, overflow = TextOverflow.Ellipsis, style = LvType.title.copy(fontSize = 18.sp, lineHeight = 25.sp, color = c.ink))
+            if (p.optString("text").isNotEmpty()) BasicText(p.optString("text"), style = LvType.body.copy(fontSize = 15.sp, lineHeight = 22.sp, color = c.ink), modifier = Modifier.padding(top = 8.dp))
+            Row(modifier = Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                BasicText(ago(p.optLong("t")), style = LvType.small.copy(color = c.grey))
+                Spacer(Modifier.weight(1f))
+                FootBtn("🗑", false, { app.learnvault.data.Community.delete(ctx, p.optString("id")); list = app.learnvault.data.Community.posts(ctx) })
+            }
+        }
+    }
+    GCard {
+        BasicText("Sign in with Google to share with everyone. For now your notes stay on this phone.", style = LvType.small.copy(fontSize = 12.sp, color = c.grey))
+        Spacer(Modifier.height(10.dp))
+        LvInput(title.take(80), { title = it }, placeholder = "Note title, e.g. Polity – Fundamental Rights")
+        Spacer(Modifier.height(8.dp))
+        LvInput(text.take(2000), { text = it }, singleLine = false, minHeight = 90.dp, maxLines = 8, placeholder = "Share a note, summary or tip with everyone…")
+        Spacer(Modifier.height(10.dp))
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Spacer(Modifier.weight(1f))
+            LvPill("Share", onClick = {
+                if (title.isBlank() && text.isBlank()) { toast(ctx, "Write something first"); return@LvPill }
+                app.learnvault.data.Community.add(ctx, myName, text, title)
+                title = ""; text = ""; day = "0"
+                list = app.learnvault.data.Community.posts(ctx)
+                toast(ctx, "Shared")
+            }, modifier = Modifier.height(46.dp))
+        }
     }
 }
 
@@ -609,20 +724,21 @@ private fun PostCard(
 
     GCard(quiz = quiz != null) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(modifier = Modifier.lvClick(onClick = onUser)) { Avatar(uid, who, p.optString("photo"), 42) }
+            Box(modifier = Modifier.lvClick(onClick = onUser)) { Avatar(uid, who, p.optString("photo"), 52) }
             Column(modifier = Modifier.weight(1f)) {
                 val sub = if (quiz != null) quiz.optInt("n").toString() + " Questions · " + who
                 else label + " · " + (if (title.isNotEmpty()) who + " · " else "") + ago(p.optLong("at")) + (if (p.optInt("edited") != 0) " · edited" else "")
-                BasicText(sub, maxLines = 1, overflow = TextOverflow.Ellipsis, style = LvType.small.copy(color = c.grey))
+                BasicText(sub, maxLines = 1, overflow = TextOverflow.Ellipsis, style = LvType.small.copy(fontSize = 10.sp, lineHeight = 13.5.sp, color = c.grey))
                 BasicText(
                     if (quiz != null) title.ifEmpty { "Quiz" } else if (title.isNotEmpty()) title else who,
-                    style = LvType.title.copy(fontSize = 18.sp, lineHeight = 21.sp, color = c.ink), modifier = Modifier.padding(top = 3.dp)
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = LvType.title.copy(fontSize = 18.sp, lineHeight = 25.sp, color = c.ink), modifier = Modifier.padding(top = 1.dp)
                 )
             }
             if (quiz == null) {
                 val saved = p.optBoolean("saved")
                 Box(
-                    modifier = Modifier.size(42.dp).lvClick(onClick = onSave).clip(CircleShape).background(c.chip),
+                    modifier = Modifier.size(40.dp).shadow(4.dp, CircleShape, ambientColor = Color(0x0D000000), spotColor = Color(0x0D000000)).lvClick(onClick = onSave).clip(CircleShape).background(c.card),
                     contentAlignment = Alignment.Center
                 ) { LvIcon("bm", size = 20.dp, tint = if (saved) c.orange else c.grey) }
             }
@@ -642,10 +758,10 @@ private fun PostCard(
         val hasBody = text.isNotEmpty() || poll != null || kind == "showcase"
         if (hasBody) {
             Column(
-                modifier = Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp))
-                    .background(if (c.dark) Color(0x4D000000) else Color(0xFFF5F5F4)).padding(16.dp)
+                modifier = Modifier.padding(top = 22.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp))
+                    .background(if (c.dark) Color(0x4D000000) else Color(0xFFF9F9F9)).padding(start = 15.dp, end = 15.dp, top = 14.dp, bottom = 14.dp)
             ) {
-                if (text.isNotEmpty()) BasicText(text, style = LvType.title.copy(fontSize = 20.sp, lineHeight = 25.sp, color = c.ink))
+                if (text.isNotEmpty()) BasicText(text, maxLines = 5, overflow = TextOverflow.Ellipsis, style = LvType.title.copy(fontSize = 22.sp, lineHeight = 25.sp, color = c.ink))
                 if (poll != null) PollView(poll, onVote)
                 if (kind == "showcase") {
                     val prog = p.optInt("progress")
@@ -665,13 +781,84 @@ private fun PostCard(
             }
         }
 
+        val pf: JSONObject? = p.optJSONObject("file")
+        if (pf != null && pf.optString("id").isNotEmpty()) PostFile(pf)
+
         Row(modifier = Modifier.padding(top = 12.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             val liked = p.optBoolean("liked")
+            val mem = p.optInt("m")
+            BasicText(if (mem > 0) (if (mem >= 1000) "${mem / 1000}K" else "$mem") + "+ Members" else "Just shared", style = LvType.small.copy(fontSize = 9.sp, color = c.grey), modifier = Modifier.padding(end = 8.dp))
             FootBtn((if (liked) "♥ " else "♡ ") + p.optInt("likes"), liked, onLike)
             FootBtn("💬 " + p.optInt("ncom"), false, onComments)
             Spacer(Modifier.weight(1f))
             if (mine) { FootBtn("✎", false, onEdit); FootBtn("🗑", false, onDelete) } else FootBtn("⋯", false, onMore)
             Box(modifier = Modifier.size(36.dp).lvClick(onClick = onShare), contentAlignment = Alignment.Center) { LvIcon("share", size = 18.dp, tint = c.grey) }
+        }
+    }
+}
+
+@Composable
+private fun PostFile(f: JSONObject) {
+    val c = LvTheme.colors
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val id = f.optString("id")
+    val name = f.optString("name").ifEmpty { "File" }
+    val type = f.optString("type")
+    val isImg = type.startsWith("image/")
+    var img by remember(id) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var busy by remember(id) { mutableStateOf(false) }
+
+    suspend fun fetch(): ByteArray? {
+        val r = CommunityApi.call(ctx, "GET", "/community/file/$id")
+        val d = r.json?.optString("data").orEmpty()
+        if (!r.ok || d.isEmpty()) return null
+        return withContext(Dispatchers.Default) { try { Base64.decode(d, Base64.DEFAULT) } catch (e: Exception) { null } }
+    }
+
+    if (isImg) {
+        LaunchedEffect(id) {
+            val b = fetch() ?: return@LaunchedEffect
+            img = withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() }
+        }
+        val bm = img
+        Box(modifier = Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.chip)) {
+            if (bm != null) Image(bitmap = bm, contentDescription = name, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth())
+            else Box(modifier = Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) { BasicText("Loading…", style = LvType.small.copy(color = c.grey)) }
+        }
+        return
+    }
+    Row(
+        modifier = Modifier.padding(top = 20.dp).fillMaxWidth().heightIn(min = 57.dp).clip(RoundedCornerShape(17.dp)).background(c.card)
+            .lvClick(onClick = {
+                if (busy) return@lvClick
+                busy = true
+                scope.launch {
+                    val b = fetch()
+                    busy = false
+                    if (b == null) { toast(ctx, "Could not open the file"); return@launch }
+                    try {
+                        val dir = File(ctx.cacheDir, "exports"); dir.mkdirs()
+                        val safe = name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifEmpty { "file" }
+                        val out = File(dir, safe)
+                        withContext(Dispatchers.IO) { out.writeBytes(b) }
+                        val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", out)
+                        val i = Intent(Intent.ACTION_VIEW).setDataAndType(u, type.ifEmpty { "*/*" })
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                        ctx.startActivity(i)
+                    } catch (e: Exception) { toast(ctx, "No app can open this file") }
+                }
+            })
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = Modifier.size(width = 44.dp, height = 46.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFE5484D)), contentAlignment = Alignment.Center) {
+            BasicText(if (type == "application/pdf") "PDF" else "FILE", style = LvType.strong.copy(fontSize = 11.sp, color = Color.White))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            BasicText(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = LvType.body.copy(fontSize = 12.5.sp, color = c.ink))
+            BasicText((if (busy) "Opening…" else "File size: " + fileSize(f.optInt("size")) + " · tap to open"), style = LvType.small.copy(fontSize = 10.5.sp, color = c.grey))
         }
     }
 }
@@ -733,6 +920,28 @@ private fun ComposerSheet(onDismiss: () -> Unit, onPosted: () -> Unit, curId: St
     var qs by remember { mutableStateOf(List(3) { QDraft() }) }
     var busy by remember { mutableStateOf(false) }
     var pickId by remember { mutableStateOf("0") }
+    var fName by remember { mutableStateOf("") }
+    var fType by remember { mutableStateOf("") }
+    var fData by remember { mutableStateOf("") }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u ->
+        if (u == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                try {
+                    var nm = "file"
+                    ctx.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cu -> if (cu.moveToFirst()) nm = cu.getString(0) ?: "file" }
+                    val mime = guessMime(ctx, u, nm)
+                    val bytes = ctx.contentResolver.openInputStream(u)?.use { it.readBytes() }
+                    Triple(nm, mime, bytes)
+                } catch (e: Exception) { Triple("file", "", null) }
+            }
+            val bytes = res.third
+            if (bytes == null) { toast(ctx, "Could not read the file"); return@launch }
+            if (res.second.isEmpty()) { toast(ctx, "Only photos, PDF, text, CSV and JSON files work here"); return@launch }
+            if (bytes.size > 700 * 1024) { toast(ctx, "File is too big (max 700 KB)"); return@launch }
+            fName = res.first; fType = res.second; fData = Base64.encodeToString(bytes, Base64.NO_WRAP)
+        }
+    }
 
     LvSheet(onDismiss = onDismiss) {
         Column(modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
@@ -806,10 +1015,20 @@ private fun ComposerSheet(onDismiss: () -> Unit, onPosted: () -> Unit, curId: St
                 Spacer(Modifier.height(8.dp))
                 LvInput(link.take(200), { link = it }, placeholder = "Demo or project link (https://…, optional)")
             }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier.size(44.dp).lvClick(onClick = { pick.launch("*/*") }).clip(CircleShape).background(c.chip).border(1.dp, c.line, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) { LvIcon("clip", size = 20.dp, tint = c.ink, contentDescription = "Attach image or file") }
+                if (fName.isNotEmpty()) {
+                    LvChip(fName.take(26) + "  ✕", on = true, onClick = { fName = ""; fType = ""; fData = "" })
+                } else BasicText("Attach a photo or file (max 700 KB)", style = LvType.small.copy(color = c.grey))
+            }
             Spacer(Modifier.height(14.dp))
             LvPill(if (busy) "Posting…" else "Post", enabled = !busy, modifier = Modifier.fillMaxWidth().height(46.dp), onClick = {
                 val ti = title.trim(); val t = text.trim()
-                if (t.isEmpty() && ti.isEmpty() && kind != "quiz") { toast(ctx, "Write something first"); return@LvPill }
+                if (t.isEmpty() && ti.isEmpty() && fData.isEmpty() && kind != "quiz") { toast(ctx, "Write something first"); return@LvPill }
                 val body = JSONObject().put("kind", kind).put("title", if (ti.isNotEmpty()) ti else t.lineSequence().firstOrNull().orEmpty().take(50)).put("text", t)
                 val cidStr: String = curId ?: pickId
                 body.put("cid", cidStr.toLongOrNull() ?: cidStr)
@@ -829,11 +1048,12 @@ private fun ComposerSheet(onDismiss: () -> Unit, onPosted: () -> Unit, curId: St
                     body.put("quiz", out)
                 }
                 if (kind == "showcase") { body.put("progress", prog); body.put("link", link.trim()) }
+                if (fData.isNotEmpty()) body.put("file", JSONObject().put("name", fName).put("type", fType).put("data", fData))
                 busy = true
                 scope.launch {
                     val r = CommunityApi.call(ctx, "POST", "/community/post", body)
                     busy = false
-                    if (r.ok) { toast(ctx, "Posted"); onPosted() } else toast(ctx, errorText(r.error, "Could not post, try again"))
+                    if (r.ok) { toast(ctx, "Posted"); onPosted() } else toast(ctx, errorText(r.error, if (fData.isNotEmpty()) "Could not send the file. Check the internet and try again" else "Could not post, try again"))
                 }
             })
         }

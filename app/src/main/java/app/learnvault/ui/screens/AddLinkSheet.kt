@@ -60,7 +60,7 @@ import coil.request.ImageRequest
 import org.json.JSONObject
 import java.io.File
 
-private val LANGS = listOf(
+internal val LANGS = listOf(
     "Auto" to "Same as video", "English" to "English", "Hindi" to "हिन्दी", "Hinglish" to "Hinglish",
     "Arabic" to "العربية", "Assamese" to "অসমীয়া", "Bengali" to "বাংলা", "Chinese" to "中文",
     "Dutch" to "Nederlands", "Filipino" to "Filipino", "French" to "Français", "German" to "Deutsch",

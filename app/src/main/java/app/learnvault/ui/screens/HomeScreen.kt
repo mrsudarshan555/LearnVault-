@@ -55,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -436,13 +437,23 @@ fun HomeScreen(onTab: (String) -> Unit, onPage: (String) -> Unit, onSettings: ()
                     .border(1.dp, c.line, hcShape)
                     .lvClick { onPage("allnotes") }
             ) {
-                Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.verticalGradient(
-                            0.46f to Color.Transparent,
-                            0.85f to Color(0xFFCBE1D9).copy(alpha = if (isDark) 0.16f else 0.72f)
-                        )
-                    )
+                if (!isDark) Box(
+                    Modifier.fillMaxSize().drawBehind {
+                        // HTML: radial-gradient(120% 80% at 100% 62%, #e8f2d6 0, #f6faee 38%, #fff 68%)
+                        val rx = size.width * 1.2f
+                        val ry = size.height * 0.8f
+                        val ctr = androidx.compose.ui.geometry.Offset(size.width, size.height * 0.62f)
+                        withTransform({ scale(1f, ry / rx, pivot = ctr) }) {
+                            drawRect(
+                                brush = Brush.radialGradient(
+                                    0f to Color(0xFFE8F2D6), 0.38f to Color(0xFFF6FAEE), 0.68f to Color.White,
+                                    center = ctr, radius = rx
+                                ),
+                                topLeft = androidx.compose.ui.geometry.Offset(ctr.x - rx * 2f, ctr.y - rx * 2f),
+                                size = androidx.compose.ui.geometry.Size(rx * 4f, rx * 4f)
+                            )
+                        }
+                    }
                 )
                 Column(Modifier.fillMaxSize().padding(start = 5.dp, end = 5.dp, top = 16.dp, bottom = 5.dp)) {
                     BasicText("Total Note", style = LvType.small.copy(fontSize = 12.5.sp, color = c.grey), modifier = Modifier.padding(horizontal = 12.dp))

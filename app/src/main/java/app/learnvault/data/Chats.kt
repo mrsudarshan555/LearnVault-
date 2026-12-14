@@ -120,6 +120,13 @@ object Chats {
         write(c, a)
     }
 
+    /** Puts a chat into a project (or takes it out when [proj] is empty). */
+    fun setProj(c: Context, id: String, proj: String) {
+        val a = readRaw(c)
+        for (i in 0 until a.length()) { val o = a.optJSONObject(i) ?: continue; if (o.optString("id") == id) { if (proj.isEmpty()) o.remove("proj") else o.put("proj", proj) } }
+        write(c, a)
+    }
+
     fun delete(c: Context, id: String) {
         val a = readRaw(c); val n = JSONArray()
         for (i in 0 until a.length()) { val o = a.optJSONObject(i) ?: continue; if (o.optString("id") != id) n.put(o) }

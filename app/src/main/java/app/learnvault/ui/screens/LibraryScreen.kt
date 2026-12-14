@@ -474,7 +474,6 @@ private fun NoteCard(n: JSONObject, onPage: (String) -> Unit) {
         if (n.optBoolean("fav")) append(" · ★")
         if (n.optBoolean("pinned")) append(" · Pinned")
         if (n.optString("folder").isNotBlank()) append(" · ").append(n.optString("folder"))
-        if (tags.isNotEmpty()) append(" · ").append(NotesRepo.tagStr(tags))
     }
     LvCard(modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp), padding = 16.dp) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -533,9 +532,9 @@ private fun NoteRow(d: NotesRepo.Doc, onOpen: () -> Unit, onPin: () -> Unit) {
                 style = LvType.strong.copy(fontSize = 16.sp, lineHeight = 21.6.sp, fontWeight = FontWeight.SemiBold, color = c.ink),   // .v3res .serif: sans 600 16px
                 modifier = Modifier.padding(top = 2.dp)
             )
-            if (d.folder.isNotBlank() || d.tags.isNotEmpty()) {
+            if (d.folder.isNotBlank()) {
                 BasicText(
-                    listOf(d.folder, NotesRepo.tagStr(d.tags)).filter { it.isNotBlank() }.joinToString(" · "),
+                    d.folder,
                     style = LvType.small.copy(fontSize = 12.sp, color = c.grey),
                     modifier = Modifier.padding(top = 3.dp)
                 )

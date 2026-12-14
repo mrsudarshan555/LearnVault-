@@ -78,7 +78,13 @@ private fun NavButton(icon: String, label: String, on: Boolean, onClick: () -> U
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
-        LvIcon(
+        if (on && icon == "notes") {
+            // the old page strokes the lines of the filled page icon in the card colour, so they stay visible
+            androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                LvIcon(name = "notesFb", size = 22.dp, tint = c.ink)
+                LvIcon(name = "notesFl", size = 22.dp, tint = if (c.dark) c.base else Color.White)
+            }
+        } else LvIcon(
             name = if (on) icon + "F" else icon,
             size = 22.dp,
             tint = if (on) c.ink else c.grey

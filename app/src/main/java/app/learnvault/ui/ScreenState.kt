@@ -37,4 +37,7 @@ object ScreenState {
 
     /** Ask page: a prompt put in the box by another screen (5-minute challenge). */
     var askDraft: String = ""
+
+    /** Ask page: start a new chat inside this project (Project page "+ New chat here"). Empty = none. */
+    var askProject: String = ""
 }
