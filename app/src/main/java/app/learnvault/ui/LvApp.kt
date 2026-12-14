@@ -67,6 +67,7 @@ import app.learnvault.ui.screens.ProgressScreen
 import app.learnvault.ui.screens.ProjectScreen
 import app.learnvault.ui.screens.PromptsScreen
 import app.learnvault.ui.screens.ReelCounterScreen
+import app.learnvault.ui.screens.LockScreen
 import app.learnvault.ui.screens.RepScreen
 import app.learnvault.ui.screens.RlogScreen
 import app.learnvault.ui.screens.SettingsScreen
@@ -195,7 +196,7 @@ fun LvApp() {
                         "alarmperm" -> AlarmPermScreen(onBack = onBack)
                         "bedtime" -> BedtimeScreen(onBack = onBack, onPage = onPage)
                         "applock" -> AppLockScreen(onBack = onBack)
-                        "lock" -> ReelCounterScreen(onBack = onBack)
+                        "lock" -> LockScreen(onBack = onBack, onPage = onPage)
                         "plan" -> PlanScreen(onBack = onBack, onPage = onPage)
                         "planform" -> PlanFormScreen(onBack = onBack)
                         "prog" -> ProgressScreen(onBack = onBack)
