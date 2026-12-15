@@ -108,6 +108,22 @@ object Chats {
         write(c, a)
     }
 
+    /** v4.142: drops the last message of a chat (used when an unfinished answer is asked again). */
+    fun removeLast(c: Context, id: String) {
+        val a = readRaw(c)
+        for (i in 0 until a.length()) {
+            val o = a.optJSONObject(i) ?: continue
+            if (o.optString("id") != id) continue
+            val m = o.optJSONArray("msgs") ?: return
+            if (m.length() == 0) return
+            val keep = JSONArray()
+            for (k in 0 until m.length() - 1) keep.put(m.opt(k))
+            o.put("msgs", keep)
+            write(c, a)
+            return
+        }
+    }
+
     fun updateTitle(c: Context, id: String, title: String) {
         val a = readRaw(c)
         for (i in 0 until a.length()) { val o = a.optJSONObject(i) ?: continue; if (o.optString("id") == id) o.put("title", title.take(80)) }

@@ -1,5 +1,16 @@
 package app.learnvault.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -96,13 +107,27 @@ private fun NavButton(icon: String, label: String, on: Boolean, onClick: () -> U
     }
 }
 
+/** The round AI button. Old css: .fab 58px, no background; img animation fabglow 3.4s ease-in-out infinite (glow 0 8 12 .30 -> 0 10 18 .62, lifts 2px). */
 @Composable
 private fun AskButton(onClick: () -> Unit) {
-    Image(
-        painter = painterResource(id = R.drawable.ai_assistant_icon),
-        contentDescription = stringResource(R.string.nav_ask),
-        modifier = Modifier
-            .lvClick(onClick = onClick)
-            .size(58.dp)
-    )
+    val t = rememberInfiniteTransition(label = "fabglow")
+    val g = t.animateFloat(0f, 1f, infiniteRepeatable(tween(1700, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "g")
+    Box(
+        modifier = Modifier.lvClick(onClick = onClick).size(58.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(Modifier.matchParentSize().drawBehind {
+            val a = 0.30f + 0.32f * g.value
+            val c0 = Offset(size.width / 2f, size.height / 2f + (8f + 2f * g.value).dp.toPx())
+            drawCircle(
+                Brush.radialGradient(listOf(Color(0.94f, 0.39f, 0.31f, a), Color.Transparent), center = c0, radius = (20f + 4f * g.value).dp.toPx()),
+                radius = (20f + 4f * g.value).dp.toPx(), center = c0
+            )
+        })
+        Image(
+            painter = painterResource(id = R.drawable.ai_assistant_icon),
+            contentDescription = stringResource(R.string.nav_ask),
+            modifier = Modifier.matchParentSize().graphicsLayer { translationY = -2.dp.toPx() * g.value }
+        )
+    }
 }

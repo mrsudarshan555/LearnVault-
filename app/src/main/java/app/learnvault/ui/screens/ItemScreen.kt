@@ -7,6 +7,7 @@ import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
@@ -220,6 +221,28 @@ fun ItemScreen(onPage: (String) -> Unit, onBack: () -> Unit) {
                 LvChip("Cancel", onClick = { edit = false })
             }
             return@LvScreen
+        }
+
+        // HTML thumbHtml(x,true): the video / link picture on top of the note (16:9, rounded 18, 12 below). Reel screenshots live only in the app's private folder.
+        run {
+            val raw = item.optString("thumb")
+            val model: Any? = when {
+                raw.isBlank() -> null
+                raw.contains("/shots/") -> java.io.File(app.learnvault.Shots.dir(ctx), raw.substringAfterLast('/').substringBefore('.') + ".jpg").takeIf { it.exists() }
+                else -> raw
+            }
+            if (model != null) {
+                Box(
+                    Modifier.fillMaxWidth().padding(bottom = 12.dp).aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(18.dp)).background(LvTheme.colors.bar)
+                ) {
+                    coil.compose.AsyncImage(
+                        model = coil.request.ImageRequest.Builder(ctx).data(model).crossfade(true).build(),
+                        contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
         }
 
         BasicText(

@@ -78,7 +78,7 @@ object LiveTalk {
         lines.value = emptyList(); turnOpenU = false; turnOpenM = false; muted.value = false
         state.value = "connecting"; detail.value = ""
         val prompt = Ai.livePrompt(st.goal, "", "", st.lang, Ai.MEM)
-        val s = LiveSession(app, st.key, prompt, st.voice, Connectors.tools(app), events)
+        val s = LiveSession(app, st.key, prompt, st.voice, Connectors.tools(app), events, st.liveSearch)
         session = s
         s.start()
         return "ok"

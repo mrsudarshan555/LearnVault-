@@ -6,6 +6,7 @@ internal val LV_ICON_PATHS: Map<String, List<Pair<String, Boolean>>> = mapOf(
     "home" to listOf("M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" to false),
     "homeF" to listOf("M12 3l8.600 7.600a1 1 0 0 1 .4.750V20a1 1 0 0 1-1 1h-4.500a.5.5 0 0 1-.5-.5V15a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5.500a.5.5 0 0 1-.5.5H4a1 1 0 0 1-1-1v-8.650a1 1 0 0 1 .4-.750z" to true),
     "expand" to listOf("M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" to false),
+    "collapse" to listOf("M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" to false),
     "notesFb" to listOf("M6 3h9l4 4v14H6z" to true),
     "notesFl" to listOf("M9 8h3M9 12h7M9 16h7" to false),
     "notesF" to listOf("M6 3h9l4 4v14H6z" to true, "M9 8h3M9 12h7M9 16h7" to false),

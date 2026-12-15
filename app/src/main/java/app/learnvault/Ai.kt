@@ -113,6 +113,42 @@ object Ai {
     /** The signed-in session (set by Store) and what to do when the server says "sign in again" (set by MainActivity). */
     @Volatile var SESSION_OF: () -> String = { "" }
     @Volatile var onSignInNeeded: () -> Unit = { }
+    /** One raw generateContent call (same key / server handling as every other call). For the chat agent (web search, thinking, pictures). */
+    fun rawGemini(model: String, key: String, body: String, readMs: Int = 90000): Pair<Int, String> =
+        http("POST", gUrl(key, model), gHeaders(key), body, readMs, 14 * 1024 * 1024)
+
+    private fun gStreamUrl(key: String, model: String): String =
+        if (viaProxy(key)) "${Store.PROXY}/v1beta/models/$model:streamGenerateContent?alt=sse"
+        else "https://generativelanguage.googleapis.com/v1beta/models/$model:streamGenerateContent?alt=sse"
+
+    /**
+     * v4.142: a streamed generateContent (server-sent events). [onChunk] gets the JSON text of every `data:` line as it arrives (called on the calling thread).
+     * Returns (200, "") when the stream ended normally, or (code, errorText) when the server said no. If the connection breaks AFTER the stream started,
+     * the IOException is thrown, so the caller can keep what it already has. [readMs] is the wait for the NEXT piece, not for the whole answer.
+     * [shouldStop] is asked between lines: true ends the read quietly.
+     */
+    fun rawGeminiStream(model: String, key: String, body: String, readMs: Int = 150000, shouldStop: () -> Boolean = { false }, onChunk: (String) -> Unit): Pair<Int, String> {
+        val url = gStreamUrl(key, model)
+        val rb = okhttp3.Request.Builder().url(url)
+        gHeaders(key).forEach { (k, v) -> rb.header(k, v) }
+        rb.header("accept", "text/event-stream")
+        rb.post(okhttp3.RequestBody.create("application/json".toMediaTypeOrNull(), body.toByteArray(Charsets.UTF_8)))
+        val client = pool.newBuilder().readTimeout(readMs.toLong(), java.util.concurrent.TimeUnit.MILLISECONDS).build()
+        client.newCall(rb.build()).execute().use { r ->
+            val code = r.code
+            if (code == 401 && url.startsWith(Store.PROXY)) onSignInNeeded()
+            if (code != 200) return code to readLimited(r.body?.byteStream(), 64 * 1024)
+            val src = r.body?.source() ?: return 200 to ""
+            while (!shouldStop()) {
+                val line = src.readUtf8Line() ?: break
+                if (!line.startsWith("data:")) continue
+                val d = line.substring(5).trim()
+                if (d.isNotEmpty() && d != "[DONE]") onChunk(d)
+            }
+            return 200 to ""
+        }
+    }
+
     private fun gHeaders(key: String): Map<String, String> =
         if (viaProxy(key)) mapOf("authorization" to "Bearer " + SESSION_OF(), "content-type" to "application/json")
         else mapOf("x-goog-api-key" to key, "content-type" to "application/json")

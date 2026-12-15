@@ -16,6 +16,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.graphics.drawscope.translate
@@ -426,15 +427,25 @@ fun HomeScreen(onTab: (String) -> Unit, onPage: (String) -> Unit, onSettings: ()
             }
         }
 
-        Row(modifier = Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        // old: .grid2.bx  margin 12px -1.5px 0, gap 10.5; .hc radius 38, no border, shadow 0 8 22 rgba(120,90,80,.10) + 0 1 4 .04, aspect 931/865
+        Row(
+            modifier = Modifier.padding(top = 12.dp)
+                .layout { m, cons ->
+                    val extra = 3.dp.roundToPx()
+                    val pl = m.measure(cons.copy(minWidth = cons.maxWidth + extra, maxWidth = cons.maxWidth + extra))
+                    layout(cons.maxWidth, pl.height) { pl.place(-extra / 2, 0) }
+                }
+                .fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.5.dp)
+        ) {
             val isDark = c.base.luminance() < 0.45f
-            val hcShape = RoundedCornerShape(36.dp)
+            val hcShape = RoundedCornerShape(38.dp)
+            val hcShadow = Color(0x1A785A50)
             Box(
                 Modifier.weight(1f).aspectRatio(931f / 865f)
-                    .shadow(10.dp, hcShape, ambientColor = Color(0x0F000000), spotColor = Color(0x0F000000))
+                    .shadow(12.dp, hcShape, ambientColor = hcShadow, spotColor = hcShadow)
                     .clip(hcShape)
                     .background(c.card)
-                    .border(1.dp, c.line, hcShape)
                     .lvClick { onPage("allnotes") }
             ) {
                 if (!isDark) Box(
@@ -455,59 +466,84 @@ fun HomeScreen(onTab: (String) -> Unit, onPage: (String) -> Unit, onSettings: ()
                         }
                     }
                 )
-                Column(Modifier.fillMaxSize().padding(start = 5.dp, end = 5.dp, top = 16.dp, bottom = 5.dp)) {
-                    BasicText("Total Note", style = LvType.small.copy(fontSize = 12.5.sp, color = c.grey), modifier = Modifier.padding(horizontal = 12.dp))
-                    BasicText("$noteCount Notes", style = serif(25).copy(color = c.ink), modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp))
-                    Spacer(Modifier.weight(1f))
+                if (!isDark) Box(
+                    // .hc.nn::before: linear-gradient(100deg,#cde3ee,#cbe1d9 55%,#bcd7c3), mask transparent 46% -> black 80%, opacity .25
+                    Modifier.fillMaxSize()
+                        .graphicsLayer { alpha = 0.25f; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            val w = size.width; val h = size.height
+                            val a = Math.toRadians(100.0)
+                            val dx = Math.sin(a).toFloat(); val dy = (-Math.cos(a)).toFloat()
+                            val half = (Math.abs(w * dx) + Math.abs(h * dy)) / 2f
+                            val ctr = androidx.compose.ui.geometry.Offset(w / 2f, h / 2f)
+                            drawRect(
+                                Brush.linearGradient(
+                                    0f to Color(0xFFCDE3EE), 0.55f to Color(0xFFCBE1D9), 1f to Color(0xFFBCD7C3),
+                                    start = androidx.compose.ui.geometry.Offset(ctr.x - dx * half, ctr.y - dy * half),
+                                    end = androidx.compose.ui.geometry.Offset(ctr.x + dx * half, ctr.y + dy * half)
+                                )
+                            )
+                            drawRect(
+                                Brush.verticalGradient(0f to Color.Transparent, 0.46f to Color.Transparent, 0.80f to Color.Black, 1f to Color.Black),
+                                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                            )
+                        }
+                )
+                // .hct padding 15px 17px 0; .k 12.5px / 15px; .big 25px / 27.5px, margin-top 4
+                Column(Modifier.fillMaxWidth().padding(start = 17.dp, end = 17.dp, top = 15.dp)) {
+                    BasicText("Total Note", style = LvType.small.copy(fontSize = 12.5.sp, lineHeight = 15.sp, color = c.grey))
+                    BasicText("$noteCount Notes", style = serif(25).copy(color = c.ink, lineHeight = 27.5.sp), modifier = Modifier.padding(top = 4.dp))
+                }
+                // .mini: left 3%, right 3%, bottom 2.7%, height 51.5%, radius 18%/36%, padding 11 6 0 13, shadow 0 2 8 rgba(110,150,130,.16)
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth(0.94f).fillMaxHeight(0.542f)) {
                     val miniBg = if (isDark) Color(0xFF1D2723) else Color.White
                     val miniBorder = if (isDark) Color(0xFF35503F) else Color.Transparent
                     val miniInk = if (isDark) Color(0xFFEEEEEE) else Color(0xFF111111)
-                    val miniSub = if (isDark) Color(0xFF99AAAA) else Color(0xFF666666)
+                    val miniSub = if (isDark) Color(0xFF99AAAA) else Color(0xFF555555)
+                    val miniShape = RoundedCornerShape(31.5.dp)
                     Column(
-                        Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(28.dp))
+                        Modifier.align(Alignment.TopStart).fillMaxWidth().fillMaxHeight(0.950f)
+                            .shadow(4.dp, miniShape, ambientColor = Color(0x296E9682), spotColor = Color(0x296E9682))
+                            .clip(miniShape)
                             .background(miniBg)
-                            .border(1.dp, miniBorder, RoundedCornerShape(28.dp))
+                            .border(1.dp, miniBorder, miniShape)
                             .lvClick { onTab(Routes.COMMUNITY) }
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .padding(start = 13.dp, top = 11.dp, end = 6.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.width(46.dp).height(20.dp)) {
+                            Box(Modifier.width(44.5.dp).height(17.5.dp)) {
                                 Avatar('A', Brush.linearGradient(listOf(Color(0xFFFFB27A), Color(0xFFFF7A1A))), miniBg, Modifier.offset(x = 0.dp))
-                                Avatar('B', Brush.linearGradient(listOf(Color(0xFF9CCBFF), Color(0xFF4F9DE8))), miniBg, Modifier.offset(x = 13.dp))
-                                Avatar('C', Brush.linearGradient(listOf(Color(0xFFB8E3C8), Color(0xFF2E9E5B))), miniBg, Modifier.offset(x = 26.dp))
+                                Avatar('B', Brush.linearGradient(listOf(Color(0xFF9CCBFF), Color(0xFF4F9DE8))), miniBg, Modifier.offset(x = 13.5.dp))
+                                Avatar('C', Brush.linearGradient(listOf(Color(0xFFB8E3C8), Color(0xFF2E9E5B))), miniBg, Modifier.offset(x = 27.dp))
                             }
-                            Spacer(Modifier.width(6.dp))
-                            BasicText("$summ notes", style = LvType.small.copy(fontSize = 11.sp, color = miniInk), maxLines = 1)
+                            Spacer(Modifier.width(4.dp))
+                            BasicText("$summ notes", style = serif(15).copy(color = miniInk), maxLines = 1)
                         }
                         BasicText(
                             "Collaborate with friends and study together anytime",
-                            style = LvType.small.copy(fontSize = 10.5.sp, color = miniSub, lineHeight = 14.sp),
-                            modifier = Modifier.padding(top = 4.dp),
-                            maxLines = 2
+                            style = LvType.small.copy(fontSize = 10.sp, color = miniSub, lineHeight = 11.8.sp, letterSpacing = (-0.1).sp),
+                            modifier = Modifier.padding(top = 6.dp),
+                            maxLines = 3
                         )
                     }
                 }
             }
+            // .hc.tp: padding 19.7 19 20 19.2
             Column(
                 Modifier.weight(1f).aspectRatio(931f / 865f)
-                    .shadow(10.dp, hcShape, ambientColor = Color(0x0F000000), spotColor = Color(0x0F000000))
+                    .shadow(12.dp, hcShape, ambientColor = hcShadow, spotColor = hcShadow)
                     .clip(hcShape)
                     .background(c.card)
-                    .border(1.dp, c.line, hcShape)
                     .lvClick { onPage("topics") }
-                    .padding(17.dp)
+                    .padding(start = 19.2.dp, top = 19.7.dp, end = 19.dp, bottom = 20.dp)
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-                    Box(
-                        Modifier.size(38.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0xFF9CCBFF), Color(0xFF4F9DE8)))),
-                        contentAlignment = Alignment.Center
-                    ) { LvIcon("folder", size = 19.dp, tint = Color.White) }
-                    LvCircleButton("dots", {}, size = 30.dp, border = false, bg = Color.Transparent)
+                    TopicsBlue()
+                    Box(Modifier.offset(x = 4.dp, y = (-3).dp)) { LvCircleButton("dots", {}, size = 26.dp, border = false, bg = Color.Transparent) }
                 }
                 Spacer(Modifier.weight(1f))
-                BasicText("${stats.topics} Topics", style = serif(25).copy(color = c.ink))
-                Row(modifier = Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                BasicText("${stats.topics} Topics", style = serif(25).copy(color = c.ink, lineHeight = 27.5.sp))
+                Row(modifier = Modifier.padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(13.dp)) {
                     MiniCount("doc", noteCount)
                     MiniCount("play", stats.total)
                     MiniCount("spark", summ)
@@ -882,16 +918,47 @@ private fun IconBubble(icon: String) {
 @Composable
 private fun Avatar(ch: Char, brush: Brush, borderColor: Color, modifier: Modifier = Modifier) {
     Box(
-        modifier.size(20.dp).clip(CircleShape).background(brush).border(2.dp, borderColor, CircleShape),
+        modifier.size(17.5.dp).clip(CircleShape).background(brush).border(1.5.dp, borderColor, CircleShape),
         contentAlignment = Alignment.Center
-    ) { BasicText(ch.toString(), style = LvType.strong.copy(fontSize = 8.5.sp, color = Color.White)) }
+    ) { BasicText(ch.toString(), style = LvType.strong.copy(fontSize = 8.sp, color = Color.White)) }
+}
+
+/** .hc.tp .blue: 37px, radial-gradient(circle at 30% 30%, #8cc4ea, #4f9de8), shadow 0 8 16 .28; floats 3px (3.6 s) and a ring spreads 0 -> 9px and fades (3.6 s). */
+@Composable
+private fun TopicsBlue() {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "blue")
+    val fl = t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1800, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "fl")
+    val ph = t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(3600, easing = androidx.compose.animation.core.LinearEasing)), label = "ring")
+    Box(
+        Modifier.size(37.dp).graphicsLayer { translationY = -3.dp.toPx() * fl.value }
+            .drawBehind {
+                val p = ph.value
+                if (p < 0.7f) {
+                    val k = p / 0.7f
+                    val e = 1f - (1f - k) * (1f - k)
+                    drawCircle(Color(0x4D4F9DE8).copy(alpha = 0.30f * (1f - e)), radius = size.width / 2f + 9.dp.toPx() * e)
+                }
+            }
+            .shadow(8.dp, CircleShape, ambientColor = Color(0x474F9DE8), spotColor = Color(0x474F9DE8))
+            .clip(CircleShape)
+            .drawBehind {
+                drawRect(
+                    Brush.radialGradient(
+                        listOf(Color(0xFF8CC4EA), Color(0xFF4F9DE8)),
+                        center = androidx.compose.ui.geometry.Offset(size.width * 0.3f, size.height * 0.3f),
+                        radius = size.width * 0.7f * 1.4142f
+                    )
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) { LvIcon("folder", size = 19.dp, tint = Color.White) }
 }
 
 @Composable
 private fun MiniCount(icon: String, n: Int) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         LvIcon(icon, size = 14.dp, tint = LvTheme.colors.grey)
-        BasicText(n.toString(), style = LvType.small.copy(fontSize = 12.sp, color = LvTheme.colors.grey))
+        BasicText(n.toString(), style = LvType.small.copy(fontSize = 13.sp, color = LvTheme.colors.grey))
     }
 }
 

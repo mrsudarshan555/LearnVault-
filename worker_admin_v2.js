@@ -26,6 +26,8 @@ const GEMINI = "https://generativelanguage.googleapis.com";
 const WS_PATH = "/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
 // only the cheap "flash" family (text, lite and speech): a caller cannot pick an expensive model
 const MODEL_PATH = /^\/v1beta\/models\/(gemini-[0-9.]+-flash[A-Za-z0-9._-]{0,40}):generateContent$/;
+// v4.142: the same models, but the answer is streamed (server-sent events). Same checks and same credits as generateContent.
+const STREAM_PATH = /^\/v1beta\/models\/(gemini-[0-9.]+-flash[A-Za-z0-9._-]{0,40}):streamGenerateContent$/;
 const MAX_BODY = 25 * 1024 * 1024;
 // Community attachments: kept in D1 as base64, small on purpose (the app shrinks photos before sending)
 const MAX_FILE = 700 * 1024;
@@ -169,7 +171,7 @@ function tidy(env, ctx) {
   }
 }
 
-async function generate(request, env, ctx, model, day) {
+async function generate(request, env, ctx, model, day, stream) {
   const uid = await authUser(env, request);
   if (!uid) return json({ error: "sign_in" }, 401);
   const iid = "u:" + uid;
@@ -235,6 +237,20 @@ async function generate(request, env, ctx, model, day) {
     } catch (e) { }
   }
 
+  if (stream) {
+    // v4.142: streaming. Only Gemini can stream in Gemini's own format; the reply body is handed on as it arrives (no buffering).
+    if (info.speech) return json({ error: "stream_unsupported" }, 400);
+    const so = await runStream(env, routes, bodyText, model);
+    if (so.ok) {
+      return new Response(so.body, { status: 200, headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache, no-transform", "x-accel-buffering": "no", "x-lv-route": so.route, "x-lv-slow": slow ? "1" : "0" } });
+    }
+    console.log("AI stream failed: " + so.log.join(" | "));
+    if (so.none) return json({ error: "stream_unsupported" }, 501);   // the app then asks the normal way
+    if (so.kinds.rate) return json({ error: "rate" }, 429);
+    if (so.kinds.busy) return json({ error: "busy" }, 503);
+    if (so.kinds.key) return json({ error: "server_key" }, 502);
+    return json({ error: "ai_failed" }, 502);
+  }
   const out = await runRoutes(env, routes, bodyObj, bodyText, model, info);
   if (out.ok) {
     return new Response(out.text, { status: 200, headers: { "content-type": "application/json", "x-lv-route": out.route, "x-lv-slow": slow ? "1" : "0" } });
@@ -1811,6 +1827,51 @@ function isCool(r) {
   if (!t) return false;
   if (Date.now() > t) { COOL.delete(k); return false; }
   return true;
+}
+
+// v4.142: like runRoutes, but for a streamed Gemini answer. Returns { ok, body, route } as soon as Google answers 200; the body is a stream.
+// Other providers are skipped (their answers are not in Gemini's event format). The headers must arrive within 30 s, the body is not cut.
+async function runStream(env, routes, bodyText, requestedModel) {
+  const log = [];
+  const kinds = {};
+  let fit = routes.filter((r) => r.kind === "gemini");
+  if (!fit.length) return { ok: false, kinds, log: ["no Gemini route can stream"], none: true };
+  const fresh = fit.filter((r) => !isCool(r));
+  if (fresh.length) fit = fresh;
+  for (const r of fit) {
+    const keys = routeKeys(env, r);
+    const name = r.provider + "/" + (r.model || "*");
+    if (!keys.length) { kinds.key = true; log.push(name + " key 0"); continue; }
+    const start = keys.length > 1 ? Math.floor(Math.random() * keys.length) : 0;
+    const model = !r.model || r.model === "*" ? requestedModel : r.model;
+    let kind = "busy";
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[(start + i) % keys.length];
+      const ac = new AbortController();
+      const timer = setTimeout(() => ac.abort(), 30000);
+      let res;
+      try {
+        res = await fetch(GEMINI + "/v1beta/models/" + encodeURIComponent(model) + ":streamGenerateContent?alt=sse", {
+          method: "POST", headers: { "x-goog-api-key": key, "content-type": "application/json" }, body: bodyText, signal: ac.signal,
+        });
+      } catch (e) { clearTimeout(timer); kind = "busy"; log.push(name + " busy 0 (" + String(e).slice(0, 60) + ")"); break; }
+      clearTimeout(timer);
+      const st = res.status;
+      if (st === 200 && res.body) { COOL.delete(coolKey(r)); console.log("AI stream served by " + name); return { ok: true, body: res.body, route: name }; }
+      let t = ""; try { t = (await res.text()).slice(0, 160); } catch (e) { }
+      if (st === 410) kind = "gone";
+      else if (st === 404) kind = "missing";
+      else if (st === 429 || st === 402) kind = "rate";
+      else if (st === 401 || st === 403 || (st === 400 && /API_KEY_INVALID/.test(t))) kind = "key";
+      else if (st === 408 || st >= 500) kind = "busy";
+      else kind = "bad";
+      log.push(name + " " + kind + " " + st);
+      if (kind !== "rate" && kind !== "key") break;    // the next key only helps for a limit or a refused key
+    }
+    kinds[kind] = true;
+    if (COOL_MS[kind] && fit.length > 1) COOL.set(coolKey(r), Date.now() + COOL_MS[kind]);
+  }
+  return { ok: false, kinds, log };
 }
 
 // Goes down the routes. A route is skipped when it cannot do the request (no pictures, etc.).
@@ -3985,6 +4046,8 @@ export default {
       }
       const m = MODEL_PATH.exec(path);
       if (request.method === "POST" && m) return await generate(request, env, ctx, m[1], day);
+      const sm = STREAM_PATH.exec(path);
+      if (request.method === "POST" && sm) return await generate(request, env, ctx, sm[1], day, true);
     } catch (e) {
       console.log("SERVER ERROR " + path + ": " + String((e && e.stack) || e).slice(0, 400));
       return json({ error: "server_error" }, 500);

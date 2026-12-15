@@ -5,6 +5,8 @@ import app.learnvault.ui.components.LvBlur
 import app.learnvault.ui.components.lvLightBackdrop
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
 
 import androidx.compose.runtime.setValue
 
@@ -158,10 +160,11 @@ fun LvApp() {
 
     var askOpen by remember { mutableStateOf(false) }
     var focusOpen by remember { mutableStateOf(false) }   // the Focus sheet opens over the page you are on (like the html #fs), not as a page of its own
-    val blurDp by animateDpAsState(if (LvBlur.count > 0 || askOpen) 12.dp else 0.dp, label = "pageBlur")
+    val blurDp by animateDpAsState(if (LvBlur.count > 0) 12.dp else 0.dp, label = "pageBlur")
+    val pageAlpha by animateFloatAsState(if (askOpen) 0.45f else 1f, label = "pageAlpha")   // old #screens.blur{opacity:.45}
     Box(modifier = Modifier.fillMaxSize().then(if (c.dark) Modifier.background(Color.Black) else Modifier.lvLightBackdrop()), contentAlignment = Alignment.TopCenter) {
         // the old page is a single column, max 430 px wide
-        Box(modifier = Modifier.fillMaxHeight().fillMaxWidth().widthIn(max = 430.dp).blur(blurDp)) {
+        Box(modifier = Modifier.fillMaxHeight().fillMaxWidth().widthIn(max = 430.dp).graphicsLayer { alpha = pageAlpha }.blur(blurDp)) {
             NavHost(
                 navController = nav,
                 startDestination = Routes.HOME,
@@ -252,7 +255,7 @@ fun LvApp() {
                     }
                 }
             }
-            if (showNav) {
+            if (showNav && !askOpen) {   // old: #nav gets class "hide" while the sheet is open
                 BottomNav(
                     current = route,
                     onTab = { r -> openTab(nav, r) },
@@ -265,7 +268,7 @@ fun LvApp() {
             FocusScreen(onBack = { focusOpen = false }, onPage = { p -> focusOpen = false; nav.navigate(Routes.page(p)) })
         }
         if (askOpen) {
-            AskScreen(onBack = { askOpen = false }, onPage = { p -> askOpen = false; nav.navigate(Routes.page(p)) })
+            AskScreen(onBack = { askOpen = false }, onPage = { p -> askOpen = false; nav.navigate(Routes.page(p)) }, onTab = { r -> askOpen = false; openTab(nav, r) })
         }
         app.learnvault.ui.components.LvToastHost(Modifier.align(Alignment.BottomCenter))
     }

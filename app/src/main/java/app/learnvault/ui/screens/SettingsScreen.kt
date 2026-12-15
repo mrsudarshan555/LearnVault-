@@ -36,6 +36,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
@@ -120,41 +123,83 @@ private val SETTINGS_LANGS = listOf(
     "Vietnamese" to "Tiếng Việt"
 )
 
+/** Where the last tapped setting row sits on screen (window px) - the dropdown opens right under it, like the HTML `.v3dd`. */
+internal object SettingAnchor {
+    var rect: androidx.compose.ui.geometry.Rect = androidx.compose.ui.geometry.Rect.Zero
+}
+
 @Composable
 private fun SettingPickerSheet(picker: SettingPicker, onDismiss: () -> Unit) {
     val c = LvTheme.colors
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val anchor = remember { SettingAnchor.rect }
     var query by remember(picker.title) { mutableStateOf("") }
-    LvSheet(onDismiss = onDismiss) {
-        BasicText(
-            picker.title,
-            style = LvType.strong.copy(fontFamily = LvFonts.serif, fontWeight = FontWeight.Normal, fontSize = 22.sp, color = c.ink),
-            modifier = Modifier.padding(bottom = 12.dp)
-        )
-        if (picker.searchable) {
-            BasicTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                textStyle = LvType.body.copy(fontSize = 14.sp, color = c.ink),
-                cursorBrush = SolidColor(c.orange),
-                modifier = Modifier.fillMaxWidth()
-                    .padding(bottom = 10.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(c.chip)
-                    .border(1.dp, c.line, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                decorationBox = { inner ->
-                    Box {
-                        if (query.isEmpty()) BasicText("Search…", style = LvType.body.copy(fontSize = 14.sp, color = c.grey))
-                        inner()
-                    }
+    val p = remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        p.animateTo(1f, androidx.compose.animation.core.tween(160, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
+    val leftPx = with(density) { 40.dp.toPx() }
+    val rightPx = with(density) { 2.dp.toPx() }
+    val upPx = with(density) { 6.dp.toPx() }
+    val widthDp = with(density) { (anchor.width - leftPx - rightPx).coerceAtLeast(200f).toDp() }
+    val provider = remember(anchor) {
+        object : androidx.compose.ui.window.PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: androidx.compose.ui.unit.IntRect,
+                windowSize: androidx.compose.ui.unit.IntSize,
+                layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+                popupContentSize: androidx.compose.ui.unit.IntSize
+            ): androidx.compose.ui.unit.IntOffset {
+                val x = (anchor.left + leftPx).toInt().coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
+                var y = (anchor.bottom - upPx).toInt()
+                if (y + popupContentSize.height > windowSize.height) {
+                    y = (anchor.top + upPx - popupContentSize.height).toInt().coerceAtLeast(0)
                 }
-            )
+                return androidx.compose.ui.unit.IntOffset(x, y)
+            }
         }
-        val q = query.trim().lowercase()
-        val shown = if (!picker.searchable || q.isEmpty()) picker.options
-        else picker.options.filter { (k, l) -> (k + " " + l).lowercase().contains(q) }
-        Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+    }
+    val shape = RoundedCornerShape(18.dp)
+    androidx.compose.ui.window.Popup(
+        popupPositionProvider = provider,
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.PopupProperties(focusable = true)
+    ) {
+        Column(
+            Modifier
+                .width(widthDp)
+                .heightIn(max = 380.dp)
+                .androidx_graphicsLayer(p)
+                .shadow(18.dp, shape, ambientColor = Color(0x3D000000), spotColor = Color(0x3D000000))
+                .background(if (c.dark) Color(0xFF24211D) else Color.White, shape)
+                .border(1.dp, c.line, shape)
+                .clip(shape)
+                .verticalScroll(rememberScrollState())
+                .padding(6.dp)
+        ) {
+            if (picker.searchable) {
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    textStyle = LvType.body.copy(fontSize = 14.sp, color = c.ink),
+                    cursorBrush = SolidColor(c.orange),
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(bottom = 6.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(c.chip)
+                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                    decorationBox = { inner ->
+                        Box {
+                            if (query.isEmpty()) BasicText("Search…", style = LvType.body.copy(fontSize = 14.sp, color = c.grey))
+                            inner()
+                        }
+                    }
+                )
+            }
+            val q = query.trim().lowercase()
+            val shown = if (!picker.searchable || q.isEmpty()) picker.options
+            else picker.options.filter { (k, l) -> (k + " " + l).lowercase().contains(q) }
             shown.forEach { (value, label) ->
                 val on = value == picker.selected
                 Row(
@@ -162,7 +207,7 @@ private fun SettingPickerSheet(picker: SettingPicker, onDismiss: () -> Unit) {
                         .clip(RoundedCornerShape(12.dp))
                         .background(if (on) Color(0x24FF8A4C) else Color.Transparent)
                         .lvClick { picker.onPick(value); onDismiss() }
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                        .padding(horizontal = 12.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -170,21 +215,31 @@ private fun SettingPickerSheet(picker: SettingPicker, onDismiss: () -> Unit) {
                         BasicText(
                             label,
                             style = LvType.body.copy(
-                                fontSize = 15.sp,
+                                fontSize = 14.sp,
                                 fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                                 color = c.ink
                             )
                         )
                         if (label != value && picker.searchable) {
-                            BasicText(value, style = LvType.small.copy(fontSize = 12.sp, color = c.grey))
+                            BasicText(value, style = LvType.small.copy(fontSize = 11.sp, color = c.grey))
                         }
                     }
-                    if (on) BasicText("✓", style = LvType.strong.copy(fontSize = 16.sp, color = c.orange))
+                    if (on) BasicText("\u2713", style = LvType.strong.copy(fontSize = 14.sp, color = c.orange))
                 }
             }
         }
     }
 }
+
+/** HTML `v3dd` entrance: opacity 0->1, translateY -6px -> 0, scaleY .9 -> 1, origin top, 160ms. */
+private fun Modifier.androidx_graphicsLayer(p: androidx.compose.animation.core.Animatable<Float, *>): Modifier =
+    this.then(Modifier.graphicsLayer {
+        val v = p.value
+        alpha = v
+        translationY = -6.dp.toPx() * (1f - v)
+        scaleY = 0.9f + 0.1f * v
+        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+    })
 
 @Composable
 internal fun SettingRow(
@@ -195,10 +250,12 @@ internal fun SettingRow(
     trailing: @Composable (() -> Unit)? = null
 ) {
     val c = LvTheme.colors
+    var rowRect by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.lvClick(onClick = onClick) else Modifier)
+            .onGloballyPositioned { rowRect = it.boundsInWindow() }
+            .then(if (onClick != null) Modifier.lvClick(onClick = { SettingAnchor.rect = rowRect; onClick() }) else Modifier)
             .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -424,6 +481,10 @@ fun SettingsScreen(onPage: (String) -> Unit) {
                 Speaker.onFail = { toast(ctx, "Add your Gemini key in AI settings to hear the voices") }
                 Speaker.speak(ctx, "Namaste. Main Saathi hoon. Aaj hum kya seekhna chahte hain?")
             })
+            var liveSearch by remember { mutableStateOf(store.liveSearch) }
+            SettingRow("mic", "Web search in Live (experimental)", "Saathi can search Google during a voice talk. If calls stop connecting, switch it off",
+                onClick = { liveSearch = !liveSearch; store.liveSearch = liveSearch },
+                trailing = { LvSwitch(on = liveSearch, onChange = { liveSearch = it; store.liveSearch = it }) })
             SettingRow("mic", "Alarm voice", "Who speaks when an alarm rings",
                 onClick = {
                     val cur = state.cfgString("avoice", "AI voice")

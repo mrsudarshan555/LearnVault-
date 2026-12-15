@@ -40,7 +40,9 @@ class LiveSession(
     private val prompt: String,
     private val voice: String,
     private val tools: JSONArray,
-    private val ev: Events
+    private val ev: Events,
+    /** v4.142: add Google Search to the setup (Settings > Voice > Web search in Live, default off). Dropped automatically if the connect does not work with it. */
+    withSearch: Boolean = false
 ) {
     interface Events {
         fun onState(state: String, detail: String)       // connecting | live | off | error
@@ -102,6 +104,8 @@ class LiveSession(
     private var modelIx = 0
     private var attempts = 0
     private var silentTries = 0
+    @Volatile private var searchOn = withSearch    // false after a try that failed with the search tool attached: the next try goes without it
+    @Volatile private var searchSent = false       // the setup message of the current try carried googleSearch
     private val sp = ctx.getSharedPreferences("lv_native", Context.MODE_PRIVATE)
     private var usedLayout = 0
     private var tStart = 0L
@@ -174,6 +178,7 @@ class LiveSession(
         worker.schedule(Runnable {
             if (stopped.get() || ready || ws !== me) return@Runnable
             silentTries++
+            if (searchSent) searchOn = false   // v4.142: the setup with googleSearch got no answer, so the next try goes without it
             if (silentTries >= 3) {
                 ws = null   // the cancelled socket's callbacks are then ignored, so they cannot hide the message below
                 try { me?.cancel() } catch (e: Exception) { }
@@ -216,11 +221,18 @@ class LiveSession(
             }
             else -> setup.put("generationConfig", JSONObject().put("responseModalities", modal))
         }
-        if (layout < 2 && tools.length() > 0) setup.put("tools", JSONArray().put(JSONObject().put("functionDeclarations", tools)))
+        searchSent = false
+        if (layout < 2 && (tools.length() > 0 || searchOn)) {
+            val arr = JSONArray()
+            if (tools.length() > 0) arr.put(JSONObject().put("functionDeclarations", tools))
+            if (searchOn && silentTries == 0) { arr.put(JSONObject().put("googleSearch", JSONObject())); searchSent = true }
+            if (arr.length() > 0) setup.put("tools", arr)
+        }
         return JSONObject().put("setup", setup).toString()
     }
 
     private fun closed(code: Int, reason: String) {
+        val wasReady = ready
         ready = false
         if (stopped.get()) { ev.onState("off", ""); return }
         val r = reason.lowercase()
@@ -228,6 +240,8 @@ class LiveSession(
             fatal("Could not reach the server. Try again.")
             return
         }
+        // v4.142: Google refused the setup that carried googleSearch (1007 / 1008): try again without it instead of giving up
+        if (!wasReady && searchSent && searchOn) { searchOn = false; retry(300); return }
         if (code == 1008 && (r.contains("not found") || r.contains("not supported") || r.contains("bidigenerate"))) {
             if (modelIx + 1 < MODELS.size) { modelIx++; retry(300); return }
             fatal("Talk is not available for this key yet: $reason")
@@ -238,8 +252,10 @@ class LiveSession(
     }
 
     private fun failed(t: Throwable, code: Int) {
+        val wasReady = ready
         ready = false
         if (stopped.get()) { ev.onState("off", ""); return }
+        if (!wasReady && searchSent && searchOn && code == 0) searchOn = false   // v4.142: dropped before setupComplete with the search tool attached
         if (code == 400 || code == 401 || code == 403) { fatal("Could not reach the server. Try again."); return }
         if (code == 429) { fatal("Gemini is busy (free limit). Try again in a minute."); return }
         retry(900)

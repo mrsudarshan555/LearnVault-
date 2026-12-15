@@ -243,4 +243,9 @@ class Store(ctx: Context) {
     var wifiOnly: Boolean
         get() = sp.getBoolean("wifi", false)
         set(v) { sp.edit().putBoolean("wifi", v).apply() }
+
+    /** v4.142: Google Search inside the Live voice talk (experimental). Off by default; if a call stops connecting, switch it off in Settings > Voice. */
+    var liveSearch: Boolean
+        get() = sp.getBoolean("live_search", false)
+        set(v) { sp.edit().putBoolean("live_search", v).apply() }
 }
