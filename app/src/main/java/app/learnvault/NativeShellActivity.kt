@@ -42,6 +42,8 @@ class NativeShellActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!TamperGuard.ensureOrBlock(this)) return
+        if (!TamperGuard.ensureOrBlock(this)) return
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT

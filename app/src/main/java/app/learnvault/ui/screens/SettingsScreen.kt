@@ -1,5 +1,6 @@
 package app.learnvault.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
@@ -327,6 +328,11 @@ fun SettingsScreen(onPage: (String) -> Unit) {
     val lang = state.lang
     val premiumDark = c.base.luminance() < 0.45f
     var picker by remember { mutableStateOf<SettingPicker?>(null) }
+    var openFolder by remember { mutableStateOf<String?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+    BackHandler(enabled = openFolder != null || searchQuery.isNotBlank()) {
+        if (searchQuery.isNotBlank()) searchQuery = "" else openFolder = null
+    }
 
     fun setCfg(key: String, value: Any) {
         Repo.update { st -> st.copy(cfg = JSONObject(st.cfg.toString()).put(key, value)) }
@@ -338,11 +344,45 @@ fun SettingsScreen(onPage: (String) -> Unit) {
 
     LvScreen {
         LvTopBar(
-            title = "Settings", serif = true, titleSize = 32,
-            actions = { LvHeaderButton("back", { onPage("home") }, description = "Back") }
+            title = openFolder ?: "Settings", serif = openFolder == null, titleSize = if (openFolder == null) 32 else 22,
+            actions = {
+                LvHeaderButton("back", {
+                    if (searchQuery.isNotBlank()) searchQuery = ""
+                    else if (openFolder != null) openFolder = null
+                    else onPage("home")
+                }, description = "Back")
+            }
+        )
+        Spacer(Modifier.height(6.dp))
+        LvInput(
+            value = searchQuery,
+            onChange = { searchQuery = it },
+            placeholder = "Search settings (voice, theme, backup, bug...)",
+            singleLine = true
         )
         Spacer(Modifier.height(8.dp))
 
+        val q = searchQuery.trim().lowercase()
+        if (q.isNotEmpty()) {
+            val hits = listOf(
+                Triple("account_and_profile/", "Profile, goal & interests", "profile goal name interests memory plan premium"),
+                Triple("appearance_and_display/", "Theme, accent, font & AMOLED", "theme dark light amoled accent font size large text"),
+                Triple("ai_and_voice/", "Language, voice, speed & Live search", "language voice speed saathi web search live ai key"),
+                Triple("notes_and_tracking/", "Auto notes, PDFs, reels & playback", "notes pdf reels youtube tracking folder playback"),
+                Triple("notifications_and_alarms/", "Notifications, reminders & alarm quiz", "notifications alarm reminder daily summary permissions"),
+                Triple("privacy_and_backup/", "Export chats, backup, restore & legal", "export backup restore crash privacy terms delete data"),
+                Triple("support_and_bugs/", "Support Gmail, Bug Report Gmail & About", "support complaint bug email gmail help faq rate share about version")
+            ).filter { (_, title, kw) -> title.lowercase().contains(q) || kw.contains(q) }
+            SettingsGroup("Matching folders") {
+                if (hits.isEmpty()) {
+                    SettingRow("help", "No matching settings", "Try: voice, theme, alarm, backup, or bug", onClick = { searchQuery = "" })
+                } else {
+                    for ((folder, desc, _) in hits) {
+                        SettingRow("folder", folder, desc, onClick = { searchQuery = ""; openFolder = folder })
+                    }
+                }
+            }
+        } else if (openFolder == null) {
         // profile card (.pf)
         LvCard(onClick = { onPage("profile") }, padding = 16.dp) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -416,11 +456,35 @@ fun SettingsScreen(onPage: (String) -> Unit) {
             LvIcon("chev", size = 18.dp, tint = if (premiumDark) Color(0xFFC9BFB0) else Color(0xFF111111))
         }
 
+
+            SettingsGroup("settings/") {
+                SettingRow("doc", "account_and_profile/", "Profile, goal, interests & plan", trailing = { valText("3 items") }, onClick = { openFolder = "account_and_profile/" })
+                SettingRow("moon", "appearance_and_display/", "Theme, accent color, font & AMOLED", trailing = { valText("5 items") }, onClick = { openFolder = "appearance_and_display/" })
+                SettingRow("spark", "ai_and_voice/", "Language, Saathi voice, speed & Live search", trailing = { valText("2 groups") }, onClick = { openFolder = "ai_and_voice/" })
+                SettingRow("doc", "notes_and_tracking/", "Auto notes, PDFs, reels & playback", trailing = { valText("all") }, onClick = { openFolder = "notes_and_tracking/" })
+                SettingRow("bell", "notifications_and_alarms/", "Notifications, reminders, summary & alarm quiz", trailing = { valText("6 items") }, onClick = { openFolder = "notifications_and_alarms/" })
+                SettingRow("shield", "privacy_and_backup/", "Export chats, backup/restore, crash & legal", trailing = { valText("7 items") }, onClick = { openFolder = "privacy_and_backup/" })
+                SettingRow("mail", "support_and_bugs/", "Complaints, bug reports (Gmail), FAQ & About", trailing = { valText("6 items") }, onClick = { openFolder = "support_and_bugs/" })
+            }
+        } else {
+            when (openFolder) {
+                "account_and_profile/" -> {
         SettingsGroup("About me") {
             SettingRow("doc", "My profile and goal", "Name, goal and profile mode", onClick = { onPage("profile") })
             SettingRow("spark", "My interests", "Tell Saathi what you like to learn. It becomes a memory line", onClick = { onPage("memory") })
         }
 
+        SettingsGroup("Plan") {
+            SettingRow(
+                "crown",
+                if (state.prem) "Premium" else "Free plan",
+                if (state.prem) "Credits, renewal and restore" else "Free credits, Premium and restore",
+                onClick = { onPage("premium") }
+            )
+        }
+
+                }
+                "appearance_and_display/" -> {
         SettingsGroup("Appearance") {
             SettingRow("moon", "Theme", "Light, Dark, or the same as your phone",
                 onClick = {
@@ -443,6 +507,8 @@ fun SettingsScreen(onPage: (String) -> Unit) {
                 trailing = { valText(state.cfgString("rsize", "Medium")) })
         }
 
+                }
+                "ai_and_voice/" -> {
         SettingsGroup("Language") {
             SettingRow("globe", "Notes language", "Auto follows the video",
                 onClick = {
@@ -497,6 +563,8 @@ fun SettingsScreen(onPage: (String) -> Unit) {
                 trailing = { valText(state.cfgString("avoice", "AI voice")) })
         }
 
+                }
+                "notes_and_tracking/" -> {
         SettingsGroup("Tracking and notes") {
             SettingRow("doc", "Where notes are written",
                 "Cloud, or On my phone (needs about 6 GB RAM and a one-time 1.6 GB download)",
@@ -625,6 +693,8 @@ fun SettingsScreen(onPage: (String) -> Unit) {
                 trailing = { valText(state.cfgString("skill", "Auto")) })
         }
 
+                }
+                "notifications_and_alarms/" -> {
         SettingsGroup("Notifications") {
             SettingRow("bell", "Tracking status", "Show tracking status in the notification bar",
                 onClick = { toggle("notif", state.cfgBool("notif", true)) },
@@ -653,6 +723,8 @@ fun SettingsScreen(onPage: (String) -> Unit) {
             SettingRow("help", "Notifications come late?", "The usual reasons, and a button to the phone setting", onClick = { onPage("help") })
         }
 
+                }
+                "privacy_and_backup/" -> {
         SettingsGroup("Privacy and data") {
             SettingRow("doc", "Export all chats", "All saved chats in one .txt file", onClick = { onPage("help") })
             SettingRow("doc", "Backup my data", "Save notes, chats, memory and settings in one file", onClick = { onPage("p8settings") })
@@ -667,18 +739,12 @@ fun SettingsScreen(onPage: (String) -> Unit) {
             SettingRow("trash", "Delete all my data", "Notes, chats, memory, goal, profile and PDFs", onClick = { onPage("help") })
         }
 
-        SettingsGroup("Plan") {
-            SettingRow(
-                "crown",
-                if (state.prem) "Premium" else "Free plan",
-                if (state.prem) "Credits, renewal and restore" else "Free credits, Premium and restore",
-                onClick = { onPage("premium") }
-            )
-        }
-
+                }
+                "support_and_bugs/" -> {
         SettingsGroup("Help") {
             SettingRow("help", "Help and FAQ", "", onClick = { onPage("help") })
-            SettingRow("mail", "Report a problem or send feedback", "The app version and phone model are added so we can find the problem", onClick = { onPage("help") })
+            SettingRow("mail", "Support & Complaints", SUPPORT_EMAIL, onClick = { openSupportEmail(ctx, SUPPORT_EMAIL, "LearnVault Support / Complaint (v${appVersionName(ctx)})") })
+            SettingRow("shield", "Report a Bug / Issue", BUG_EMAIL, onClick = { openSupportEmail(ctx, BUG_EMAIL, "LearnVault Bug Report (v${appVersionName(ctx)})") })
             SettingRow("star", "Rate LearnVault", "", onClick = { openUrl(ctx, "https://play.google.com/store/apps/details?id=app.learnvault") })
             SettingRow("share", "Share with friends", "", onClick = {
                 try {
@@ -689,9 +755,12 @@ fun SettingsScreen(onPage: (String) -> Unit) {
                     ctx.startActivity(android.content.Intent.createChooser(i, "Share LearnVault"))
                 } catch (e: Exception) { toast(ctx, "Sharing is not available") }
             })
-            SettingRow("info", "About LearnVault", "Version 4.129", onClick = { onPage("about") })
+            SettingRow("info", "About LearnVault", "Version ${appVersionName(ctx)}", onClick = { onPage("about") })
         }
 
+                }
+            }
+        }
         SignOutButton {
             try { store.session = "" } catch (e: Exception) { }
             Repo.update { st -> st.copy(auth = false) }

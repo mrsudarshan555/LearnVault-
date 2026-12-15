@@ -451,6 +451,8 @@ class MainActivity : AppCompatActivity() {
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!TamperGuard.ensureOrBlock(this)) return
+        if (!TamperGuard.ensureOrBlock(this)) return
         store = Store(applicationContext)
         try { Ai.warmUp() } catch (e: Throwable) { }   // open the connection to the server and Google right away
         try { if (store.key.isNotBlank()) LiveSession.warm(store.key) } catch (e: Throwable) { }   // and the voice (WebSocket) client too

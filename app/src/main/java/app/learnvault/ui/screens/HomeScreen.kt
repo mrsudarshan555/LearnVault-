@@ -419,8 +419,8 @@ fun HomeScreen(onTab: (String) -> Unit, onPage: (String) -> Unit, onSettings: ()
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     IconBubble("spark")
                     Column(Modifier.weight(1f)) {
-                        BasicText("5-minute challenge", style = LvType.strong.copy(fontSize = 14.sp, color = c.ink))
-                        BasicText("One small task from today’s notes", style = LvType.small.copy(color = c.grey, fontSize = 12.sp))
+                        BasicText("5-minute challenge", style = LvType.strong.copy(fontSize = 14.sp, lineHeight = 20.sp, color = c.ink))
+                        BasicText("One small task from today’s notes", style = LvType.small.copy(color = c.grey, fontSize = 12.sp, lineHeight = 17.sp), modifier = Modifier.padding(top = 1.dp))
                     }
                     LvIcon("chev", size = 16.dp, tint = c.grey)
                 }

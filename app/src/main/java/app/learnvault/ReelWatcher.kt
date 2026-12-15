@@ -333,12 +333,14 @@ class ReelWatcher : AccessibilityService() {
     override fun onDestroy() {
         connected = false
         if (instance === this) instance = null
+        ScreenExplain.onServiceDown()
         mindfulClose()
         super.onDestroy()
     }
     override fun onUnbind(intent: Intent?): Boolean {
         connected = false
         if (instance === this) instance = null
+        ScreenExplain.onServiceDown()
         leave()
         mindfulClose()
         gateClose()
@@ -1005,6 +1007,7 @@ class ReelWatcher : AccessibilityService() {
         if (!on() && !(p in APPS && FocusGuard.yt(this))) return
         pkg = p
         if (e.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
+            ScreenExplain.onScreenScrolled()
             val n = System.currentTimeMillis()
             if (n - lastScrollAt > 700) scrollN++
             lastScrollAt = n
@@ -1349,7 +1352,30 @@ class ReelWatcher : AccessibilityService() {
             "com.UCMobile.intl", "mark.via.gp", "com.heytap.browser", "com.coloros.browser", "com.google.android.apps.chrome")
         val BAD_HOSTS = listOf("youtube.com", "youtu.be", "instagram.com", "tiktok.com", "facebook.com", "fb.watch")
         /** The app that is on screen right now, or "" when the accessibility service is off or the window cannot be read. Used by the quick lock. */
+        fun current(): ReelWatcher? = instance
         fun frontPkg(): String = try { instance?.rootInActiveWindow?.packageName?.toString() ?: "" } catch (e: Throwable) { "" }
+        /** Visible on-screen node labels and bounds (in screen px) for fast multi-item screen marking. */
+        fun screenElements(): List<Pair<String, Rect>> {
+            val out = ArrayList<Pair<String, Rect>>()
+            val root = try { instance?.rootInActiveWindow } catch (_: Throwable) { null } ?: return out
+            val q = ArrayDeque<AccessibilityNodeInfo>()
+            q.add(root)
+            var visited = 0
+            while (q.isNotEmpty() && visited < 180) {
+                val n = q.removeFirst()
+                visited++
+                try {
+                    val label = (n.text?.toString()?.takeIf { it.isNotBlank() } ?: n.contentDescription?.toString())?.trim().orEmpty()
+                    if (label.isNotEmpty() && label.length <= 80 && n.isVisibleToUser) {
+                        val r = Rect()
+                        n.getBoundsInScreen(r)
+                        if (!r.isEmpty && r.width() >= 12 && r.height() >= 12) out.add(label to r)
+                    }
+                    for (i in 0 until n.childCount) n.getChild(i)?.let { q.add(it) }
+                } catch (_: Throwable) { }
+            }
+            return out
+        }
         val APPS = setOf("com.google.android.youtube", "com.instagram.android", "com.instagram.lite", "com.facebook.katana",
             "com.facebook.lite", "com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.snapchat.android")
         val NAMES = mapOf("com.google.android.youtube" to "YouTube", "com.instagram.android" to "Instagram", "com.instagram.lite" to "Instagram",

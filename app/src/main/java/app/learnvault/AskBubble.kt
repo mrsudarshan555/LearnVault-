@@ -236,13 +236,12 @@ class AskBubbleService : Service() {
                     "connecting" -> paint("#FFB020")
                     "live" -> {
                         paint(if (live?.muted == true) "#9A9A9A" else "#FF7A1A")
-                        Toast.makeText(applicationContext, "${Ai.NAME} is connected. Speak now.", Toast.LENGTH_SHORT).show()
-                        greet()
+                                                greet()
                         if (pending.isNotEmpty()) { val k = pending; pending = ""; main.postDelayed({ feature(k) }, 1500) }
                     }
                     else -> {
                         paint("#E5484D")
-                        Toast.makeText(applicationContext, if (detail.isBlank()) "${Ai.NAME} could not connect. Tap the icon, then Reconnect." else detail, Toast.LENGTH_LONG).show()
+                        Toast.makeText(applicationContext, if (detail.isBlank()) "${Ai.NAME} could not connect. Tap the orb to reconnect." else detail + " Tap the orb to reconnect.", Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -253,10 +252,10 @@ class AskBubbleService : Service() {
         override fun onTool(id: String, name: String, args: JSONObject) {
             main.post {
                 setPhase("thinking")
-                if (Connectors.handles(name)) {
-                    // YouTube and Claude run right here, without opening the app
+                if (Connectors.handles(name) || P8Tools.handles(name)) {
+                    // Connectors and LearnVault overlay/P8 tools run right here, without opening the app
                     Thread {
-                        val r = Connectors.run(applicationContext, name, args)
+                        val r = if (Connectors.handles(name)) Connectors.run(applicationContext, name, args) else P8Tools.run(applicationContext, Store(applicationContext).key, name, args)
                         try { live?.sendToolResult(id, name, r) } catch (_: Exception) { }
                     }.start()
                 } else forwardTool(id, name, args)
@@ -303,13 +302,15 @@ class AskBubbleService : Service() {
     private fun refreshLabel() {
         val l = label ?: return
         l.text = when {
-            state == "connecting" -> "Connecting"
-            state != "live" -> "Offline"
+            state == "connecting" -> ""
+            state != "live" -> "Tap to reconnect"
             live?.muted == true -> "Muted"
             phase == "thinking" -> "Thinking…"
             phase == "speaking" -> "Speaking"
             else -> "Listening"
         }
+        l.visibility = if (l.text.isEmpty()) View.INVISIBLE else View.VISIBLE
+        styleDock()
         pushOrb()
     }
 
@@ -498,18 +499,18 @@ class AskBubbleService : Service() {
         var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var moved = false
         box.setOnTouchListener { _, e ->
             when (e.action) {
-                MotionEvent.ACTION_DOWN -> { snapAnim?.cancel(); downX = e.rawX; downY = e.rawY; startX = lp.x; startY = lp.y; moved = false }
+                MotionEvent.ACTION_DOWN -> { snapAnim?.cancel(); orbDown = true; box.alpha = 1f; downX = e.rawX; downY = e.rawY; startX = lp.x; startY = lp.y; moved = false }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.rawX - downX; val dy = e.rawY - downY
-                    if (!moved && (Math.abs(dx) > dp(8) || Math.abs(dy) > dp(8))) { moved = true; hideOpts() }
+                    if (!moved && (Math.abs(dx) > dp(8) || Math.abs(dy) > dp(8))) { moved = true; dockPos = null; hideOpts() }
                     if (moved) {
-                        lp.x = (startX + dx).toInt().coerceIn(-dp(10), screenW - w + dp(10))
+                        lp.x = (startX + dx).toInt().coerceIn(-w / 2, screenW - w / 2)
                         lp.y = (startY + dy).toInt().coerceIn(dp(24), screenH - w - dp(24))
                         try { wm?.updateViewLayout(box, lp) } catch (_: Exception) { }
                     }
                 }
-                MotionEvent.ACTION_UP -> if (!moved) toggleOpts() else snapSide(box, lp)
-                MotionEvent.ACTION_CANCEL -> if (moved) snapSide(box, lp)
+                MotionEvent.ACTION_UP -> { orbDown = false; if (!moved) toggleOpts() else snapSide(box, lp) }
+                MotionEvent.ACTION_CANCEL -> { orbDown = false; if (moved) snapSide(box, lp) }
             }
             true
         }
@@ -517,21 +518,10 @@ class AskBubbleService : Service() {
 
     private var snapAnim: ValueAnimator? = null
 
-    /** When the finger lets go, the orb slides to the nearest side edge: it never rests in the middle. */
+    /** When the finger lets go, the orb slips into the strip on the nearest side edge: it never rests in the middle. */
     private fun snapSide(box: View, lp: WindowManager.LayoutParams) {
-        val left = -dp(10); val right = screenW - bw + dp(10)
-        val from = lp.x
-        val to = if (from + bw / 2 < screenW / 2) left else right
-        snapAnim?.cancel()
-        val an = ValueAnimator.ofFloat(0f, 1f)
-        an.duration = 260
-        an.interpolator = OvershootInterpolator(0.8f)
-        an.addUpdateListener { a ->
-            lp.x = (from + (to - from) * (a.animatedValue as Float)).toInt()
-            try { if (box.isAttachedToWindow) wm?.updateViewLayout(box, lp) } catch (_: Exception) { }
-        }
-        snapAnim = an
-        an.start()
+        dockPos = lp.x to lp.y
+        dockOrb()
     }
 
     // ---------- the compact control bar, live captions, typing, camera and screen share (modelled on Gemini Live) ----------
@@ -559,7 +549,7 @@ class AskBubbleService : Service() {
     /** Hides every floating window while the app is open; shows them when the app is left. */
     private fun applyFront() {
         val vis = if (appFront) View.INVISIBLE else View.VISIBLE
-        try { bubble?.visibility = vis } catch (_: Throwable) { }
+        try { bubble?.visibility = if (dockWin != null) View.INVISIBLE else vis } catch (_: Throwable) { }
         for (w in ArrayList(extraWins)) { try { w.visibility = vis } catch (_: Throwable) { } }
     }
     private fun addWin(v: View, lp: WindowManager.LayoutParams): Boolean = try { wm?.addView(v, lp); extraWins.add(v); if (appFront) v.visibility = View.INVISIBLE; true } catch (_: Exception) { false }
@@ -578,41 +568,245 @@ class AskBubbleService : Service() {
     }
     private fun tint(b: ImageView?, color: Int) { (b?.background as? GradientDrawable)?.setColor(color) }
 
-    private fun toggleOpts() { if (bar != null) hideOpts() else showBar() }
-    private fun hideOpts() { hideType(); hideBar() }
+    /** Tap on the orb. Error: reconnect. Otherwise the orb flies down above the white bar; tap again (or touch anywhere else) and it goes back to the edge. */
+    private fun toggleOpts() {
+        if (state != "live" && state != "connecting") {
+            Toast.makeText(applicationContext, "Reconnecting\u2026", Toast.LENGTH_SHORT).show()
+            reconnect(); return
+        }
+        if (bar != null || typeWin != null) { hideOpts(); dockOrb() } else { showBar(); flyToBar() }
+    }
+    private fun hideOpts() { hidePlus(); hideType(); hideBar() }
 
-    /** Tap on the orb: the slim dark bar rises from the bottom: camera, share screen ... mic, keyboard, close. */
+    private var orbDown = false
+    private var dockPos: Pair<Int, Int>? = null
+
+    private fun moveOrb(toX: Int, toY: Int, dur: Long, alphaTo: Float, end: (() -> Unit)? = null) {
+        val lp = bubbleLp ?: return
+        val box = bubble ?: return
+        snapAnim?.cancel()
+        val fx = lp.x; val fy = lp.y; val fa = box.alpha
+        val an = ValueAnimator.ofFloat(0f, 1f)
+        an.duration = dur
+        an.interpolator = android.view.animation.DecelerateInterpolator(1.6f)
+        an.addUpdateListener { a ->
+            val t = a.animatedValue as Float
+            lp.x = (fx + (toX - fx) * t).toInt(); lp.y = (fy + (toY - fy) * t).toInt()
+            box.alpha = fa + (alphaTo - fa) * t
+            try { if (box.isAttachedToWindow) wm?.updateViewLayout(box, lp) } catch (_: Exception) { }
+        }
+        an.addListener(object : android.animation.AnimatorListenerAdapter() {
+            var cancelled = false
+            override fun onAnimationCancel(a: android.animation.Animator) { cancelled = true }
+            override fun onAnimationEnd(a: android.animation.Animator) { if (!cancelled) end?.invoke() }
+        })
+        snapAnim = an
+        an.start()
+    }
+
+    /** The orb comes out of its corner and parks in the middle, just above the bar. */
+    private fun flyToBar() {
+        val lp = bubbleLp ?: return
+        if (dockPos == null) dockPos = lp.x to lp.y
+        moveOrb((screenW - bw) / 2, screenH - dp(24) - dp(64) - bw, 420, 1f)
+    }
+
+    private var dockWin: FrameLayout? = null
+    private var dockRing: View? = null
+    private var dockLp: WindowManager.LayoutParams? = null
+    private var dockPulse: android.animation.ObjectAnimator? = null
+
+    /** Back to the side: the orb slips into a black strip on the screen edge (like the phone's edge panel). Tap the strip and the orb comes out again. */
+    private fun dockOrb() {
+        val lp = bubbleLp ?: return
+        val box = bubble ?: return
+        val (dx, dy) = dockPos ?: (lp.x to lp.y)
+        dockPos = null
+        val left = dx + bw / 2 < screenW / 2
+        moveOrb(if (left) -bw / 2 + dp(10) else screenW - bw / 2 - dp(10), dy, 260, 0f) {
+            box.visibility = View.INVISIBLE      // an invisible view does not take touches, so the strip below gets them
+            showDock(left, dy + bw / 2)
+        }
+    }
+
+    private fun dockColor(): Int = when (orbMode()) {
+        "error" -> Color.parseColor("#E5484D")
+        "muted" -> Color.parseColor("#9A9A9A")
+        else -> ORANGE
+    }
+
+    private fun styleDock() {
+        (dockRing?.background as? GradientDrawable)?.setStroke(dp(3), dockColor())
+    }
+
+    private fun showDock(left: Boolean, cy: Int) {
+        hideDock()
+        val sw = dp(40); val sh = dp(96)
+        val f = FrameLayout(this)
+        val r = dp(22).toFloat()
+        f.background = GradientDrawable().apply {
+            setColor(Color.parseColor("#0A0A0A"))
+            cornerRadii = if (left) floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f) else floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r)
+        }
+        f.elevation = dp(6).toFloat()
+        val ring = View(this)
+        ring.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT); setStroke(dp(3), dockColor()) }
+        val logo = ImageView(this)
+        logo.setImageResource(R.drawable.ai_assistant_icon)
+        logo.scaleType = ImageView.ScaleType.FIT_CENTER
+        logo.setPadding(dp(8), dp(8), dp(8), dp(8))
+        val off = if (left) dp(-2) else dp(2)
+        f.addView(ring, FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER).apply { marginStart = off; marginEnd = -off })
+        f.addView(logo, FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER).apply { marginStart = off; marginEnd = -off })
+        dockRing = ring
+        val lp = WindowManager.LayoutParams(sw, sh, type(), flags(), PixelFormat.TRANSLUCENT)
+        lp.gravity = Gravity.TOP or Gravity.START
+        lp.x = if (left) 0 else screenW - sw
+        lp.y = (cy - sh / 2).coerceIn(dp(24), screenH - sh - dp(24))
+        dockLp = lp
+        var downY = 0f; var startY = 0; var moved = false
+        f.setOnTouchListener { _, e ->
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> { downY = e.rawY; startY = lp.y; moved = false }
+                MotionEvent.ACTION_MOVE -> {
+                    val d = e.rawY - downY
+                    if (!moved && Math.abs(d) > dp(8)) moved = true
+                    if (moved) { lp.y = (startY + d).toInt().coerceIn(dp(24), screenH - sh - dp(24)); try { wm?.updateViewLayout(f, lp) } catch (_: Exception) { } }
+                }
+                MotionEvent.ACTION_UP -> if (!moved) undock(left)
+            }
+            true
+        }
+        if (!addWin(f, lp)) { bubble?.visibility = View.VISIBLE; bubble?.alpha = 1f; return }
+        dockWin = f
+        f.translationX = if (left) -sw.toFloat() else sw.toFloat()
+        f.animate().translationX(0f).setDuration(220).setInterpolator(android.view.animation.DecelerateInterpolator(1.5f)).start()
+        dockPulse = android.animation.ObjectAnimator.ofFloat(ring, "alpha", 1f, 0.45f).apply {
+            duration = 1100; repeatCount = android.animation.ValueAnimator.INFINITE; repeatMode = android.animation.ValueAnimator.REVERSE; start()
+        }
+    }
+
+    private fun hideDock() {
+        try { dockPulse?.cancel() } catch (_: Throwable) { }
+        dockPulse = null
+        val v = dockWin ?: return
+        dockWin = null; dockRing = null
+        removeWin(v)
+    }
+
+    /** The strip was tapped: the orb appears at the edge where the strip was, then goes down to the bar. */
+    private fun undock(left: Boolean) {
+        val cy = (dockLp?.y ?: 0) + dp(48)
+        hideDock()
+        val box = bubble ?: return
+        val lp = bubbleLp ?: return
+        lp.x = if (left) -bw / 2 + dp(10) else screenW - bw / 2 - dp(10)
+        lp.y = (cy - bw / 2).coerceIn(dp(24), screenH - bw - dp(24))
+        box.alpha = 0f
+        box.visibility = if (appFront) View.INVISIBLE else View.VISIBLE
+        try { wm?.updateViewLayout(box, lp) } catch (_: Exception) { }
+        dockPos = lp.x to lp.y
+        toggleOpts()
+        if (bar == null && typeWin == null) { box.alpha = 1f; dockPos = null }   // error: it only reconnects, the orb stays at the edge
+    }
+
+    private val LIGHTBTN = Color.parseColor("#EFECE8")
+    private val INK = Color.parseColor("#141210")
+    private var plusWin: View? = null
+
+    private fun styleMic(muted: Boolean) {
+        val m = barMic ?: return
+        m.setImageResource(if (muted) R.drawable.ov_mic_off else R.drawable.ov_mic)
+        m.setColorFilter(if (muted) Color.WHITE else INK)
+        tint(m, if (muted) Color.parseColor("#C62828") else LIGHTBTN)
+    }
+
+    /** Tap on the orb: a white bar like ChatGPT's live bar: [ + Ask Saathi ] [ mute ] [ end ]. The orb sits just above it. */
     private fun showBar() {
         if (bar != null) return
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
-        row.setPadding(dp(12), dp(10), dp(12), dp(10))
-        row.background = GradientDrawable().apply { setColor(Color.parseColor("#F0141418")); cornerRadius = dp(40).toFloat(); setStroke(dp(1), Color.parseColor("#2AFFFFFF")) }
-        val cam = iconBtn(R.drawable.ov_video, bg = if (camFeed != null) ORANGE else GLASS) { toggleCamera() }
-        val scr = iconBtn(R.drawable.ov_screen, bg = if (screenFeed != null) RED else GLASS) { toggleScreen() }
-        val mic = iconBtn(if (live?.muted == true) R.drawable.ov_mic_off else R.drawable.ov_mic, bg = if (live?.muted == true) RED else GLASS) { toggleMute() }
-        val kb = iconBtn(R.drawable.ov_keyboard) { showType() }
-        val x = iconBtn(R.drawable.ov_close, 48, Color.parseColor("#E5484D")) { shutdown() }
-        val gap = { LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginEnd = dp(10) } }
-        row.addView(cam, gap()); row.addView(scr, gap())
-        row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        row.addView(mic, gap()); row.addView(kb, gap())
-        row.addView(x, LinearLayout.LayoutParams(dp(48), dp(48)))
-        barMic = mic; barCam = cam; barScr = scr
-        val lp = WindowManager.LayoutParams(screenW - dp(24), -2, type(), flags(), PixelFormat.TRANSLUCENT)
+        row.setPadding(dp(4), dp(4), dp(4), dp(4))
+        row.background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
+        val field = LinearLayout(this)
+        field.orientation = LinearLayout.HORIZONTAL
+        field.gravity = Gravity.CENTER_VERTICAL
+        field.background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(40).toFloat(); setStroke(dp(1), Color.parseColor("#1F000000")) }
+        field.elevation = dp(6).toFloat()
+        val plus = TextView(this)
+        plus.text = "+"; plus.textSize = 30f; plus.setTextColor(INK); plus.gravity = Gravity.CENTER
+        plus.setOnClickListener { if (plusWin != null) hidePlus() else showPlus() }
+        val hint = TextView(this)
+        hint.text = "Ask ${Ai.NAME}"; hint.textSize = 16f; hint.setTextColor(Color.parseColor("#8A8580")); hint.gravity = Gravity.CENTER_VERTICAL
+        hint.setOnClickListener { hidePlus(); showType() }
+        field.addView(plus, LinearLayout.LayoutParams(dp(52), dp(52)))
+        field.addView(hint, LinearLayout.LayoutParams(0, dp(52), 1f))
+        val mic = iconBtn(R.drawable.ov_mic, 52, LIGHTBTN) { toggleMute() }
+        val x = iconBtn(R.drawable.ov_close, 52, Color.parseColor("#0A0A0A")) { shutdown() }
+        mic.elevation = dp(4).toFloat(); x.elevation = dp(4).toFloat()
+        row.addView(field, LinearLayout.LayoutParams(0, dp(52), 1f))
+        row.addView(mic, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginStart = dp(10) })
+        row.addView(x, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginStart = dp(10) })
+        barMic = mic; barCam = null; barScr = null
+        styleMic(live?.muted == true)
+        val lp = WindowManager.LayoutParams(screenW - dp(24), -2, type(), flags() or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH, PixelFormat.TRANSLUCENT)
         lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        lp.y = dp(36)
+        lp.y = dp(20)
+        // touching anywhere else on the screen sends the orb back to the side (a moment later, so the orb's own tap is not mistaken for it)
+        row.setOnTouchListener { _, e ->
+            if (e.action == MotionEvent.ACTION_OUTSIDE) main.postDelayed({
+                if (!orbDown && bar != null && typeWin == null && plusWin == null) { hideOpts(); dockOrb() }
+            }, 90)
+            false
+        }
         if (!addWin(row, lp)) return
         bar = row
-        row.alpha = 0f; row.translationY = dp(60).toFloat()
-        row.animate().alpha(1f).translationY(0f).setDuration(260).setInterpolator(OvershootInterpolator(1.0f)).start()
-        row.elevation = dp(12).toFloat()
-        // the buttons pop in one after the other
-        var k = 0
-        for (i in 0 until row.childCount) { val c = row.getChildAt(i); if (c is ImageView) { c.scaleX = 0.5f; c.scaleY = 0.5f; c.alpha = 0f; c.animate().scaleX(1f).scaleY(1f).alpha(1f).setStartDelay(60L + 40L * k).setDuration(220).setInterpolator(OvershootInterpolator(1.4f)).start(); k++ } }
+        row.alpha = 0f; row.translationY = dp(40).toFloat()
+        row.animate().alpha(1f).translationY(0f).setDuration(260).setInterpolator(android.view.animation.DecelerateInterpolator(1.5f)).start()
         moveCaps()
         camCard?.let { moveCam() }
+    }
+
+    /** The "+" card (Claude style): rises above the bar, white, rounded, one row per thing. */
+    private fun showPlus() {
+        if (plusWin != null) return
+        val card = LinearLayout(this)
+        card.orientation = LinearLayout.VERTICAL
+        card.setPadding(dp(8), dp(8), dp(8), dp(8))
+        card.background = GradientDrawable().apply { setColor(Color.parseColor("#FAF9F6")); cornerRadius = dp(24).toFloat(); setStroke(dp(1), Color.parseColor("#1F000000")) }
+        card.elevation = dp(12).toFloat()
+        fun item(icon: Int, label: String, on: Boolean, go: () -> Unit) {
+            val r = LinearLayout(this)
+            r.orientation = LinearLayout.HORIZONTAL
+            r.gravity = Gravity.CENTER_VERTICAL
+            r.setPadding(dp(14), 0, dp(20), 0)
+            if (on) r.background = GradientDrawable().apply { setColor(Color.parseColor("#24FF8A4C")); cornerRadius = dp(16).toFloat() }
+            val im = ImageView(this); im.setImageResource(icon); im.setColorFilter(if (on) ORANGE else INK)
+            r.addView(im, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(14) })
+            val t = TextView(this); t.text = label; t.textSize = 16f; t.setTextColor(INK)
+            r.addView(t)
+            r.setOnClickListener { hidePlus(); go() }
+            card.addView(r, LinearLayout.LayoutParams(-1, dp(52)))
+        }
+        item(R.drawable.ov_video, if (camFeed != null) "Stop live camera" else "Live camera", camFeed != null) { toggleCamera() }
+        item(R.drawable.ov_screen, if (screenFeed != null) "Stop sharing screen" else "Share screen", screenFeed != null) { toggleScreen() }
+        val lp = WindowManager.LayoutParams(-2, -2, type(), flags() or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH, PixelFormat.TRANSLUCENT)
+        lp.gravity = Gravity.BOTTOM or Gravity.START
+        lp.x = dp(16)
+        lp.y = dp(20) + dp(60)
+        card.setOnTouchListener { _, e -> if (e.action == MotionEvent.ACTION_OUTSIDE) hidePlus(); false }
+        if (!addWin(card, lp)) return
+        plusWin = card
+        card.alpha = 0f; card.translationY = dp(12).toFloat(); card.scaleY = 0.9f
+        card.pivotY = card.height.toFloat()
+        card.animate().alpha(1f).translationY(0f).scaleY(1f).setDuration(160).start()
+    }
+
+    private fun hidePlus() {
+        val v = plusWin ?: return
+        plusWin = null
+        removeWin(v)
     }
 
     private fun hideBar() {
@@ -627,8 +821,7 @@ class AskBubbleService : Service() {
         val s = live ?: return
         if (state != "live") { Toast.makeText(applicationContext, "Not connected yet", Toast.LENGTH_SHORT).show(); return }
         s.muted = !s.muted
-        barMic?.setImageResource(if (s.muted) R.drawable.ov_mic_off else R.drawable.ov_mic)
-        tint(barMic, if (s.muted) RED else GLASS)
+        styleMic(s.muted)
         paint(if (s.muted) "#9A9A9A" else "#FF7A1A")
         refreshLabel()
     }
@@ -638,7 +831,7 @@ class AskBubbleService : Service() {
     /** Distance of the captions from the bottom: above the bar (and the camera card) when they are open. */
     private fun capsY(): Int {
         var y = dp(36)
-        if (bar != null) y += dp(72)
+        if (bar != null) y += dp(72) + bw
         val cc = camCard
         if (cc != null) y += cc.height.coerceAtLeast(dp(300)) + dp(10)
         return y + dp(8)
@@ -703,11 +896,11 @@ class AskBubbleService : Service() {
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
         row.setPadding(dp(18), dp(6), dp(8), dp(6))
-        row.background = GradientDrawable().apply { setColor(Color.parseColor("#F0141418")); cornerRadius = dp(40).toFloat(); setStroke(dp(1), Color.parseColor("#2AFFFFFF")) }
+        row.background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(40).toFloat(); setStroke(dp(1), Color.parseColor("#1F000000")) }
         val et = EditText(this)
         et.hint = "Type to ${Ai.NAME}…"
-        et.setHintTextColor(Color.parseColor("#99FFFFFF"))
-        et.setTextColor(Color.WHITE)
+        et.setHintTextColor(Color.parseColor("#8A8580"))
+        et.setTextColor(INK)
         et.textSize = 16f
         et.background = null
         et.setSingleLine(true)
@@ -717,7 +910,7 @@ class AskBubbleService : Service() {
         et.setOnEditorActionListener { _, a, _ -> if (a == EditorInfo.IME_ACTION_SEND) { go(); true } else false }
         row.addView(et, LinearLayout.LayoutParams(0, dp(48), 1f))
         row.addView(iconBtn(R.drawable.ov_send, 44, ORANGE) { go() }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(4) })
-        row.addView(iconBtn(R.drawable.ov_close, 44, GLASS) { hideType() }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        row.addView(iconBtn(R.drawable.ov_close, 44, Color.parseColor("#0A0A0A")) { hideType() }, LinearLayout.LayoutParams(dp(44), dp(44)))
         val lp = WindowManager.LayoutParams(screenW - dp(24), -2, type(),
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
             PixelFormat.TRANSLUCENT)
@@ -882,6 +1075,7 @@ class AskBubbleService : Service() {
         closing = true
         chatClose()
         hideOpts()
+        hideDock()
         hideCaps()
         try { stopCamera() } catch (_: Throwable) { }
         try { screenFeed?.stop() } catch (_: Throwable) { }
@@ -902,7 +1096,7 @@ class AskBubbleService : Service() {
     }
 
     override fun onDestroy() {
-        if (!closing) { closing = true; chatClose(); hideOpts(); hideCaps(); try { camFeed?.stop() } catch (_: Throwable) { }; try { screenFeed?.stop() } catch (_: Throwable) { }; try { bubble?.let { if (it.isAttachedToWindow) wm?.removeViewImmediate(it) } } catch (_: Exception) { }; try { live?.stop() } catch (_: Exception) { } }
+        if (!closing) { closing = true; chatClose(); hideOpts(); hideDock(); hideCaps(); try { camFeed?.stop() } catch (_: Throwable) { }; try { screenFeed?.stop() } catch (_: Throwable) { }; try { bubble?.let { if (it.isAttachedToWindow) wm?.removeViewImmediate(it) } } catch (_: Exception) { }; try { live?.stop() } catch (_: Exception) { } }
         dropWeb()
         running = false
         if (inst === this) inst = null

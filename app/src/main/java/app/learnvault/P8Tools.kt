@@ -12,7 +12,7 @@ import java.net.URLEncoder
  * short translation. The three hosts are fixed here, so no learner text can choose a server.
  */
 object P8Tools {
-    private val NAMES = setOf("web_search", "define_word", "translate_text")
+    private val NAMES = setOf("web_search", "define_word", "translate_text", "read_screen_elements", "mark_screen", "explain_show", "draw_board", "clear_screen_visuals")
     private const val UA = "Mozilla/5.0 (Linux; Android 9) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"
 
     fun handles(name: String) = NAMES.contains(name)
@@ -22,6 +22,11 @@ object P8Tools {
             "web_search" -> search(a.optString("query"))
             "define_word" -> define(a.optString("word"))
             "translate_text" -> translate(key, a.optString("text"), a.optString("language"))
+            "read_screen_elements" -> JSONObject().put("ok", true).put("elements", ScreenExplain.readScreenElements(ctx))
+            "mark_screen" -> ScreenExplain.markScreen(ctx, a)
+            "explain_show" -> ScreenExplain.explainShow(ctx, a)
+            "draw_board" -> ScreenExplain.drawBoard(ctx, a)
+            "clear_screen_visuals" -> { ScreenExplain.clearAll(); JSONObject().put("ok", true) }
             else -> err("Unknown tool.")
         }
     } catch (e: Throwable) {
@@ -138,6 +143,11 @@ object P8Tools {
 {"name":"get_weak_topics","description":"Read weak topics from memory and revision history. Read only.","parameters":{"type":"OBJECT","properties":{}}},
 {"name":"get_streak","description":"Return the current daily study streak and today focus minutes. Read only.","parameters":{"type":"OBJECT","properties":{}}},
 {"name":"move_note","description":"Move one note or video note into a folder (the folder is a subject label, like Polity or Python).","parameters":{"type":"OBJECT","properties":{"id":{"type":"STRING"},"folder":{"type":"STRING"}},"required":["id","folder"]}},
-{"name":"create_folder","description":"Prepare a folder name for notes. Notes keep their tags; folders are subject labels. Move a note into it with move_note.","parameters":{"type":"OBJECT","properties":{"name":{"type":"STRING"}},"required":["name"]}}
+{"name":"create_folder","description":"Prepare a folder name for notes. Notes keep their tags; folders are subject labels. Move a note into it with move_note.","parameters":{"type":"OBJECT","properties":{"name":{"type":"STRING"}},"required":["name"]}},
+{"name":"read_screen_elements","description":"Read visible UI elements (labels and screen coordinates in dp and normalized 0..1) on the current phone screen when Accessibility is enabled. Use before mark_screen to get exact icon/button positions.","parameters":{"type":"OBJECT","properties":{}}},
+{"name":"mark_screen","description":"Highlight one or multiple items on the phone screen at once without waiting for taps. Pass items array [{target,label,caption,x,y,shape,color}] where target matches an on-screen label or x,y are normalized 0..1 coordinates. shape: ring|box|arrow|underline.","parameters":{"type":"OBJECT","properties":{"caption":{"type":"STRING"},"clearFirst":{"type":"BOOLEAN"},"items":{"type":"ARRAY","items":{"type":"OBJECT","properties":{"target":{"type":"STRING"},"label":{"type":"STRING"},"caption":{"type":"STRING"},"x":{"type":"NUMBER"},"y":{"type":"NUMBER"},"w":{"type":"NUMBER"},"h":{"type":"NUMBER"},"shape":{"type":"STRING"},"color":{"type":"STRING"}}}}},"required":["items"]}},
+{"name":"explain_show","description":"Show a rich floating visual HUD over any app. kind: model (3D cube/sphere/pyramid/cylinder/cone/torus/prism/dna), molecule (H2O/CO2/CH4/NH3/benzene/ethanol/glucose/NaCl or custom atoms+bonds), graph (math function plot), chart (bar/line/pie), timeline (events), map (lat/lon/points), geometry (shapes/angles), steps (step-by-step guide), text (bulleted card).","parameters":{"type":"OBJECT","properties":{"kind":{"type":"STRING"},"title":{"type":"STRING"},"lines":{"type":"ARRAY","items":{"type":"STRING"}},"data":{"type":"OBJECT"}},"required":["kind","title"]}},
+{"name":"draw_board","description":"Open the 68% bottom-sheet interactive Draw Board for larger diagrams, flowcharts, comparison cards, or quizzes.","parameters":{"type":"OBJECT","properties":{"title":{"type":"STRING"},"kind":{"type":"STRING"},"cards":{"type":"ARRAY","items":{"type":"OBJECT"}},"data":{"type":"OBJECT"}},"required":["title"]}},
+{"name":"clear_screen_visuals","description":"Clear all active screen highlights, floating HUD cards, and draw boards.","parameters":{"type":"OBJECT","properties":{}}}
 ]"""
 }

@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -754,6 +755,9 @@ private fun PostCard(
             return@GCard
         }
 
+        // the picture / video / file always comes first (on top of the text and the poll), in a 1:1 square; a tap opens it full size
+        val pf: JSONObject? = p.optJSONObject("file")
+        if (pf != null && pf.optString("id").isNotEmpty()) PostFile(pf)
         val poll: JSONObject? = p.optJSONObject("poll")
         val hasBody = text.isNotEmpty() || poll != null || kind == "showcase"
         if (hasBody) {
@@ -780,9 +784,6 @@ private fun PostCard(
                 }
             }
         }
-
-        val pf: JSONObject? = p.optJSONObject("file")
-        if (pf != null && pf.optString("id").isNotEmpty()) PostFile(pf)
 
         Row(modifier = Modifier.padding(top = 12.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             val liked = p.optBoolean("liked")
@@ -822,9 +823,19 @@ private fun PostFile(f: JSONObject) {
             img = withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() }
         }
         val bm = img
-        Box(modifier = Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.chip)) {
-            if (bm != null) Image(bitmap = bm, contentDescription = name, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth())
-            else Box(modifier = Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) { BasicText("Loading…", style = LvType.small.copy(color = c.grey)) }
+        var full by remember(id) { mutableStateOf(false) }
+        Box(modifier = Modifier.padding(top = 18.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(26.dp)).background(c.chip)
+            .then(if (bm != null) Modifier.lvClick(onClick = { full = true }) else Modifier)) {
+            if (bm != null) Image(bitmap = bm, contentDescription = name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            else Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { BasicText("Loading…", style = LvType.small.copy(color = c.grey)) }
+        }
+        if (full && bm != null) androidx.compose.ui.window.Dialog(
+            onDismissRequest = { full = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(Modifier.fillMaxSize().background(Color.Black).lvClick(onClick = { full = false }), contentAlignment = Alignment.Center) {
+                Image(bitmap = bm, contentDescription = name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            }
         }
         return
     }

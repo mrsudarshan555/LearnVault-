@@ -52,6 +52,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -252,7 +257,7 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
                 names.add(u.lastPathSegment?.substringAfterLast('/') ?: "file")
             } catch (e: Exception) { }
         }
-        attachments = files; attachmentNames = names
+        attachments = (attachments + files).take(6); attachmentNames = (attachmentNames + names).take(6)
     }
 
     /** Asks the AI about [q] for chat [id] (the question is already saved in the chat). Streams the answer when the chat agent is used. */
@@ -303,8 +308,20 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
             return
         }
         val id = chatId.ifBlank { Chats.create(ctx).also { chatId = it } }
-        val attached = if (attachments.isEmpty()) "" else "\n\n[Attached ${attachments.size} file(s)]"
-        val shown = q.ifEmpty { "See the attached file" } + attached
+        val imgLines = StringBuilder()
+        var otherFiles = 0
+        for ((mime, b64) in attachments) {
+            if (mime.startsWith("image/")) {
+                try {
+                    val dir = java.io.File(ctx.filesDir, "lv_chat_img"); dir.mkdirs()
+                    val f = java.io.File(dir, "up_" + System.currentTimeMillis() + "_" + imgLines.length + (if (mime.contains("png")) ".png" else ".jpg"))
+                    f.writeBytes(Base64.decode(b64, Base64.NO_WRAP))
+                    imgLines.append("![photo](lv:").append(f.name).append(")\n")
+                } catch (e: Exception) { otherFiles += 1 }
+            } else otherFiles += 1
+        }
+        val attached = if (otherFiles == 0) "" else "\n\n[Attached $otherFiles file(s)]"
+        val shown = imgLines.toString() + q.ifEmpty { if (imgLines.isNotEmpty()) "What is this?" else "See the attached file" } + attached
         Chats.add(ctx, id, "u", shown)
         msgs = Chats.msgs(ctx, id)
         val files = attachments
@@ -313,6 +330,24 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
         imgMode = false
         lastFiles = files
         runAnswer(id, q, files, wantImg)
+    }
+
+    /** Reloads saved chat images from disk so Retry/Regenerate works even after reopening the screen. */
+    fun savedFilesFrom(msgText: String): List<Pair<String, String>> {
+        val out = ArrayList<Pair<String, String>>()
+        val dir = java.io.File(ctx.filesDir, "lv_chat_img")
+        for (m in Regex("!\\[[^\\]]*]\\(lv:([^)]+)\\)").findAll(msgText)) {
+            val name = m.groupValues[1].trim()
+            if (name.isEmpty() || name.contains("/") || name.contains("..")) continue
+            try {
+                val f = java.io.File(dir, name)
+                if (!f.exists()) continue
+                val mime = if (name.endsWith(".png", true)) "image/png" else "image/jpeg"
+                val b64 = Base64.encodeToString(f.readBytes(), Base64.NO_WRAP)
+                out.add(mime to b64)
+            } catch (_: Exception) { }
+        }
+        return out
     }
 
     /** "Not finished. Try again": drops the unfinished answer and asks the same question again. */
@@ -325,10 +360,55 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
         Chats.removeLast(ctx, id)
         val left = Chats.msgs(ctx, id)
         val lastU = left.lastOrNull { it.role == "u" } ?: return
-        val q = lastU.text.replace(Regex("\n\n\\[Attached \\d+ file\\(s\\)]$"), "").trim()
+        val files = if (lastFiles.isNotEmpty()) lastFiles else savedFilesFrom(lastU.text)
+        lastFiles = files
+        val q = lastU.text.replace(Regex("(?m)^!\\[[^\\]]*]\\([^)]*\\)\\s*$"), "").replace(Regex("\n\n\\[Attached \\d+ file\\(s\\)]$"), "").trim()
         msgs = left
-        runAnswer(id, q, lastFiles, AskAgent.wantsPicture(q))
+        runAnswer(id, q, files, AskAgent.wantsPicture(q))
     }
+
+    /** "Regenerate": the last answer is dropped and the same question is asked again. */
+    fun regenLast() {
+        if (busy) return
+        val id = chatId
+        if (id.isBlank()) return
+        val cur = Chats.msgs(ctx, id)
+        if (cur.isEmpty() || cur.last().role == "u") return
+        Chats.removeLast(ctx, id)
+        val left = Chats.msgs(ctx, id)
+        val lastU = left.lastOrNull { it.role == "u" } ?: return
+        val files = if (lastFiles.isNotEmpty()) lastFiles else savedFilesFrom(lastU.text)
+        lastFiles = files
+        val q = lastU.text.replace(Regex("(?m)^!\\[[^\\]]*]\\([^)]*\\)\\s*$"), "").replace(Regex("\n\n\\[Attached \\d+ file\\(s\\)]$"), "").trim()
+        msgs = left
+        runAnswer(id, q, files, AskAgent.wantsPicture(q))
+    }
+
+    // ---- voice typing: the mic button types what you say into the box (html micdict + recbar). The live call is the "Ask Saathi" button. ----
+    var dictOn by remember { mutableStateOf(false) }
+    var dictSendNow by remember { mutableStateOf(false) }
+    val dict = remember {
+        AskDictation(ctx, { store.lang },
+            onResult = { t, snd -> dictOn = false; text = (text.trimEnd() + " " + t).trim(); if (snd) dictSendNow = true },
+            onEnd = { why ->
+                dictOn = false
+                if (why == "none") toast(ctx, "I did not hear anything. Tap the mic and try again")
+                else if (why == "na") toast(ctx, "Voice typing is not available on this phone")
+                else if (why == "perm") toast(ctx, "Allow the microphone to type by voice")
+                else if (why.isNotEmpty()) toast(ctx, "Voice typing stopped. Try again")
+            })
+    }
+    DisposableEffect(Unit) { onDispose { dict.destroy() } }
+    LaunchedEffect(dictSendNow) { if (dictSendNow) { dictSendNow = false; send() } }
+    val dictPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) { dictOn = true; dict.start() } else toast(ctx, "Allow the microphone to type by voice")
+    }
+    fun startDict() {
+        if (busy) return
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { dictOn = true; dict.start() }
+        else dictPerm.launch(Manifest.permission.RECORD_AUDIO)
+    }
+    var viewer by remember { mutableStateOf<String?>(null) }   // a picture opened full size
 
     // ---- live voice talk (the old "Ask Saathi" button) ----
     val lstate by LiveTalk.state.collectAsState()
@@ -467,7 +547,15 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
     val shadowC = if (c.dark) Color(0x8C000000) else Color(0x38E7772D)
     Dialog(onDismissRequest = { close() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
     val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
-    SideEffect { dialogWindow?.setDimAmount(0f) }   // the only dim is the html scrim below
+    SideEffect {
+        dialogWindow?.let { w ->
+            w.setDimAmount(0f)   // the only dim is the html scrim below
+            // no grey band over the status bar / navigation bar: the sheet's scrim runs edge to edge
+            w.statusBarColor = android.graphics.Color.TRANSPARENT
+            w.navigationBarColor = android.graphics.Color.TRANSPARENT
+            if (android.os.Build.VERSION.SDK_INT >= 29) { w.isStatusBarContrastEnforced = false; w.isNavigationBarContrastEnforced = false }
+        }
+    }
     Box(
         modifier = Modifier.fillMaxSize()
             .drawBehind { drawRect(Color.Black.copy(alpha = 0.35f * scrimP.value)) }
@@ -496,25 +584,31 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
                 .then(if (shrinkHdr) Modifier.layout { m, cons -> val pl = m.measure(cons); layout(pl.width, 32.dp.roundToPx()) { pl.place(0, 0) } } else Modifier)
                 .height(56.dp)) {
                 Box(
-                    Modifier.align(Alignment.CenterStart).lvRise(shown, 0).size(44.dp).lvClick(onClick = { drawer = true }).clip(CircleShape).background(c.card).border(1.dp, c.line, CircleShape),
+                    Modifier.align(Alignment.CenterStart).lvRise(shown, 0).size(44.dp).lvClick(onClick = { drawer = true }).shadow(2.dp, CircleShape, ambientColor = Color(0x1A000000), spotColor = Color(0x1A000000)).background(if (c.dark) Color(0xFF2A2723) else Color.White, CircleShape),
                     contentAlignment = Alignment.Center
                 ) { LvIcon("a_menu3", size = 20.dp, tint = c.ink, contentDescription = "Chats") }
                 if (chatMode) BasicText(
                     chatTitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = LvType.strong.copy(fontSize = 15.5.sp, color = c.ink),
-                    modifier = Modifier.align(Alignment.CenterStart).lvRise(shown, 80).padding(start = 52.dp, end = 88.dp)
+                    modifier = Modifier.align(Alignment.CenterStart).lvRise(shown, 80).padding(start = 52.dp, end = 150.dp)
                 )
-                Row(
-                    Modifier.align(Alignment.CenterEnd).lvRise(shown, 160).clip(RoundedCornerShape(percent = 50)).background(c.card).border(1.dp, c.line, RoundedCornerShape(percent = 50)).padding(horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Box(Modifier.size(40.dp).lvClick(onClick = { expanded = !expanded }), contentAlignment = Alignment.Center) {
+                // html .hdpill: three separate buttons 46 x 44, 2px apart, the outer ones round on the outside (22) and 8 inside
+                val btnBg = if (c.dark) Color(0xFF2A2723) else Color.White
+                val segShadow = Color(0x1A000000)
+                Row(Modifier.align(Alignment.CenterEnd).lvRise(shown, 160), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val sL = RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp, topEnd = 8.dp, bottomEnd = 8.dp)
+                    val sM = RoundedCornerShape(8.dp)
+                    val sR = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 22.dp, bottomEnd = 22.dp)
+                    Box(Modifier.size(width = 46.dp, height = 44.dp).lvClick(onClick = { expanded = !expanded })
+                        .shadow(2.dp, sL, ambientColor = segShadow, spotColor = segShadow).background(btnBg, sL), contentAlignment = Alignment.Center) {
                         LvIcon(if (full) "collapse" else "expand", size = 20.dp, tint = c.ink, contentDescription = if (full) "Close full screen" else "Full screen")
                     }
-                    Box(Modifier.size(40.dp).lvClick(onClick = { newChat() }), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(width = 46.dp, height = 44.dp).lvClick(onClick = { newChat() })
+                        .shadow(2.dp, sM, ambientColor = segShadow, spotColor = segShadow).background(btnBg, sM), contentAlignment = Alignment.Center) {
                         LvIcon("a20_new", size = 22.dp, tint = c.ink, contentDescription = "New chat")
                     }
-                    Box(Modifier.size(40.dp).lvClick(onClick = { moreMenu = true }), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(width = 46.dp, height = 44.dp).lvClick(onClick = { moreMenu = true })
+                        .shadow(2.dp, sR, ambientColor = segShadow, spotColor = segShadow).background(btnBg, sR), contentAlignment = Alignment.Center) {
                         LvIcon("dots", size = 20.dp, tint = c.ink, contentDescription = "More")
                     }
                 }
@@ -621,16 +715,28 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
                                         .border(1.dp, c.line, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 6.dp, bottomStart = 20.dp))
                                         .padding(horizontal = 14.dp, vertical = 10.dp)
                                 ) {
-                                    SelectionContainer { BasicText(m.text, style = LvType.body.copy(fontSize = 15.sp, lineHeight = 22.sp, color = c.ink)) }
+                                    val imgRe = remember { Regex("(?m)^!\\[[^\\]]*]\\((.+?)\\)\\s*$") }
+                                    val pics = remember(m.text) { imgRe.findAll(m.text).map { it.groupValues[1] }.toList() }
+                                    val words = remember(m.text) { m.text.replace(imgRe, "").trim() }
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        pics.forEach { ref -> AskInlineImage(ref, square = true, onOpen = { viewer = it }) }
+                                        if (words.isNotEmpty()) SelectionContainer { BasicText(words, style = LvType.body.copy(fontSize = 15.sp, lineHeight = 22.sp, color = c.ink)) }
+                                    }
                                 }
                             }
                         } else {
                             Box(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 4.dp, bottom = 2.dp)) {
-                                SelectionContainer { AskMarkdown(m.text, onRetry = if (i == shownMsgs.lastIndex && !busy && llines.isEmpty()) ({ retryLast() }) else null) }
+                                Column {
+                                    SelectionContainer { AskMarkdown(m.text, onRetry = if (i == shownMsgs.lastIndex && !busy && llines.isEmpty()) ({ retryLast() }) else null, onOpenImage = { viewer = it }) }
+                                    if (!m.text.contains(":::retry")) AskActions(m.text, canRegen = i == shownMsgs.lastIndex && !busy && llines.isEmpty(), onRegen = { regenLast() })
+                                }
                             }
                         }
                     }
                     if (busy) item("thinking") { AskStreamBlock(streamS, busyKind) }
+                    if (shownMsgs.isNotEmpty() && !busy && llines.isEmpty()) item("mistakes") {
+                        BasicText("${Ai.NAME} is AI and can make mistakes.", style = LvType.small.copy(fontSize = 12.sp, color = c.grey.copy(alpha = 0.75f), textAlign = androidx.compose.ui.text.style.TextAlign.Center), modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+                    }
                     item("space") { Spacer(Modifier.height(24.dp)) }
                 }
 
@@ -680,16 +786,11 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
                 }
             }
 
-            if (attachmentNames.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-                    attachmentNames.take(2).forEach { n ->
-                        Box(Modifier.background(c.bar, RoundedCornerShape(percent = 50)).padding(horizontal = 10.dp, vertical = 4.dp)) {
-                            BasicText(n, style = LvType.small.copy(fontSize = 11.sp, color = c.grey), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    if (attachmentNames.size > 2) BasicText("+${attachmentNames.size - 2}", style = LvType.small.copy(color = c.orange))
-                }
-            }
+            if (attachments.isNotEmpty()) AskAttachRow(
+                attachments, attachmentNames,
+                onRemove = { i -> attachments = attachments.filterIndexed { ix, _ -> ix != i }; attachmentNames = attachmentNames.filterIndexed { ix, _ -> ix != i } },
+                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
+            )
 
             // composer  (.tool: radius 30, bg --tool, 1px line, shadow 0 8 22 .07, padding 6)
             val toolShape = RoundedCornerShape(30.dp)
@@ -705,6 +806,9 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
                     .background(c.tool, toolShape).border(1.dp, c.line, toolShape).padding(7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+              if (dictOn) {
+                AskRecBar(dict, onCancel = { dict.cancel(); dictOn = false }, onStop = { dict.stop(false) }, onSend = { dict.stop(true) })
+              } else {
                 if (!hasText || liveOn) {
                     val pill = RoundedCornerShape(percent = 50)
                     Row(
@@ -744,13 +848,14 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
                     ) { LvIcon("a_send", size = 24.dp, tint = Color.White, contentDescription = "Send") }
                 }
                 if (!hasText || liveOn) {   // html .tool: the mic hides while you type, the send button takes its place
-                    Box(Modifier.size(48.dp).lvClick(onClick = { if (liveOn) LiveTalk.setMuted(!lmuted) else startTalk() }), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(48.dp).lvClick(onClick = { if (liveOn) LiveTalk.setMuted(!lmuted) else startDict() }), contentAlignment = Alignment.Center) {
                         LvIcon(if (liveOn && lmuted) "a20_micslash" else "a20_mic", size = 24.dp, tint = if (liveOn && !lmuted) c.ink else c.grey, contentDescription = if (liveOn) (if (lmuted) "Unmute" else "Mute") else "Microphone")
                     }
                 }
                 Box(Modifier.size(48.dp).lvClick(onClick = { plusMenu = true }), contentAlignment = Alignment.Center) {
                     LvIcon("a20_plus", size = 24.dp, tint = c.grey, contentDescription = "Add photo, files, live camera, screen share")
                 }
+              }
             }
         }
 
@@ -855,6 +960,16 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
                 }).padding(horizontal = 12.dp, vertical = 13.dp))
             }
         }
+        val vw = viewer
+        if (vw != null) Dialog(onDismissRequest = { viewer = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            val model: Any = if (vw.startsWith("lv:")) java.io.File(java.io.File(ctx.filesDir, "lv_chat_img"), vw.removePrefix("lv:")) else vw
+            Box(Modifier.fillMaxSize().background(Color.Black).clickable(interactionSource = noRipple, indication = null) { viewer = null }, contentAlignment = Alignment.Center) {
+                coil.compose.AsyncImage(model = model, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp).size(44.dp).background(Color(0x66000000), CircleShape).lvClick(onClick = { viewer = null }), contentAlignment = Alignment.Center) {
+                    LvIcon("x", size = 22.dp, tint = Color.White, contentDescription = "Close")
+                }
+            }
+        }
         if (shotCam) Box(Modifier.matchParentSize().clickable(interactionSource = noRipple, indication = null) { }) {
             AskShotCamera(
                 Modifier.align(Alignment.BottomCenter).then(if (full) Modifier.navigationBarsPadding() else Modifier).padding(12.dp).fillMaxWidth().fillMaxHeight(if (full) 0.62f else 0.80f),
@@ -927,7 +1042,7 @@ private fun AskCamPreview(onStop: () -> Unit) {
 
 /** Small markdown for AI answers: headings, bullets, **bold**, `code`, ``` blocks (the old page renders full markdown; tables are not drawn yet). */
 @Composable
-private fun AskMarkdown(src: String, onRetry: (() -> Unit)? = null) {
+private fun AskMarkdown(src: String, onRetry: (() -> Unit)? = null, onOpenImage: ((String) -> Unit)? = null) {
     val c = LvTheme.colors
     val base = LvType.body.copy(fontSize = 15.sp, lineHeight = 24.sp, color = c.ink)
     fun inline(t: String): AnnotatedString = buildAnnotatedString {
@@ -985,7 +1100,7 @@ private fun AskMarkdown(src: String, onRetry: (() -> Unit)? = null) {
             }
             if (line.startsWith(":::steps") || line.startsWith(":::src")) { blk = if (line.startsWith(":::steps")) "steps" else "src"; continue }
             val im = Regex("^!\\[[^\\]]*]\\((.+?)\\)\\s*$").find(line.trim())
-            if (im != null) { AskInlineImage(im.groupValues[1]); continue }
+            if (im != null) { AskInlineImage(im.groupValues[1], onOpen = onOpenImage); continue }
             val h = Regex("^(#{1,3})\\s+(.*)").find(line)
             val b = Regex("^\\s*[-*•]\\s+(.*)").find(line)
             when {
@@ -1388,11 +1503,132 @@ private fun AskSources(items: List<String>) {
 
 /** A picture inside an answer: "lv:name" is a picture Saathi made (private folder), anything else is a web address. */
 @Composable
-private fun AskInlineImage(ref: String) {
+private fun AskInlineImage(ref: String, square: Boolean = false, onOpen: ((String) -> Unit)? = null) {
     val cx = LocalContext.current
     val model: Any = if (ref.startsWith("lv:")) java.io.File(java.io.File(cx.filesDir, "lv_chat_img"), ref.removePrefix("lv:")) else ref
+    // a picture always sits in a 1:1 square in the bubble; a tap opens it full size
     coil.compose.AsyncImage(
         model = model, contentDescription = null, contentScale = ContentScale.Crop,
-        modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp).padding(vertical = 4.dp).clip(RoundedCornerShape(18.dp))
+        modifier = (if (square) Modifier.size(200.dp) else Modifier.fillMaxWidth().heightIn(max = 340.dp).padding(vertical = 4.dp))
+            .clip(RoundedCornerShape(18.dp)).then(if (onOpen != null) Modifier.clickable { onOpen(ref) } else Modifier)
     )
+}
+
+
+/** The pictures and files waiting to be sent: small squares with a little x (ChatGPT / Claude style). */
+@Composable
+private fun AskAttachRow(files: List<Pair<String, String>>, names: List<String>, onRemove: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val c = LvTheme.colors
+    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        files.forEachIndexed { i, f ->
+            Box(Modifier.size(72.dp)) {
+                val isImg = f.first.startsWith("image/")
+                val bmp by produceState<ImageBitmap?>(null, f.second) {
+                    value = if (!isImg) null else withContext(Dispatchers.IO) {
+                        try {
+                            val b = Base64.decode(f.second, Base64.NO_WRAP)
+                            val o = android.graphics.BitmapFactory.Options().apply { inSampleSize = 6 }
+                            android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size, o)?.asImageBitmap()
+                        } catch (_: Throwable) { null }
+                    }
+                }
+                Box(Modifier.padding(top = 8.dp, end = 8.dp).fillMaxSize().clip(RoundedCornerShape(14.dp)).background(c.bar), contentAlignment = Alignment.Center) {
+                    val bm = bmp
+                    if (bm != null) Image(bitmap = bm, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    else BasicText(names.getOrNull(i) ?: "File", style = LvType.small.copy(fontSize = 10.sp, color = c.grey), maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(6.dp))
+                }
+                Box(
+                    Modifier.align(Alignment.TopEnd).size(22.dp).background(Color(0xFF111111), CircleShape).lvClick(onClick = { onRemove(i) }),
+                    contentAlignment = Alignment.Center
+                ) { LvIcon("x", size = 12.dp, tint = Color.White, contentDescription = "Remove") }
+            }
+        }
+    }
+}
+
+/** html #recbar: cancel, waveform, stop, send (while the mic types for you). */
+@Composable
+private fun RowScope.AskRecBar(d: AskDictation, onCancel: () -> Unit, onStop: () -> Unit, onSend: () -> Unit) {
+    val c = LvTheme.colors
+    Box(Modifier.size(42.dp).lvClick(onClick = onCancel).background(c.bar, CircleShape), contentAlignment = Alignment.Center) {
+        LvIcon("x", size = 20.dp, tint = c.ink, contentDescription = "Cancel")
+    }
+    androidx.compose.foundation.Canvas(Modifier.weight(1f).height(32.dp).padding(horizontal = 6.dp)) {
+        val tick = d.tick   // read here so the bars redraw
+        val n = d.bars.size
+        val step = size.width / n
+        for (i in 0 until n) {
+            val h = 3.dp.toPx() + d.bars[i] * 26.dp.toPx() + (tick * 0)
+            val x = step * i + step / 2f
+            drawLine(c.ink.copy(alpha = 0.8f), Offset(x, size.height / 2f - h / 2f), Offset(x, size.height / 2f + h / 2f), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+        }
+    }
+    Box(Modifier.size(42.dp).lvClick(onClick = onStop).background(c.bar, CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(14.dp).background(c.ink, RoundedCornerShape(3.dp)))
+    }
+    Box(Modifier.padding(start = 8.dp).size(42.dp).lvClick(onClick = onSend).background(Brush.linearGradient(listOf(c.peachd, c.orange)), CircleShape), contentAlignment = Alignment.Center) {
+        LvIcon("a_send", size = 22.dp, tint = Color.White, contentDescription = "Send")
+    }
+}
+
+/** Under an answer: copy, and three dots (share, regenerate). */
+@Composable
+private fun AskActions(text: String, canRegen: Boolean, onRegen: () -> Unit) {
+    val c = LvTheme.colors
+    val cx = LocalContext.current
+    var menu by remember { mutableStateOf(false) }
+    var copied by remember { mutableStateOf(false) }
+    val clean = remember(text) { AskAgent.forModel(text).replace(Regex("(?m)^\\[a picture was shown]$"), "").trim() }
+    LaunchedEffect(copied) { if (copied) { delay(1400); copied = false } }
+    Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(40.dp).lvClick(onClick = {
+                try {
+                    val cm = cx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("Saathi", clean)); copied = true
+                } catch (_: Throwable) { }
+            }),
+            contentAlignment = Alignment.Center
+        ) {
+            if (copied) LvIcon("check", size = 18.dp, tint = c.grey, contentDescription = "Copied")
+            else androidx.compose.foundation.Canvas(Modifier.size(18.dp)) {
+                val sw = 1.7.dp.toPx()
+                drawRoundRect(c.grey, topLeft = Offset(5.dp.toPx(), 5.dp.toPx()), size = androidx.compose.ui.geometry.Size(11.dp.toPx(), 11.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.5.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
+                drawRoundRect(c.grey, topLeft = Offset(1.5.dp.toPx(), 1.5.dp.toPx()), size = androidx.compose.ui.geometry.Size(11.dp.toPx(), 11.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.5.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
+            }
+        }
+        Box {
+            Box(Modifier.size(40.dp).lvClick(onClick = { menu = true }), contentAlignment = Alignment.Center) {
+                LvIcon("dots", size = 20.dp, tint = c.grey, contentDescription = "More")
+            }
+            if (menu) Popup(alignment = Alignment.TopStart, offset = androidx.compose.ui.unit.IntOffset(0, with(androidx.compose.ui.platform.LocalDensity.current) { 42.dp.roundToPx() }), onDismissRequest = { menu = false }, properties = PopupProperties(focusable = true)) {
+                Column(
+                    Modifier.shadow(16.dp, RoundedCornerShape(18.dp), ambientColor = Color(0x38000000), spotColor = Color(0x38000000))
+                        .background(if (c.dark) Color(0xFF191714) else Color(0xFFFAF9F6), RoundedCornerShape(18.dp)).border(1.dp, c.line, RoundedCornerShape(18.dp)).padding(6.dp)
+                ) {
+                    Row(
+                        Modifier.widthIn(min = 170.dp).lvClick(onClick = {
+                            menu = false
+                            try {
+                                cx.startActivity(android.content.Intent.createChooser(
+                                    android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, clean),
+                                    "Share").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                            } catch (_: Throwable) { }
+                        }).padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        LvIcon("share", size = 19.dp, tint = c.ink, contentDescription = null)
+                        BasicText("Share", style = LvType.body.copy(fontSize = 15.sp, color = c.ink))
+                    }
+                    if (canRegen) Row(
+                        Modifier.widthIn(min = 170.dp).lvClick(onClick = { menu = false; onRegen() }).padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        LvIcon("spark", size = 19.dp, tint = c.ink, contentDescription = null)
+                        BasicText("Regenerate", style = LvType.body.copy(fontSize = 15.sp, color = c.ink))
+                    }
+                }
+            }
+        }
+    }
 }
