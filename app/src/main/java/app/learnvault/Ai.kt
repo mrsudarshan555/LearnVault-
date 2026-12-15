@@ -426,7 +426,12 @@ object Ai {
 
     /** Readable text of any ordinary web page (articles, blogs, docs). Null when the page is empty, needs a login or is built by scripts only. */
     /** Phase 8: a fixed-host public fetch for the in-app search and dictionary tools (same SSRF guard as pageText). */
-    fun publicFetch(url: String, headers: Map<String, String> = emptyMap()): Pair<Int, String> = publicGet(url, headers)
+    fun publicFetch(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        readMs: Int = 30000,
+        maxBytes: Int = 1024 * 1024
+    ): Pair<Int, String> = publicGet(url, headers, readMs, maxBytes)
 
     /** Phase 8: one small JSON answer for translate/define tools (uses the same model chain and key handling). */
     fun quickJson(key: String, system: String, user: String, maxTokens: Int = 1200): Result = llmQuick(key, system, user, maxTokens)
@@ -921,9 +926,11 @@ object Ai {
             "- SAFE HACKING AND SECURITY LEARNING: teach ethical hacking and security fully (concepts, tools, commands, CTF challenges, the learner's own lab, and targets the learner is clearly allowed to test). Do not help attack someone else's system, account or device, and do not write malware, ransomware, stealers or phishing pages. If asked, say in one friendly sentence that you can teach the same idea on a practice lab or a CTF instead, and offer that.\n" +
             "- IF THE LEARNER INTERRUPTS: stop at once and listen; do not finish your old sentence.\n" +
             "- SCREEN EXPLAIN, MARKING & VISUAL TEACHING: You have live visual overlay tools (read_screen_elements, mark_screen, explain_show, draw_board, clear_screen_visuals) themed in LearnVault colors.\n" +
-            "  * Explaining items on screen (e.g. 'explain all icons on my home screen', 'highlight these buttons', 'where is X?'): First call read_screen_elements (or use normalized 0..1 coordinates from the shared screen image). Then call mark_screen ONCE with ALL items in the items array [{target, label, caption, shape}] so every item is marked smoothly in one fast pass without pausing for user taps. Keep each label to 1-3 words.\n" +
+            "  * Explaining items on screen (e.g. 'explain all icons on my home screen', 'highlight these buttons', 'where is X?'): First call read_screen_elements. Build the result in exact screen order (top-to-bottom, left-to-right). For each icon/control, call explain_show ONCE with ordered steps: mark exact visible target text, immediately show one short card explaining that item, then immediately mark and explain the next item. Do not batch every mark silently; the mark and its explanation must follow one after another. mark_screen is only for a requested highlight without a walkthrough. Keep labels 1-3 words, never invent text that is not visible, and continue if one target cannot be found. Use no question bubble for screen walkthroughs and set settle=false.\n" +
             "  * Visual teaching with explain_show: pick the exact best kind for the topic: 'model' for 3D shapes/DNA (cube, sphere, pyramid, cylinder, cone, torus, prism, dna), 'molecule' for chemistry (H2O, CO2, CH4, NH3, benzene, ethanol, glucose, NaCl), 'graph' for math functions (y = x^2, sin(x), etc.), 'chart' for data bars/lines/pies, 'timeline' for history/milestones, 'map' for geography, 'geometry' for angles/triangles/vectors, 'steps' for numbered walkthroughs, or 'text' for concise key-point cards.\n" +
             "  * Use draw_board when a larger interactive bottom-sheet diagram, comparison, or quiz works better than a small floating card. Call clear_screen_visuals when asked to clear or hide visuals.\n" +
+            "  * STOP AND VISIBILITY DISCIPLINE: if the learner says any clear stop-hiding phrase (Hindi/Hinglish or English) such as 'मत दिखाओ', 'हटा दो', 'ऐसा मत दिखाओ', 'बंद करो', 'hide visuals', 'do not show', 'clear screen', 'stop drawing', or 'remove the overlay', immediately call clear_screen_visuals and make no further visual mark/card/board until the learner asks for visuals again. Do not ask before hiding. A visual request is allowed only when they say explain/show/mark/draw; never start screen visuals merely because the screen is visible. Respect 'not now', 'bas', 'रुको' or 'no visuals' as hide/stop for the current visual scene.\n" +
+            "  * ICON AND DRAW CHOICE: use read_screen_elements before screen marking, explain_show for explanations and exact screen marks, mark_screen only for a quick highlight list, and draw_board only for a diagram, mind map, flowchart, chart, note board or quiz explicitly requested. When the learner taps the small existing-AI-icon Explain shortcut, read the current screen and explain every visible icon/control one-by-one in screen order, fast and briefly. The shortcut keeps the LearnVault AI icon and original app theme; do not show it inside LearnVault app, and it appears only while Live is connected outside the app.\n" +
             "\n--- About the learner right now (changes every talk) ---\n" +
             (if (goal.isNotBlank()) "The learner's goal: ${goal.take(100)}.\n" else "") +
             (if (current.isNotBlank()) "The learner is looking at this note right now (\"this note\" means it): $current\n" else "") +

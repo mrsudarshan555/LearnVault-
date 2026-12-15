@@ -143,6 +143,8 @@ class AskBubbleService : Service() {
     private var closing = false
     private var state = "connecting"
     private var greeted = false
+    private var explainBtn: FrameLayout? = null
+    private var explainLp: WindowManager.LayoutParams? = null
 
     private fun dp(v: Int) = (v * density + 0.5f).toInt()
     private fun type(): Int = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -236,17 +238,38 @@ class AskBubbleService : Service() {
                     "connecting" -> paint("#FFB020")
                     "live" -> {
                         paint(if (live?.muted == true) "#9A9A9A" else "#FF7A1A")
-                                                greet()
+                        updateExplainButton()
+                        greet()
                         if (pending.isNotEmpty()) { val k = pending; pending = ""; main.postDelayed({ feature(k) }, 1500) }
                     }
                     else -> {
+                        updateExplainButton()
                         paint("#E5484D")
                         Toast.makeText(applicationContext, if (detail.isBlank()) "${Ai.NAME} could not connect. Tap the orb to reconnect." else detail + " Tap the orb to reconnect.", Toast.LENGTH_LONG).show()
                     }
                 }
             }
         }
-        override fun onUser(text: String) { main.post { chatUser(text); if (phase != "speaking") setPhase("thinking"); caption(false) } }
+        override fun onUser(text: String) {
+            main.post {
+                chatUser(text)
+                val t = text.lowercase()
+                val hideVisual = t.contains("मत दिखाओ") || t.contains("ऐसा मत") ||
+                    t.contains("हटा दो") || t.contains("बंद करो") || t.contains("नहीं दिखाना") ||
+                    t.contains("दिखना बंद") || t.contains("कोई visual") || t.contains("no visual") ||
+                    t.contains("not now") || t.contains("बस") || t.contains("रुको") ||
+                    t.contains("don't show") || t.contains("do not show") ||
+                    t.contains("hide the visual") || t.contains("hide visuals") ||
+                    t.contains("clear screen") || t.contains("stop drawing") ||
+                    t.contains("stop showing") || t.contains("remove the overlay")
+                if (hideVisual) {
+                    ScreenExplain.clearAll()
+                    try { live?.sendText("The learner explicitly asked to stop and hide screen visuals. Clear all marks, cards and overlays now. Do not show another visual unless they ask again.") } catch (_: Throwable) { }
+                }
+                if (phase != "speaking") setPhase("thinking")
+                caption(false)
+            }
+        }
         override fun onModel(text: String) { main.post { chatModel(text); setPhase("speaking"); caption(true) } }
         override fun onTurnEnd() { main.post { chatEnd(); setPhase("listening"); capsLater() } }
         override fun onTool(id: String, name: String, args: JSONObject) {
@@ -481,6 +504,7 @@ class AskBubbleService : Service() {
         lp.x = x0; lp.y = y0
         bubbleLp = lp
         try { wm?.addView(box, lp) } catch (e: Exception) { Toast.makeText(applicationContext, "Could not show ${Ai.NAME} over other apps", Toast.LENGTH_LONG).show(); shutdown(); return }
+        attachExplainButton()
         applyFront()
 
         d.scaleX = 0.4f; d.scaleY = 0.4f
@@ -514,6 +538,51 @@ class AskBubbleService : Service() {
             }
             true
         }
+    }
+
+    private fun attachExplainButton() {
+        val size = dp(48)
+        val btn = FrameLayout(this)
+        btn.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(14).toFloat()
+            setColor(Color.parseColor("#F7F6F4"))
+            setStroke(dp(1), Color.parseColor("#66FF7A1A"))
+        }
+        val img = ImageView(this)
+        img.setImageResource(R.drawable.ai_assistant_icon)
+        img.scaleType = ImageView.ScaleType.FIT_CENTER
+        img.setPadding(dp(9), dp(9), dp(9), dp(9))
+        btn.addView(img, FrameLayout.LayoutParams(-1, -1))
+        btn.elevation = dp(6).toFloat()
+        btn.alpha = 0.96f
+        btn.contentDescription = "Explain what is on this screen"
+        btn.setOnClickListener {
+            if (state != "live") {
+                Toast.makeText(applicationContext, "Start Live, then tap this button", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            hideOpts()
+            live?.sendText("Please explain every visible icon and control on the current screen, one item at a time. Read the visible labels first, put them in exact screen order, mark each exact label, show one short explanation card, then immediately continue to the next item. Do not invent or touch anything. If visual output is not wanted, do not show it.")
+            setPhase("thinking")
+        }
+        val lp = WindowManager.LayoutParams(size, size, type(), flags() or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, PixelFormat.TRANSLUCENT)
+        lp.gravity = Gravity.TOP or Gravity.START
+        lp.x = screenW - size - dp(16)
+        lp.y = dp(72)
+        explainLp = lp
+        if (addWin(btn, lp)) {
+            explainBtn = btn
+            updateExplainButton()
+        } else {
+            explainBtn = null
+        }
+    }
+
+    private fun updateExplainButton() {
+        val b = explainBtn ?: return
+        val show = state == "live" && !appFront && !closing
+        b.visibility = if (show) View.VISIBLE else View.GONE
     }
 
     private var snapAnim: ValueAnimator? = null
@@ -551,6 +620,7 @@ class AskBubbleService : Service() {
         val vis = if (appFront) View.INVISIBLE else View.VISIBLE
         try { bubble?.visibility = if (dockWin != null) View.INVISIBLE else vis } catch (_: Throwable) { }
         for (w in ArrayList(extraWins)) { try { w.visibility = vis } catch (_: Throwable) { } }
+        updateExplainButton()
     }
     private fun addWin(v: View, lp: WindowManager.LayoutParams): Boolean = try { wm?.addView(v, lp); extraWins.add(v); if (appFront) v.visibility = View.INVISIBLE; true } catch (_: Exception) { false }
     private fun removeWin(v: View?) { try { if (v != null) extraWins.remove(v); if (v != null && v.isAttachedToWindow) wm?.removeViewImmediate(v) } catch (_: Exception) { } }
@@ -1080,6 +1150,8 @@ class AskBubbleService : Service() {
         try { stopCamera() } catch (_: Throwable) { }
         try { screenFeed?.stop() } catch (_: Throwable) { }
         screenFeed = null
+        removeWin(explainBtn)
+        explainBtn = null
         val b = bubble
         bubble = null
         try { if (b != null && b.isAttachedToWindow) wm?.removeViewImmediate(b) } catch (_: Exception) { }
@@ -1096,7 +1168,7 @@ class AskBubbleService : Service() {
     }
 
     override fun onDestroy() {
-        if (!closing) { closing = true; chatClose(); hideOpts(); hideDock(); hideCaps(); try { camFeed?.stop() } catch (_: Throwable) { }; try { screenFeed?.stop() } catch (_: Throwable) { }; try { bubble?.let { if (it.isAttachedToWindow) wm?.removeViewImmediate(it) } } catch (_: Exception) { }; try { live?.stop() } catch (_: Exception) { } }
+        if (!closing) { closing = true; chatClose(); hideOpts(); hideDock(); hideCaps(); try { camFeed?.stop() } catch (_: Throwable) { }; try { screenFeed?.stop() } catch (_: Throwable) { }; removeWin(explainBtn); explainBtn = null; try { bubble?.let { if (it.isAttachedToWindow) wm?.removeViewImmediate(it) } } catch (_: Exception) { }; try { live?.stop() } catch (_: Exception) { } }
         dropWeb()
         running = false
         if (inst === this) inst = null

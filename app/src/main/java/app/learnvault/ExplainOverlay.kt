@@ -136,6 +136,18 @@ class ExplainOverlay(
         onClosed()
     }
 
+    fun showLookResult(payload: JSONObject) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            main.post { showLookResult(payload) }
+            return
+        }
+        if (frame == null) return
+        deliver(JSONObject()
+            .put("mode", "lookResult")
+            .put("payload", payload)
+            .toString())
+    }
+
     private fun deliver(payloadJson: String) {
         val w = web ?: return
         if (!ready) {

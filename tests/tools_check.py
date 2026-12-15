@@ -24,6 +24,28 @@ for n in names:
         if '`%s`'%p not in rd: f('%s: README में पैरामीटर %s का ज़िक्र नहीं'%(n,p))
 for d in os.listdir(os.path.join(R,'ai-tools')):
     if os.path.isdir(os.path.join(R,'ai-tools',d)) and d not in names: f('README है पर टूल नहीं: '+d)
+decl_text=open(os.path.join(R,'app/src/main/java/app/learnvault/P8Tools.kt'),encoding='utf-8').read()
+match=re.search(r'val DECLARATIONS = """(.*?)"""',decl_text,re.S)
+if not match:
+    f('P8Tools DECLARATIONS नहीं मिला')
+else:
+    p8=json.loads(match.group(1))
+    p8_by={x['name']:x for x in p8}
+    if 'steps' not in p8_by.get('explain_show',{}).get('parameters',{}).get('properties',{}):
+        f('explain_show में ordered steps नहीं')
+    if 'items' not in p8_by.get('mark_screen',{}).get('parameters',{}).get('properties',{}):
+        f('mark_screen में items नहीं')
+prompt=open(os.path.join(R,'app/src/main/java/app/learnvault/Ai.kt'),encoding='utf-8').read()
+for bit in ['exact screen order','immediately show one short card','settle=false','never invent text']:
+    if bit not in prompt:
+        f('AI prompt में sequential visual rule नहीं: '+bit)
+for bit in ['STOP AND VISIBILITY DISCIPLINE','hide visuals','remove the overlay','existing-AI-icon Explain shortcut','only while Live']:
+    if bit not in prompt:
+        f('AI prompt में Live visibility rule नहीं: '+bit)
+bubble=open(os.path.join(R,'app/src/main/java/app/learnvault/AskBubble.kt'),encoding='utf-8').read()
+for bit in ['attachExplainButton','updateExplainButton','Explain what is on this screen','hideVisual']:
+    if bit not in bubble:
+        f('Live explain shortcut नहीं मिला: '+bit)
 for n in ['LVALARM','LVDUP','lvIsStop','lvIsDup']:
     if n not in js: f(n+' नहीं मिला')
 print('%d टूल जाँचे, %d समस्या'%(len(names),len(bad)));sys.exit(1 if bad else 0)

@@ -106,6 +106,9 @@
   .quiz .opt:active { transform: scale(.99); }
   .quiz .opt.good { border-color: rgba(110,231,168,.6); background: rgba(110,231,168,.13); color: var(--green); }
   .quiz .opt.bad { border-color: rgba(255,122,112,.55); background: rgba(255,122,112,.1); color: var(--red); }
+  .quiz .feedback { min-height: 18px; margin: 3px 0 12px; color: var(--amber2); font-size: 12.5px; line-height: 1.4; }
+  .quiz .score { margin-top: 10px; color: var(--dim); font-size: 12px; text-align: center; }
+  .quiz .retry { display: block; margin: 12px auto 0; border: 1px solid rgba(255,178,122,.35); border-radius: 999px; padding: 8px 14px; background: rgba(255,122,26,.1); color: var(--amber2); font-size: 13px; }
   .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .compare .col { border-radius: 12px; padding: 12px; font-size: 13px; line-height: 1.45; }
   .compare .good { background: rgba(110,231,168,.08); border: 1px solid rgba(110,231,168,.25); }
@@ -197,6 +200,7 @@
   }
   .looktools button.on { background: var(--amber); color: #17150f; border-color: var(--amber); }
   .looktools button.ask { background: var(--green); color: #07150d; border-color: var(--green); }
+  .looktools button:disabled { opacity: .4; }
   .lookhint { text-align: center; color: var(--dim); font-size: 12.5px; margin-top: 10px; line-height: 1.5; }
   .lookwait {
     position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; text-align: center;
@@ -250,7 +254,7 @@
   "use strict";
   var stage = document.getElementById("stage");
   var closeBtn = document.getElementById("close");
-  var current = null, drawTimers = [], focusTimer = null, hypeTimer = null, fxRAF = null, fxCanvas = null;
+  var current = null, drawTimers = [], focusTimer = null, hypeTimer = null, fxRAF = null, fxCanvas = null, lastLookImage = "";
 
   /* Inside StonicX this page is an iframe and talks to its parent. Over another app ("explains anything") the page
      runs in its own window, and the native StonicHost bridge takes the place of the parent. */
@@ -302,6 +306,7 @@
     if (!d || d.__stonicx !== 1 || !d.board) return;
     var b = d.board;
     if (!b.mode) return;
+    if (b.mode !== "lookResult") lastLookImage = "";
     reset();
     current = b;
     var p = b.payload || {};
@@ -433,24 +438,53 @@
       n = el("div", "card quiz");
       if (m.label) n.appendChild(el("h3", null, m.label));
       var answered = 0, correct = 0, total = 0;
+      var questions = [];
+      var score = el("div", "score", "Choose an answer for each question.");
+      function updateScore() {
+        score.textContent = answered === total ? ("Score: " + correct + "/" + total + " · Tap an answer to review, or try again.") : (answered + "/" + total + " answered");
+        if (answered === total) post({ type: "quizDone", summary: "the quiz was answered (" + correct + "/" + total + ")" });
+      }
       (m.items || []).forEach(function (q) {
         if (!q || !q.q) return;
         total++;
         n.appendChild(el("p", "q", q.q));
-        var done = false;
+        var state = { done: false, correct: false, buttons: [], feedback: el("div", "feedback", "") };
+        questions.push(state);
         (q.options || []).forEach(function (opt, oi) {
           var b = el("button", "opt", textOf(opt));
           b.addEventListener("click", function () {
-            if (done) return;
-            done = true; answered++;
+            if (state.done) return;
+            state.done = true; answered++;
             var ok = String(q.answer) === String(oi) || String(q.answer) === textOf(opt);
-            b.classList.add(ok ? "good" : "bad");
+            state.correct = ok;
+            state.buttons.forEach(function (entry) {
+              if (String(q.answer) === String(entry.index) || String(q.answer) === textOf(entry.option)) entry.button.classList.add("good");
+            });
+            if (!ok) b.classList.add("bad");
             if (ok) correct++;
-            if (answered === total) post({ type: "quizDone", summary: "the quiz was answered (" + correct + "/" + total + ")" });
+            var answerText = (q.options || []).find(function (entry, index) { return String(q.answer) === String(index) || String(q.answer) === textOf(entry); });
+            var explanation = String(q.explanation || "").trim();
+            state.feedback.textContent = (ok ? "Correct." : "Correct answer: " + (answerText == null ? "not provided" : textOf(answerText)) + ".") + (explanation ? " " + explanation : "");
+            updateScore();
           });
+          state.buttons.push({ button: b, index: oi, option: opt });
           n.appendChild(b);
         });
+        n.appendChild(state.feedback);
       });
+      n.appendChild(score);
+      if (total) {
+        var retry = el("button", "retry", "Try again");
+        retry.addEventListener("click", function () {
+          answered = 0; correct = 0;
+          questions.forEach(function (state) {
+            state.done = false; state.correct = false; state.feedback.textContent = "";
+            state.buttons.forEach(function (entry) { entry.button.classList.remove("good", "bad"); });
+          });
+          score.textContent = "Choose an answer for each question.";
+        });
+        n.appendChild(retry);
+      }
     } else if (kind === "compare") {
       n = el("div", "compare");
       var a = el("div", "col good"), bcol = el("div", "col bad");
@@ -644,6 +678,7 @@
     var pic = el("div", "lookwrap");
     var img = document.createElement("img");
     img.alt = "Screen";
+    img.crossOrigin = "anonymous";
     img.src = p.image || "";
     pic.appendChild(img);
     var cv = document.createElement("canvas");
@@ -654,52 +689,99 @@
     stage.appendChild(tools);
     stage.appendChild(hint);
 
-    var tool = "pen", strokes = [], cur = null, ctx = cv.getContext("2d");
+    var tool = "pen", strokes = [], redoStack = [], cur = null, pointer = null, cursorTimer = null, ctx = cv.getContext("2d"), undoButton = null, redoButton = null;
     function fit() {
       var w = pic.clientWidth, h = img.clientHeight || Math.round(pic.clientWidth * 16 / 9);
       cv.width = Math.max(1, w); cv.height = Math.max(1, h);
       redraw();
     }
-    function pos(n) { return { x: n.x * cv.width, y: n.y * cv.height }; }
+    function pos(n) { return { x: n.x * cv.width, y: n.y * cv.height, pressure: n.pressure || .6 }; }
     function drawStroke(s) {
       var pts = s.pts.map(pos);
       if (!pts.length) return;
       ctx.save();
-      ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.lineWidth = 3.2;
-      ctx.strokeStyle = "#ffb43a"; ctx.fillStyle = "#ffb43a";
-      ctx.shadowColor = "rgba(255,180,58,.8)"; ctx.shadowBlur = 7;
-      if (s.tool === "arrow") {
-        var a = pts[0], b = pts[pts.length - 1];
-        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-        var ang = Math.atan2(b.y - a.y, b.x - a.x), L = 14;
+      ctx.lineCap = "round"; ctx.lineJoin = "round";
+      ctx.lineWidth = s.tool === "highlight" ? 14 : 3.2;
+      ctx.strokeStyle = s.tool === "highlight" ? "rgba(255,178,122,.42)" : "#FF7A1A";
+      ctx.fillStyle = "#FFD9C0";
+      ctx.globalAlpha = s.tool === "highlight" ? .8 : 1;
+      ctx.shadowColor = "rgba(255,122,26,.65)"; ctx.shadowBlur = s.tool === "highlight" ? 0 : 7;
+      var first = pts[0], last = pts[pts.length - 1];
+      if (s.tool === "box" || s.tool === "circle") {
+        var left = Math.min(first.x, last.x), top = Math.min(first.y, last.y);
+        var width = Math.max(2, Math.abs(last.x - first.x)), height = Math.max(2, Math.abs(last.y - first.y));
+        if (s.tool === "box") ctx.strokeRect(left, top, width, height);
+        else { ctx.beginPath(); ctx.ellipse(left + width / 2, top + height / 2, width / 2, height / 2, 0, 0, Math.PI * 2); ctx.stroke(); }
+      } else if (s.tool === "arrow") {
+        ctx.beginPath(); ctx.moveTo(first.x, first.y); ctx.lineTo(last.x, last.y); ctx.stroke();
+        var ang = Math.atan2(last.y - first.y, last.x - first.x), L = 16;
         ctx.beginPath();
-        ctx.moveTo(b.x, b.y);
-        ctx.lineTo(b.x - L * Math.cos(ang - .45), b.y - L * Math.sin(ang - .45));
-        ctx.lineTo(b.x - L * Math.cos(ang + .45), b.y - L * Math.sin(ang + .45));
+        ctx.moveTo(last.x, last.y);
+        ctx.lineTo(last.x - L * Math.cos(ang - .45), last.y - L * Math.sin(ang - .45));
+        ctx.lineTo(last.x - L * Math.cos(ang + .45), last.y - L * Math.sin(ang + .45));
         ctx.closePath(); ctx.fill();
       } else {
-        ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
-        for (var i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
-        if (pts.length === 1) ctx.lineTo(pts[0].x + .1, pts[0].y + .1);
+        ctx.beginPath(); ctx.moveTo(first.x, first.y);
+        for (var i = 1; i < pts.length - 1; i++) {
+          var midX = (pts[i].x + pts[i + 1].x) / 2, midY = (pts[i].y + pts[i + 1].y) / 2;
+          ctx.quadraticCurveTo(pts[i].x, pts[i].y, midX, midY);
+        }
+        if (pts.length > 1) ctx.lineTo(last.x, last.y);
+        else ctx.lineTo(first.x + .1, first.y + .1);
         ctx.stroke();
       }
+      ctx.globalAlpha = 1;
       ctx.restore();
     }
     function redraw() {
       ctx.clearRect(0, 0, cv.width, cv.height);
       strokes.forEach(drawStroke);
       if (cur) drawStroke(cur);
+      if (pointer) {
+        var x = pointer.x * cv.width, y = pointer.y * cv.height, rx = x + 17, ry = y - 18;
+        ctx.save();
+        ctx.globalAlpha = .9; ctx.strokeStyle = "#FFD9C0"; ctx.lineWidth = 2;
+        ctx.shadowColor = "rgba(255,122,26,.8)"; ctx.shadowBlur = 8;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(rx, ry); ctx.stroke();
+        ctx.beginPath(); ctx.arc(rx, ry, 8, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(rx - 12, ry); ctx.lineTo(rx - 5, ry); ctx.moveTo(rx + 5, ry); ctx.lineTo(rx + 12, ry);
+        ctx.moveTo(rx, ry - 12); ctx.lineTo(rx, ry - 5); ctx.moveTo(rx, ry + 5); ctx.lineTo(rx, ry + 12); ctx.stroke();
+        ctx.fillStyle = "#FF7A1A"; ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+    }
+    function showPointer(e) {
+      pointer = norm(e);
+      clearTimeout(cursorTimer);
+      cursorTimer = setTimeout(function () { pointer = null; redraw(); }, 700);
     }
     function setTool(t) {
       tool = t; cur = null;
       Array.prototype.forEach.call(tools.children, function (b) { b.classList.toggle("on", b.getAttribute("data-tool") === t); });
-      hint.textContent = t === "arrow" ? "Swipe from your finger to whatever you mean." : "Draw a circle or a line over anything. Then tap Ask.";
+      var hints = {
+        pen: "Draw freely around a detail with your finger or stylus.",
+        highlight: "Swipe over a line or phrase to highlight it.",
+        arrow: "Drag from the tail toward the exact thing you mean.",
+        circle: "Drag corner to corner to circle one object.",
+        box: "Drag around a region to select it.",
+        underline: "Swipe beneath a word, label or sentence."
+      };
+      hint.textContent = hints[t] || "Mark the detail, then tap Ask.";
     }
-    function undo() { strokes.pop(); redraw(); }
-    function clear() { strokes = []; cur = null; redraw(); }
+    function updateHistory() {
+      if (undoButton) undoButton.disabled = strokes.length === 0;
+      if (redoButton) redoButton.disabled = redoStack.length === 0;
+    }
+    function undo() { if (strokes.length) redoStack.push(strokes.pop()); redraw(); updateHistory(); }
+    function redo() { if (redoStack.length) strokes.push(redoStack.pop()); redraw(); updateHistory(); }
+    function clear() { strokes = []; redoStack = []; cur = null; redraw(); updateHistory(); }
     function norm(e) {
       var r = cv.getBoundingClientRect();
-      return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
+      return {
+        x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)),
+        y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)),
+        pressure: e.pressure > 0 ? e.pressure : .6
+      };
     }
     function ask() {
       if (!strokes.length) { hint.textContent = "Draw a circle or an arrow first."; return; }
@@ -715,45 +797,65 @@
       var scale = Math.min(1, 1400 / Math.max(sw, sh));
       var cw = Math.max(24, Math.round(sw * scale)), ch = Math.max(24, Math.round(sh * scale));
       var out = document.createElement("canvas"); out.width = cw; out.height = ch;
-      out.getContext("2d").drawImage(img, sx, sy, sw, sh, 0, 0, cw, ch);
+      var outCtx = out.getContext("2d");
+      outCtx.drawImage(img, sx, sy, sw, sh, 0, 0, cw, ch);
+      outCtx.drawImage(
+        cv,
+        sx * cv.width / nw, sy * cv.height / nh,
+        sw * cv.width / nw, sh * cv.height / nh,
+        0, 0, cw, ch
+      );
       var wait = el("div", "lookwait");
       var box = el("div");
       box.appendChild(el("div", "spin"));
       box.appendChild(el("div", null, "Looking at it…"));
       wait.appendChild(box);
       document.body.appendChild(wait);
-      post({ type: "lookAsk", image: out.toDataURL("image/jpeg", .9), question: p.question || "" });
+      var encoded;
+      try { encoded = out.toDataURL("image/jpeg", .9); }
+      catch (x) { hint.textContent = "This image cannot be sent for analysis. Try another image."; return; }
+      lastLookImage = encoded;
+      post({ type: "lookAsk", image: encoded, question: p.question || "" });
     }
-    [["pen", "Pen"], ["arrow", "Arrow"]].forEach(function (t) {
+    [["pen", "Pen"], ["highlight", "Highlight"], ["arrow", "Arrow"], ["circle", "Circle"], ["box", "Box"], ["underline", "Underline"]].forEach(function (t) {
       var b = el("button", null, t[1]); b.setAttribute("data-tool", t[0]);
       b.addEventListener("click", function () { setTool(t[0]); });
       tools.appendChild(b);
     });
-    var u = el("button", null, "Undo"); u.addEventListener("click", undo); tools.appendChild(u);
+    undoButton = el("button", null, "Undo"); undoButton.addEventListener("click", undo); tools.appendChild(undoButton);
+    redoButton = el("button", null, "Redo"); redoButton.addEventListener("click", redo); tools.appendChild(redoButton);
     var c = el("button", null, "Clear"); c.addEventListener("click", clear); tools.appendChild(c);
     var a = el("button", "ask", "Ask"); a.addEventListener("click", ask); tools.appendChild(a);
     setTool("pen");
+    updateHistory();
 
     cv.addEventListener("pointerdown", function (e) {
       e.preventDefault();
       try { cv.setPointerCapture(e.pointerId); } catch (x) {}
+      showPointer(e);
       cur = { tool: tool, pts: [norm(e)] };
       redraw();
     });
     cv.addEventListener("pointermove", function (e) {
       if (!cur) return;
       e.preventDefault();
-      cur.pts.push(norm(e));
-      if (tool === "arrow") cur.pts = [cur.pts[0], cur.pts[cur.pts.length - 1]];
+      showPointer(e);
+      var events = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [e];
+      events.forEach(function (sample) {
+        var point = norm(sample);
+        if (cur.pts.length < 1200) cur.pts.push(point);
+        else cur.pts[cur.pts.length - 1] = point;
+        if (cur.tool === "arrow" || cur.tool === "circle" || cur.tool === "box" || cur.tool === "underline") cur.pts = [cur.pts[0], cur.pts[cur.pts.length - 1]];
+      });
       redraw();
     });
     function end(e) {
       if (!cur) return;
-      if (cur.pts.length > 1) strokes.push(cur);
-      cur = null; redraw();
+      if (cur.pts.length > 1) { strokes.push(cur); if (strokes.length > 80) strokes.shift(); redoStack = []; }
+      cur = null; redraw(); updateHistory();
     }
     cv.addEventListener("pointerup", end);
-    cv.addEventListener("pointercancel", end);
+    cv.addEventListener("pointercancel", function () { cur = null; redraw(); updateHistory(); });
     img.addEventListener("load", fit);
     if (img.complete) fit();
   }
@@ -762,9 +864,11 @@
     stage.style.overflowY = "auto";
     var wrap = el("div", "lookres");
     var card = el("div", "card");
-    if (p.image) {
-      var im = document.createElement("img"); im.src = p.image; im.alt = "The part you circled"; card.appendChild(im);
+    var image = p.image || lastLookImage;
+    if (image) {
+      var im = document.createElement("img"); im.src = image; im.alt = "The part you marked"; card.appendChild(im);
     }
+    lastLookImage = "";
     card.appendChild(el("h3", null, p.question ? "About: " + p.question : "What you circled"));
     var answer = String(p.answer || "").replace(/^SCREEN \(as seen by the vision model\):\s*/i, "").replace(/^ERROR:\s*/i, "");
     card.appendChild(el("p", null, answer || "No answer came back."));

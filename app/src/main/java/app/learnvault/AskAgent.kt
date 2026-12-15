@@ -1,10 +1,12 @@
 package app.learnvault
 
 import android.content.Context
+import android.text.Html
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.net.URLEncoder
 
 /**
  * The chat agent behind the Ask sheet (like ChatGPT / Claude): it can think, search the web, read the pages it finds and,
@@ -16,6 +18,59 @@ import java.io.File
  */
 object AskAgent {
     private const val IMAGE_MODEL = "gemini-2.5-flash-image"
+    private const val COMMONS_API = "https://commons.wikimedia.org/w/api.php"
+
+    class TopicImage(val url: String, val caption: String, val credit: String, val source: String)
+
+    /** Search openly licensed Wikimedia Commons images for an educational topic. */
+    fun findTopicImage(topic: String): TopicImage? {
+        val query = topic.replace(Regex("\\s+"), " ").trim().take(140)
+        if (query.length < 3) return null
+        return try {
+            val url = "$COMMONS_API?action=query&generator=search&gsrsearch=" +
+                URLEncoder.encode(query, "UTF-8") +
+                "&gsrnamespace=6&gsrlimit=5&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=768&format=json"
+            val (code, body) = Ai.publicFetch(
+                url,
+                mapOf("User-Agent" to "LearnVault/1.0 (educational image search)", "Accept" to "application/json"),
+                readMs = 10000,
+                maxBytes = 512 * 1024
+            )
+            if (code != 200) return null
+            val pages = JSONObject(body).optJSONObject("query")?.optJSONObject("pages") ?: return null
+            val names = pages.keys()
+            while (names.hasNext()) {
+                val page = pages.optJSONObject(names.next()) ?: continue
+                val info = page.optJSONArray("imageinfo")?.optJSONObject(0) ?: continue
+                val image = info.optString("thumburl").ifBlank { info.optString("url") }
+                if (!isCommonsImageUrl(image)) continue
+                val metadata = info.optJSONObject("extmetadata")
+                fun meta(key: String): String = metadata?.optJSONObject(key)?.optString("value")
+                    ?.let { Html.fromHtml(it, Html.FROM_HTML_MODE_LEGACY).toString() }
+                    ?.replace(Regex("\\s+"), " ")?.trim()?.take(100).orEmpty()
+                val title = page.optString("title").removePrefix("File:").replace('_', ' ').replace('|', ' ').take(100)
+                val credit = listOf("Wikimedia Commons", meta("Artist"), meta("LicenseShortName"))
+                    .filter { it.isNotBlank() }.distinct().joinToString(" · ").replace('|', ' ').take(180)
+                val source = info.optString("descriptionurl").takeIf(::isCommonsSourceUrl).orEmpty()
+                return TopicImage(image, title.ifBlank { query }, credit, source)
+            }
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun isCommonsImageUrl(value: String): Boolean = try {
+        val uri = android.net.Uri.parse(value)
+        uri.scheme == "https" && uri.host.equals("upload.wikimedia.org", ignoreCase = true) &&
+            (uri.port == -1 || uri.port == 443) && uri.userInfo == null
+    } catch (_: Exception) { false }
+
+    private fun isCommonsSourceUrl(value: String): Boolean = try {
+        val uri = android.net.Uri.parse(value)
+        uri.scheme == "https" && uri.host.equals("commons.wikimedia.org", ignoreCase = true) &&
+            (uri.port == -1 || uri.port == 443) && uri.userInfo == null
+    } catch (_: Exception) { false }
 
     /** The picture request is recognised from the words too (English, Hindi, Hinglish). */
     private val DRAW = Regex(
@@ -27,6 +82,7 @@ object AskAgent {
     /** Plain text of an older message for the model: the cards and pictures are left out. */
     fun forModel(t: String): String = t
         .replace(Regex("(?s):::(steps|src)\\n.*?\\n:::\\n?"), "")
+        .replace(Regex("(?s):::\\s*photo\\n.*?\\n:::\\n?"), "[a related image was shown]")
         .replace(Regex("(?m)^:::retry\\s*$"), "")
         .replace(Regex("(?m)^!\\[[^\\]]*]\\([^)]*\\)\\s*$"), "[a picture was shown]")
         .trim()

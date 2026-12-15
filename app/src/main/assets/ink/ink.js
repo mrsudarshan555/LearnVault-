@@ -10,7 +10,7 @@
   const SANS = 'Inter,Roboto,"Segoe UI",system-ui,-apple-system,"Noto Sans Devanagari","Noto Sans",sans-serif';
   const MONO = SANS; // every font string below goes through this name
   const ACC = '#FF7A1A', MINT = '#FFB27A', HOT = '#FFD9C0', DIM = '#C9BFB0', TEXT = '#F4F1EB', WARM = '#F2B705';
-  const GLASS = { a: 0.88 }; // how see-through the windows are (lower = more transparent); 0.88 = deep green with the page just showing through; change at run time with {op:'glass', a:0.5}
+  const GLASS = { a: 0.88 }; // how see-through the windows are (lower = more transparent); 0.88 = deep LearnVault black with the page just showing through; change at run time with {op:'glass', a:0.5}
   const ORBR = 33, FR = 104; // orb radius on screen (px), size of the orb's iframe (px)
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -40,7 +40,7 @@
   // idle / listening / thinking / speaking: the orb's own states
   function orbState(s) { if (s === orbSt) return; orbSt = s; orbCall('setState', s); }
 
-  const S = { W: innerWidth, H: innerHeight, DPR: 1, ins: { top: 28, bottom: 20 }, busy: [], cards: [], marks: [], hits: [], hitKey: '', clearT: null, clearBtn: null, until: 0, raf: 0, gen: 0, settled: false, lastDrag: 0 };
+  const S = { W: innerWidth, H: innerHeight, DPR: 1, ins: { top: 28, bottom: 20 }, busy: [], cards: [], marks: [], hits: [], hitKey: '', clearT: null, clearBtn: null, until: 0, raf: 0, gen: 0, settled: false, lastDrag: 0, fast: false };
   const mount = () => { if (!cv.parentNode) { document.body.appendChild(cv); ofr.src = rel('../orb_overlay.html'); document.body.appendChild(ofr); } size(); };
   function size() {
     S.W = innerWidth; S.H = innerHeight; S.DPR = Math.min(2, devicePixelRatio || 1);
@@ -91,7 +91,7 @@
       const k = body.k, tx = body.x - PEN[0] * k, ty = body.y - PEN[1] * k, a = body.vis * clamp(k * 1.5, 0, 1), RR = 21 * (0.6 + 0.4 * k), rot = t * 0.9;
       V.save(); V.globalAlpha = a; V.lineCap = 'round';
       V.strokeStyle = 'rgba(255,122,26,0.28)'; V.lineWidth = 5; for (let i = 0; i < 4; i++) { const a0 = rot + i * TAU / 4 + 0.35; V.beginPath(); V.arc(body.x, body.y, RR, a0, a0 + 1.0); V.stroke(); } // soft glow under the arcs
-      V.strokeStyle = '#FF9A4A'; V.lineWidth = 2; for (let i = 0; i < 4; i++) { const a0 = rot + i * TAU / 4 + 0.35; V.beginPath(); V.arc(body.x, body.y, RR, a0, a0 + 1.0); V.stroke(); }
+      V.strokeStyle = '#FFB27A'; V.lineWidth = 2; for (let i = 0; i < 4; i++) { const a0 = rot + i * TAU / 4 + 0.35; V.beginPath(); V.arc(body.x, body.y, RR, a0, a0 + 1.0); V.stroke(); }
       V.strokeStyle = MINT; V.lineWidth = 1.6; for (let i = 0; i < 4; i++) { if (i === 2) continue; const an = i * TAU / 4 + Math.PI / 4, c = Math.cos(an), sn = Math.sin(an); V.beginPath(); V.moveTo(body.x + c * (RR + 4), body.y + sn * (RR + 4)); V.lineTo(body.x + c * (RR + 10), body.y + sn * (RR + 10)); V.stroke(); } // three ticks (the pen takes the fourth direction)
       const ux = (tx - body.x), uy = (ty - body.y), L = Math.hypot(ux, uy) || 1, sx = body.x + ux / L * (RR - 2), sy = body.y + uy / L * (RR - 2);
       V.strokeStyle = '#ffffff'; V.lineWidth = 2.4; V.beginPath(); V.moveTo(sx, sy); V.lineTo(tx, ty); V.stroke(); // pen stick
@@ -143,8 +143,8 @@
       if (sprites.size > 36) sprites.clear();
       const pad = 26, c = document.createElement('canvas'); c.width = Math.ceil((w + pad * 2) * dpr); c.height = Math.ceil((h + pad * 2) * dpr);
       const g = c.getContext('2d'); g.scale(dpr, dpr); g.translate(pad, pad);
-      // soft green glow + shadow outside the edge (like the reference frames), then the deep green body
-      g.save(); g.shadowColor = hot ? 'rgba(255,122,26,0.65)' : 'rgba(255,122,26,0.38)'; g.shadowBlur = 14 * dpr; g.shadowOffsetY = 3 * dpr; g.fillStyle = '#000'; rr(g, 0, 0, w, h, r); g.fill(); g.restore();
+      // soft orange/peach glow + shadow outside the edge (like the reference frames), then the original dark LearnVault body
+      g.save(); g.shadowColor = hot ? 'rgba(255,217,192,0.65)' : 'rgba(255,122,26,0.38)'; g.shadowBlur = 14 * dpr; g.shadowOffsetY = 3 * dpr; g.fillStyle = '#000'; rr(g, 0, 0, w, h, r); g.fill(); g.restore();
       g.save(); g.shadowColor = 'rgba(0,0,0,0.22)'; g.shadowBlur = 18 * dpr; g.shadowOffsetY = 8 * dpr; g.fillStyle = '#000'; rr(g, 0, 0, w, h, r); g.fill(); g.restore();
       g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; rr(g, 0, 0, w, h, r); g.fill(); g.globalCompositeOperation = 'source-over'; // keep only the soft glow outside
       const a = GLASS.a, f = g.createLinearGradient(0, 0, 0, h);
@@ -154,7 +154,7 @@
       const sh = g.createLinearGradient(0, 0, 0, h * 0.35); sh.addColorStop(0, 'rgba(255,178,122,0.07)'); sh.addColorStop(1, 'rgba(255,178,122,0)');
       g.fillStyle = sh; g.fillRect(0, 0, w, h * 0.35);
       g.restore();
-      g.strokeStyle = hot ? 'rgba(255,217,192,0.95)' : 'rgba(255,122,26,0.62)'; g.lineWidth = 1.2; rr(g, 0.6, 0.6, w - 1.2, h - 1.2, Math.max(0, r - 0.6)); g.stroke(); // bright green edge all round
+      g.strokeStyle = hot ? 'rgba(255,217,192,0.95)' : 'rgba(255,122,26,0.62)'; g.lineWidth = 1.2; rr(g, 0.6, 0.6, w - 1.2, h - 1.2, Math.max(0, r - 0.6)); g.stroke(); // LearnVault orange/peach edge all round
       s = { c, pad }; sprites.set(key, s);
     }
     return s;
@@ -315,6 +315,7 @@
     return [best[0], best[1], onCards, onPage];
   }
   async function card(spec) {
+    const quick = !!spec.fast;
     let kind = spec.kind || (spec.events ? 'timeline' : spec.molecule ? 'molecule' : spec.fn || spec.fns ? 'graph' : spec.places ? 'map' : spec.shape ? 'geometry' : spec.bars ? 'chart' : spec.items ? 'steps' : spec.model || spec.parts ? 'model' : 'text');
     if (!['text', 'model', 'timeline', 'molecule', 'graph', 'chart', 'steps', 'map', 'geometry'].includes(kind)) kind = 'text';
     let mol = null, fns = [];
@@ -325,7 +326,7 @@
     if (kind === 'geometry') { gm = GEO.build(spec); if (!gm) { kind = 'text'; spec = { ...spec, lines: ["I can't draw that shape: " + String(spec.shape ?? '')] }; } }
     const w = Math.min(S.W - 20, spec.w ?? 320), bodyW = w - 32, f = `500 13.5px ${SANS}`, lh = 19;
     const head = spec.title ? 36 : 12;
-    const c = { id: ++cardId, kind, w, f, lh, head, title: String(spec.title ?? ''), label: spec.label ?? (mol ? 'molecule' : kind === 'text' ? 'answer' : kind), t0: now(), cps: spec.cps ?? 34, typeAt: null, flat: [], follow: false, moved: false };
+    const c = { id: ++cardId, kind, w, f, lh, head, title: String(spec.title ?? ''), label: spec.label ?? (mol ? 'molecule' : kind === 'text' ? 'answer' : kind), t0: now(), cps: Math.max(spec.cps ?? 34, quick ? 68 : 34), typeAt: null, flat: [], follow: false, moved: false };
     let hold = 0;
     if (kind === 'text') {
       const lines = (spec.lines ?? []).map((s) => wrap('• ' + s, bodyW, f));
@@ -380,8 +381,8 @@
     Object.assign(c, { x, y, caret: [Math.max(20, x - 4), y + 40] });
     c.t0 = now(); S.cards.push(c); S.gen++; touch(2);
     const rides = spec.follow !== false && kind === 'text';
-    if (spec.follow !== false) { await startMorph(1, 0.7); flyTo(Math.max(20, x - 4), y + 44, { dur: 0.9, curve: 50 }); }
-    await sleep(600);
+    if (spec.follow !== false) { await startMorph(1, quick ? 0.35 : 0.7); flyTo(Math.max(20, x - 4), y + 44, { dur: quick ? 0.45 : 0.9, curve: 50 }); }
+    await sleep(quick ? 120 : 600);
     c.typeAt = now(); c.contentAt = c.typeAt + c.title.length / c.cps + 0.15; c.follow = rides;
     await sleep(hold * 1000 + 250); c.follow = false;
     return c.id;
@@ -863,21 +864,30 @@
   // spec: {rect:[x,y,w,h] | rects:[…], kind:'underline'|'circle'|'box', tag?:'the key bit'}; rects are in CSS px.
   async function mark(spec) {
     await fontsReady;
-    const rects = (spec.rects?.length ? spec.rects : spec.rect ? [spec.rect] : []).filter((r) => r && r[2] > 2 && r[3] > 2);
+    let rects = (spec.rects?.length ? spec.rects : spec.rect ? [spec.rect] : []).filter((r) => r && r[2] > 2 && r[3] > 2);
+    if (!rects.length && Number.isFinite(+spec.x) && Number.isFinite(+spec.y)) {
+      const x = +spec.x, y = +spec.y;
+      const w = Math.max(36, +spec.w || 56), h = Math.max(36, +spec.h || 56);
+      rects = [[x - w / 2, y - h / 2, w, h]];
+    }
     if (!rects.length) { emit('mark_missing', { text: String(spec.text ?? '') }); return false; }
     await ensureBody(rects[0][0], rects[0][1]);
-    const kind = ['underline', 'circle', 'box'].includes(spec.kind) ? spec.kind : 'underline', me = run;
+    const kind = ['underline', 'circle', 'box'].includes(spec.kind) ? spec.kind : (spec.shape === 'box' ? 'box' : spec.shape === 'underline' ? 'underline' : 'circle'), me = run;
     let first = true, last = null;
     for (const r of rects.slice(0, 6)) {
       const pts = kind === 'circle' ? loopPts(r) : kind === 'box' ? boxPts(r) : underlinePts(r);
       const m = { id: ++markId, kind, pts, p: 0, box: r, closing: null, tag: null };
       S.marks.push(m); last = m; S.gen++;
-      await flyTo(pts[0][0] + PEN[0], pts[0][1] + PEN[1], { dur: first ? 0.26 : 0.14, curve: 18 });
+      await flyTo(pts[0][0] + PEN[0], pts[0][1] + PEN[1], { dur: S.fast ? (first ? 0.18 : 0.09) : (first ? 0.26 : 0.14), curve: 18 });
       if (me !== run) return false;
-      await tween(clamp(plen(pts) / 1500, 0.14, 0.34), (u) => { m.p = ease(u); const tp = tipOf(m); body.x = tp[0] + PEN[0]; body.y = tp[1] + PEN[1]; });
+      await tween(S.fast ? clamp(plen(pts) / 2200, 0.08, 0.18) : clamp(plen(pts) / 1500, 0.14, 0.34), (u) => { m.p = ease(u); const tp = tipOf(m); body.x = tp[0] + PEN[0]; body.y = tp[1] + PEN[1]; });
       first = false;
     }
-    if (spec.tag && last) { last.tag = placeTag(last.box, String(spec.tag).slice(0, 28)); S.gen++; touch(1); await sleep(80); }
+    if (spec.tag && last) { last.tag = placeTag(last.box, String(spec.tag).slice(0, 28)); S.gen++; touch(1); await sleep(S.fast ? 40 : 80); }
+    if (spec.duration) {
+      const duration = Math.max(1200, Math.min(30000, +spec.duration || 9000));
+      setTimeout(() => { if (last && last.closing == null) { last.closing = now(); touch(0.6); } }, duration);
+    }
     return true;
   }
   const marksOff = () => { for (const m of S.marks) m.closing = m.closing ?? now(); touch(0.6); };
@@ -969,25 +979,26 @@
   let run = 0;
   async function explain(c) {
     const me = ++run, alive = () => me === run;
+    S.fast = c.fast === true;
     wipe(); S.settled = false;
     if (Array.isArray(c.busy)) S.busy = c.busy;
     body.x = c.x ?? S.W * 0.72; body.y = c.y ?? S.H * 0.62; body.form = 0; body.k = 0; body.morph = null; body.R = ORBR; body.vis = 0; touch(2);
-    await tween(0.22, (u) => { body.vis = u; });
-    if (c.question) { await sleep(150); if (!alive()) return; await ask(String(c.question)); if (!alive()) return; await sleep(120); await endAsk(); }
+    await tween(S.fast ? 0.12 : 0.22, (u) => { body.vis = u; });
+    if (c.question) { await sleep(S.fast ? 80 : 150); if (!alive()) return; await ask(String(c.question)); if (!alive()) return; await sleep(S.fast ? 60 : 120); await endAsk(); }
     if (!alive()) return;
     startMorph(1);
     if (c.caption) caption(String(c.caption));
-    await sleep(c.question ? 260 : 100); if (!alive()) return;
+    await sleep(c.question ? (S.fast ? 140 : 260) : (S.fast ? 50 : 100)); if (!alive()) return;
     // steps play in order: {card:{kind:'text'|'model'|'timeline',…}} · {mark:{rect|rects,kind,tag}} · {caption} · {wait}
     const steps = Array.isArray(c.steps) && c.steps.length ? c.steps : [{ card: { label: c.label ?? 'answer', title: c.title ?? '', lines: c.lines ?? [], x: c.cardX, y: c.cardY } }];
     for (const st of steps) {
       if (!alive()) return;
-      if (st.card) await card(st.card);
+      if (st.card) await card(S.fast ? { ...st.card, fast: true } : st.card);
       else if (st.mark) { if (st.mark.caption) caption(String(st.mark.caption), { cps: 110, noWait: true }); await mark(st.mark); }
       else if (st.caption) caption(String(st.caption));
       else if (st.wait) await sleep(Math.min(8, +st.wait || 0) * 1000);
       if (!alive()) return;
-      await sleep(60);
+      await sleep(S.fast ? 35 : 60);
     }
     if (!alive()) return;
     if (body.vis > 0.02 && c.settle !== false) await settle(alive);

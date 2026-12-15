@@ -105,6 +105,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.learnvault.Ai
+import app.learnvault.ScreenExplain
 import app.learnvault.Store
 import app.learnvault.data.Chats
 import app.learnvault.ui.ScreenState
@@ -117,6 +118,7 @@ import app.learnvault.ui.components.LvTopBar
 import app.learnvault.ui.theme.LvTheme
 import app.learnvault.ui.theme.LvType
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.border
@@ -272,7 +274,21 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
             streamS.value = null
             scope.launch {
                 val out = withContext(Dispatchers.IO) {
-                    AskAgent.respondStream(ctx, store.key, store.goal, store.mode, q, historyText, store.memCard, if (files.isEmpty()) null else files, webOn, thinkOn, wantImg, pro) { p -> streamS.value = p }
+                    kotlinx.coroutines.coroutineScope {
+                        val imageJob = if (webOn && !wantImg && files.isNullOrEmpty() && q.isNotBlank()) {
+                            async { AskAgent.findTopicImage(q) }
+                        } else null
+                        val answerJob = async {
+                            AskAgent.respondStream(ctx, store.key, store.goal, store.mode, q, historyText, store.memCard, if (files.isEmpty()) null else files, webOn, thinkOn, wantImg, pro) { p -> streamS.value = p }
+                        }
+                        val result = answerJob.await()
+                        val image = imageJob?.await()
+                        if (image == null || !AskAgent.isCommonsImageUrl(image.url)) result
+                        else {
+                            val photo = "\n\n:::photo\n${image.url}|${image.caption}|${image.credit}|${image.source}\n:::"
+                            AskAgent.Result(result.text + photo, result.complete)
+                        }
+                    }
                 }
                 Chats.add(ctx, id, "m", out.text)   // saved only now, when the answer is complete (or kept with its "Try again" line)
                 msgs = Chats.msgs(ctx, id)
@@ -728,7 +744,30 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
                         } else {
                             Box(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 4.dp, bottom = 2.dp)) {
                                 Column {
-                                    SelectionContainer { AskMarkdown(m.text, onRetry = if (i == shownMsgs.lastIndex && !busy && llines.isEmpty()) ({ retryLast() }) else null, onOpenImage = { viewer = it }) }
+                                    SelectionContainer {
+                                        AskMarkdown(
+                                            m.text,
+                                            onRetry = if (i == shownMsgs.lastIndex && !busy && llines.isEmpty()) ({ retryLast() }) else null,
+                                            onOpenImage = { viewer = it },
+                                            onShowPhoto = { photo ->
+                                                val result = ScreenExplain.drawBoard(ctx, JSONObject()
+                                                    .put("title", photo.caption)
+                                                    .put("kind", "photo")
+                                                    .put("src", photo.url)
+                                                    .put("caption", photo.caption)
+                                                    .put("credit", photo.credit)
+                                                    .put("keep", true))
+                                                if (!result.optBoolean("ok")) toast(ctx, result.optString("error", "Could not open the image board."))
+                                            },
+                                            onAnnotatePhoto = { photo ->
+                                                val result = ScreenExplain.lookAtImage(ctx, JSONObject()
+                                                    .put("title", "Mark and ask about this image")
+                                                    .put("image", photo.url)
+                                                    .put("question", "Explain the part I mark in this image."))
+                                                if (!result.optBoolean("ok")) toast(ctx, result.optString("error", "Could not open image marking."))
+                                            }
+                                        )
+                                    }
                                     if (!m.text.contains(":::retry")) AskActions(m.text, canRegen = i == shownMsgs.lastIndex && !busy && llines.isEmpty(), onRegen = { regenLast() })
                                 }
                             }
@@ -1043,7 +1082,13 @@ private fun AskCamPreview(onStop: () -> Unit) {
 
 /** Small markdown for AI answers: headings, bullets, **bold**, `code`, ``` blocks (the old page renders full markdown; tables are not drawn yet). */
 @Composable
-private fun AskMarkdown(src: String, onRetry: (() -> Unit)? = null, onOpenImage: ((String) -> Unit)? = null) {
+private fun AskMarkdown(
+    src: String,
+    onRetry: (() -> Unit)? = null,
+    onOpenImage: ((String) -> Unit)? = null,
+    onShowPhoto: ((AskAgent.TopicImage) -> Unit)? = null,
+    onAnnotatePhoto: ((AskAgent.TopicImage) -> Unit)? = null
+) {
     val c = LvTheme.colors
     val base = LvType.body.copy(fontSize = 15.sp, lineHeight = 24.sp, color = c.ink)
     fun inline(t: String): AnnotatedString = buildAnnotatedString {
@@ -1088,7 +1133,16 @@ private fun AskMarkdown(src: String, onRetry: (() -> Unit)? = null, onOpenImage:
             val bk = blk
             if (bk != null) {
                 if (line.trim() == ":::") {
-                    if (bk == "steps") AskStepsCard(blkBuf.toList()) else AskSources(blkBuf.toList())
+                    when (bk) {
+                        "steps" -> AskStepsCard(blkBuf.toList())
+                        "src" -> AskSources(blkBuf.toList())
+                        "photo" -> {
+                            val data = blkBuf.firstOrNull().orEmpty().split('|', limit = 4)
+                            if (data.size == 4 && AskAgent.isCommonsImageUrl(data[0])) {
+                                AskPhotoCard(AskAgent.TopicImage(data[0], data[1], data[2], data[3]), onOpenImage, onShowPhoto, onAnnotatePhoto)
+                            }
+                        }
+                    }
                     blk = null; blkBuf.clear()
                 } else if (line.isNotBlank()) blkBuf.add(line.trim())
                 continue
@@ -1100,6 +1154,7 @@ private fun AskMarkdown(src: String, onRetry: (() -> Unit)? = null, onOpenImage:
                 continue
             }
             if (line.startsWith(":::steps") || line.startsWith(":::src")) { blk = if (line.startsWith(":::steps")) "steps" else "src"; continue }
+            if (line.trim() == ":::photo") { blk = "photo"; continue }
             val im = Regex("^!\\[[^\\]]*]\\((.+?)\\)\\s*$").find(line.trim())
             if (im != null) { AskInlineImage(im.groupValues[1], onOpen = onOpenImage); continue }
             val h = Regex("^(#{1,3})\\s+(.*)").find(line)
@@ -1112,6 +1167,49 @@ private fun AskMarkdown(src: String, onRetry: (() -> Unit)? = null, onOpenImage:
             }
         }
         if (inCode && code.isNotEmpty()) BasicText(code.toString(), style = base.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp))
+    }
+}
+
+@Composable
+private fun AskPhotoCard(
+    photo: AskAgent.TopicImage,
+    onOpen: ((String) -> Unit)?,
+    onShow: ((AskAgent.TopicImage) -> Unit)?,
+    onAnnotate: ((AskAgent.TopicImage) -> Unit)?
+) {
+    val c = LvTheme.colors
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        AskInlineImage(photo.url, onOpen = onOpen)
+        if (photo.credit.isNotBlank()) BasicText(
+            photo.credit,
+            style = LvType.small.copy(fontSize = 11.sp, color = c.grey),
+            modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(top = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (onShow != null) {
+                Box(Modifier.background(c.pill, RoundedCornerShape(percent = 50)).lvClick { onShow(photo) }
+                    .padding(horizontal = 12.dp, vertical = 7.dp)) {
+                    BasicText("Show image on screen", style = LvType.label.copy(fontSize = 12.sp, color = c.pillText))
+                }
+            }
+            if (onAnnotate != null) {
+                Box(Modifier.background(c.bar, RoundedCornerShape(percent = 50)).lvClick { onAnnotate(photo) }
+                    .padding(horizontal = 12.dp, vertical = 7.dp)) {
+                    BasicText("Mark and ask", style = LvType.label.copy(fontSize = 12.sp, color = c.ink))
+                }
+            }
+            if (photo.source.startsWith("https://commons.wikimedia.org/")) {
+                val cx = LocalContext.current
+                BasicText("Source", style = LvType.small.copy(fontSize = 12.sp, color = c.orange),
+                    modifier = Modifier.lvClick {
+                        try { cx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(photo.source))) } catch (_: Throwable) { }
+                    })
+            }
+        }
     }
 }
 
