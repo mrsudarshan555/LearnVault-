@@ -356,7 +356,7 @@ fun SettingsScreen(onPage: (String) -> Unit) {
         Spacer(Modifier.height(6.dp))
         LvInput(
             value = searchQuery,
-            onChange = { searchQuery = it },
+            onValueChange = { searchQuery = it },
             placeholder = "Search settings (voice, theme, backup, bug...)",
             singleLine = true
         )

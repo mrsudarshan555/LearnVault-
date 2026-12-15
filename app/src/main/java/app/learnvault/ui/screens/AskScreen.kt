@@ -77,6 +77,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -1558,9 +1559,9 @@ private fun RowScope.AskRecBar(d: AskDictation, onCancel: () -> Unit, onStop: ()
         val n = d.bars.size
         val step = size.width / n
         for (i in 0 until n) {
-            val h = 3.dp.toPx() + d.bars[i] * 26.dp.toPx() + (tick * 0)
+            val h = 3.dp.value * density + d.bars[i] * 26.dp.value * density
             val x = step * i + step / 2f
-            drawLine(c.ink.copy(alpha = 0.8f), Offset(x, size.height / 2f - h / 2f), Offset(x, size.height / 2f + h / 2f), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(c.ink.copy(alpha = 0.8f), Offset(x, size.height / 2f - h / 2f), Offset(x, size.height / 2f + h / 2f), strokeWidth = 3.dp.value * density, cap = StrokeCap.Round)
         }
     }
     Box(Modifier.size(42.dp).lvClick(onClick = onStop).background(c.bar, CircleShape), contentAlignment = Alignment.Center) {
