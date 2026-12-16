@@ -173,6 +173,14 @@ fun HomeScreen(onTab: (String) -> Unit, onPage: (String) -> Unit, onSettings: ()
         if (app.learnvault.ui.ScreenState.launch == "link") { app.learnvault.ui.ScreenState.launch = ""; showAdd = true }
     }
     var peek by remember { mutableStateOf<LinkFlow.Peek?>(null) }
+    androidx.compose.runtime.LaunchedEffect(app.learnvault.ui.ScreenState.launch) {
+        if (app.learnvault.ui.ScreenState.launch == "share") {
+            app.learnvault.ui.ScreenState.launch = ""
+            val p = LinkFlow.describe(ctx, app.learnvault.ui.ScreenState.shareText)
+            app.learnvault.ui.ScreenState.shareText = ""
+            if (p.ok) { peek = p; showAdd = true } else toast(ctx, "No video link found in what you shared")
+        }
+    }
 
     var widgetAdded by remember { mutableStateOf(LvWidget.isAdded(ctx)) }
     val canPin = Build.VERSION.SDK_INT >= 26 && try {

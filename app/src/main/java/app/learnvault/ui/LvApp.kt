@@ -168,7 +168,7 @@ fun LvApp() {
             "notes" -> { ScreenState.launch = ""; openTab(nav, Routes.LIBRARY) }
             "focus", "focusgo" -> { ScreenState.launch = ""; focusOpen = true }
             "dsum" -> { ScreenState.launch = ""; nav.navigate(Routes.page("dsum")) }
-            "link" -> { openTab(nav, Routes.HOME) }   // HomeScreen opens the sheet and clears the job
+            "link", "share" -> { openTab(nav, Routes.HOME) }   // HomeScreen opens the sheet and clears the job
         }
     }   // the Focus sheet opens over the page you are on (like the html #fs), not as a page of its own
     val blurDp by animateDpAsState(if (LvBlur.count > 0) 12.dp else 0.dp, label = "pageBlur")

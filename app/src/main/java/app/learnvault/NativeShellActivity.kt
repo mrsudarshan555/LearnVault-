@@ -45,6 +45,13 @@ class NativeShellActivity : ComponentActivity() {
         val a = i?.action ?: return
         if (i.getBooleanExtra("lv_job_done", false)) return
         i.putExtra("lv_job_done", true)
+        // v4.146: shared / selected text from other apps (the old HTML screen did this before)
+        if ((a == android.content.Intent.ACTION_SEND && i.type?.startsWith("text/") == true) || a == android.content.Intent.ACTION_PROCESS_TEXT) {
+            val t = (if (a == android.content.Intent.ACTION_SEND) i.getStringExtra(android.content.Intent.EXTRA_TEXT)
+                     else i.getCharSequenceExtra(android.content.Intent.EXTRA_PROCESS_TEXT)?.toString()).orEmpty()
+            if (t.isNotBlank()) { app.learnvault.ui.ScreenState.shareText = t; app.learnvault.ui.ScreenState.launch = "share" }
+            return
+        }
         val job = when (a) {
             LvWidget.ACT_ASK -> "ask"
             LvWidget.ACT_LINK -> "link"
@@ -59,10 +66,19 @@ class NativeShellActivity : ComponentActivity() {
         if (ok) app.learnvault.ui.ScreenState.launch = job
     }
 
+    // v4.146: inside the app the floating orb strip is hidden (the old MainActivity did this; the native shell did not, so it sat on top of every screen)
+    override fun onStart() { super.onStart(); AskBubbleService.setFront(true) }
+    override fun onStop() { super.onStop(); if (!isChangingConfigurations) AskBubbleService.setFront(false) }
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         takeJob(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        try { FocusGuard.expireIfDue(applicationContext); FocusService.resumeIfRunning(applicationContext) } catch (e: Throwable) { }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

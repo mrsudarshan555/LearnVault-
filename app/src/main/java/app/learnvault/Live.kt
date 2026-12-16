@@ -237,7 +237,7 @@ class LiveSession(
         if (stopped.get()) { ev.onState("off", ""); return }
         val r = reason.lowercase()
         if (r.contains("api key") || r.contains("api_key")) {
-            fatal("Could not reach the server. Try again.")
+            fatal("Talk could not start. Try again in a moment.")
             return
         }
         // v4.142: Google refused the setup that carried googleSearch (1007 / 1008): try again without it instead of giving up
@@ -256,7 +256,8 @@ class LiveSession(
         ready = false
         if (stopped.get()) { ev.onState("off", ""); return }
         if (!wasReady && searchSent && searchOn && code == 0) searchOn = false   // v4.142: dropped before setupComplete with the search tool attached
-        if (code == 400 || code == 401 || code == 403) { fatal("Could not reach the server. Try again."); return }
+        if (code == 401) { fatal("You are signed out. Open Settings > Account and sign in again."); return }
+        if (code == 400 || code == 403) { fatal("Talk could not start. Try again in a moment."); return }
         if (code == 429) { fatal("Gemini is busy (free limit). Try again in a minute."); return }
         retry(900)
     }
@@ -284,7 +285,7 @@ class LiveSession(
                 val e = j.optJSONObject("error")
                 val msg = e?.optString("message") ?: j.optString("error")
                 val code = e?.optInt("code", 0) ?: 0
-                if (code == 400 || code == 403 || msg.contains("API key", true)) fatal("Could not reach the server. Try again.")
+                if (code == 400 || code == 403 || msg.contains("API key", true)) fatal("Talk could not start. Try again in a moment.")
                 else if (code == 429 || msg.contains("quota", true)) fatal("Gemini is busy (free limit). Try again in a minute.")
                 else ev.onState("error", msg)
                 return

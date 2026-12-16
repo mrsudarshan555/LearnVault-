@@ -15,7 +15,7 @@ object Chats {
     private const val KEY = "chats2"
     private const val MAX = 300
 
-    data class Msg(val role: String, val text: String)
+    data class Msg(val role: String, val text: String, val reaction: Int = 0)
 
     private fun sp(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -74,7 +74,7 @@ object Chats {
             val x = m.optJSONObject(i) ?: continue
             val r = x.optString("r", "m")
             val t = x.optString("t").ifBlank { x.optString("text") }
-            if (t.isNotBlank()) out.add(Msg(if (r == "u") "u" else "m", t))
+            if (t.isNotBlank()) out.add(Msg(if (r == "u") "u" else "m", t, x.optInt("reaction").coerceIn(-1, 1)))
         }
         return out
     }
@@ -134,6 +134,19 @@ object Chats {
         val a = readRaw(c)
         for (i in 0 until a.length()) { val o = a.optJSONObject(i) ?: continue; if (o.optString("id") == id) o.put(key, on) }
         write(c, a)
+    }
+
+    fun setReaction(c: Context, id: String, index: Int, reaction: Int) {
+        val chats = readRaw(c)
+        for (i in 0 until chats.length()) {
+            val chat = chats.optJSONObject(i) ?: continue
+            if (chat.optString("id") != id) continue
+            val messages = chat.optJSONArray("msgs") ?: return
+            val message = messages.optJSONObject(index) ?: return
+            if (message.optString("r", "m") != "u") message.put("reaction", reaction.coerceIn(-1, 1))
+            write(c, chats)
+            return
+        }
     }
 
     /** Puts a chat into a project (or takes it out when [proj] is empty). */

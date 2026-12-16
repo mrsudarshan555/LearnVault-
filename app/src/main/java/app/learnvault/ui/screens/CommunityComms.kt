@@ -1,18 +1,27 @@
 package app.learnvault.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,8 +30,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import app.learnvault.data.CommunityApi
 import app.learnvault.ui.components.LvChip
 import app.learnvault.ui.components.LvInput
@@ -201,20 +217,47 @@ fun CommunityDrawer(inCommunities: Boolean, extraTab: String, onExtra: (String) 
             else if (on) BasicText("✓", style = LvType.small.copy(color = c.orange))
         }
     }
-    LvSheet(onDismiss = onDismiss) {
-        Column(modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
-            BasicText("Community", style = LvType.title.copy(fontSize = 22.sp, color = c.ink))
-            Spacer(Modifier.height(6.dp))
-            BasicText("Browse", style = LvType.small.copy(color = c.grey), modifier = Modifier.padding(start = 6.dp, top = 8.dp))
-            item("c_users", "Communities", inCommunities && extraTab.isEmpty(), false, onCommunities)
-            item("home", "Home feed", !inCommunities && extraTab.isEmpty(), false, onFeed)
-            item("c_proj", "Projects", extraTab == "proj", false, { onExtra("proj") })
-            item("c_cup", "Champions", extraTab == "champ", false, { onExtra("champ") })
-            item("c_tool", "Tools", extraTab == "tools", false, { onExtra("tools") })
-            BasicText("Feed", style = LvType.small.copy(color = c.grey), modifier = Modifier.padding(start = 6.dp, top = 12.dp))
-            for (f in flt) item("", f.second, !inCommunities && extraTab.isEmpty() && currentFilter == f.first, false, { onFilter(f.first) })
-            BasicText("You", style = LvType.small.copy(color = c.grey), modifier = Modifier.padding(start = 6.dp, top = 12.dp))
-            item("c_user", "My profile", false, false, onMyProfile)
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            window?.let {
+                it.setDimAmount(0f)
+                it.statusBarColor = android.graphics.Color.TRANSPARENT
+                it.navigationBarColor = android.graphics.Color.TRANSPARENT
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    it.isStatusBarContrastEnforced = false
+                    it.isNavigationBarContrastEnforced = false
+                }
+            }
+        }
+        Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier.fillMaxSize().background(Color(0x61000000))
+                    .clickable(onClick = onDismiss)
+            )
+            Column(
+                modifier = Modifier.fillMaxHeight().fillMaxWidth(0.82f).widthIn(max = 330.dp)
+                    .statusBarsPadding().navigationBarsPadding().background(c.base, RectangleShape)
+                    .padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 14.dp)
+            ) {
+                BasicText("Community", style = LvType.title.copy(fontSize = 22.sp, color = c.ink))
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    Spacer(Modifier.height(6.dp))
+                    BasicText("Browse", style = LvType.small.copy(color = c.grey), modifier = Modifier.padding(start = 6.dp, top = 8.dp))
+                    item("c_users", "Communities", inCommunities && extraTab.isEmpty(), false, onCommunities)
+                    item("home", "Home feed", !inCommunities && extraTab.isEmpty(), false, onFeed)
+                    item("c_proj", "Projects", extraTab == "proj", false, { onExtra("proj") })
+                    item("c_cup", "Champions", extraTab == "champ", false, { onExtra("champ") })
+                    item("c_tool", "Tools", extraTab == "tools", false, { onExtra("tools") })
+                    BasicText("Feed", style = LvType.small.copy(color = c.grey), modifier = Modifier.padding(start = 6.dp, top = 12.dp))
+                    for (f in flt) item("", f.second, !inCommunities && extraTab.isEmpty() && currentFilter == f.first, false, { onFilter(f.first) })
+                    BasicText("You", style = LvType.small.copy(color = c.grey), modifier = Modifier.padding(start = 6.dp, top = 12.dp))
+                    item("c_user", "My profile", false, false, onMyProfile)
+                }
+            }
         }
     }
 }

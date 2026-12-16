@@ -87,7 +87,6 @@ fun LibraryScreen(onPage: (String) -> Unit, onSettings: () -> Unit) {
     var deleteId by remember { mutableStateOf<String?>(null) }
 
     val docs = remember(items, state.notes) { NotesRepo.docs(items, state.notes) }
-    val labels = remember(docs) { NotesRepo.topLabels(docs) }
     val zone = TimeZone.getDefault()
     val now = System.currentTimeMillis()
     val startToday = remember(now / 60000) { midnight(now, zone) }
@@ -129,17 +128,6 @@ fun LibraryScreen(onPage: (String) -> Unit, onSettings: () -> Unit) {
         }
 
         SearchBar(query, { query = it })
-        if (labels.isNotEmpty()) {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 6.dp, bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                labels.forEach { label ->
-                    LvChip(label, onClick = { query = label })
-                }
-            }
-        }
-
         if (searching) {
             if (results.isEmpty()) {
                 LvEmpty("Nothing found for “${query.trim()}”.")
@@ -337,6 +325,7 @@ private fun SearchBar(q: String, onChange: (String) -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        LvIcon("search", size = 18.dp, tint = c.grey, contentDescription = "Search")
         BasicTextField(
             value = q,
             onValueChange = onChange,

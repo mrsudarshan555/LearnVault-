@@ -47,18 +47,6 @@
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|keyboardHidden">
-            <!-- Share-to-Learn: YouTube / Instagram / Facebook "Share" lists LearnVault -->
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-            </intent-filter>
-            <!-- select text in any app > "LearnVault" in the selection menu -->
-            <intent-filter>
-                <action android:name="android.intent.action.PROCESS_TEXT" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-            </intent-filter>
             <!-- PDFs: "Share" or "Open with" a PDF lists LearnVault, then you can read it and ask questions -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -76,6 +64,7 @@
         <activity
             android:name=".NativeShellActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:label="@string/app_name"
             android:theme="@style/Theme.LearnVault"
             android:screenOrientation="portrait"
@@ -84,11 +73,23 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- v4.146 Share-to-Learn: YouTube / Instagram / Facebook "Share" lists LearnVault -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <!-- select text in any app > "LearnVault" in the selection menu -->
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
         <!-- Share sheet: a second "LearnVault AI" entry (own icon). Tap it on a shared link and the app asks what to make: notes, PDF or just count -->
         <activity-alias
             android:name=".ShareAi"
-            android:targetActivity=".MainActivity"
+            android:targetActivity=".NativeShellActivity"
             android:exported="true"
             android:label="LearnVault AI"
             android:icon="@drawable/ai_assistant_icon">
@@ -184,6 +185,14 @@
             <meta-data android:name="android.app.device_admin" android:resource="@xml/lv_admin" />
             <intent-filter><action android:name="android.app.action.DEVICE_ADMIN_ENABLED" /></intent-filter>
         </receiver>
+        <service android:name=".FocusService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="focus_session_timer" />
+        </service>
+        <service android:name=".FocusTileService" android:exported="true" android:label="Focus" android:icon="@drawable/ic_focus_tile"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true" />
+        </service>
         <service android:name=".LockService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="phone_lock_after_unlock" />
         </service>

@@ -45,7 +45,12 @@ class AskDictation(
         partial = ""; sendAfter = false; done = false; bars.fill(0f); tick += 1
         if (!SpeechRecognizer.isRecognitionAvailable(ctx)) { done = true; onEnd("na"); return }
         try {
-            val r = SpeechRecognizer.createSpeechRecognizer(ctx)
+            val r = if (
+                android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+                SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx)
+            ) {
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx)
+            } else SpeechRecognizer.createSpeechRecognizer(ctx)
             rec = r
             r.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(p: android.os.Bundle?) {}
@@ -78,6 +83,7 @@ class AskDictation(
             val it = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             tagOf(lang())?.let { tag -> it.putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag) }
             r.startListening(it)
         } catch (e: Exception) { finish("na") }

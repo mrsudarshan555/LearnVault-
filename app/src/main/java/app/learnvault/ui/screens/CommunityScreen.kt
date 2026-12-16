@@ -334,7 +334,7 @@ fun CommunityScreen(onPage: (String) -> Unit) {
             Box(
                 modifier = Modifier.lvClick(onClick = { profileUid = myUid }).size(40.dp).clip(CircleShape).background(c.chip).border(1.dp, c.line, CircleShape),
                 contentAlignment = Alignment.Center
-            ) { LvIcon("c_user", size = 20.dp, tint = c.ink, contentDescription = "My profile") }
+            ) { Avatar(myUid, state.prof.optString("name"), state.prof.optString("photo"), 40) }
         }
 
         if (extraView) {
@@ -370,24 +370,10 @@ fun CommunityScreen(onPage: (String) -> Unit) {
             )
         }
 
-        // day strip
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            for (d in dayOptions()) DayChip(d.second, on = day == d.first, onClick = { day = d.first })
-        }
-
-        if (curNow == null || curNow.optBoolean("joined")) {
-            LvPill("＋ New post", onClick = { showComposer = true }, modifier = Modifier.fillMaxWidth().height(46.dp))
-        } else {
-            BasicText("Join this community to post.", style = LvType.small.copy(color = c.grey), modifier = Modifier.padding(top = 8.dp, start = 4.dp))
-        }
-
-        if (visible.isEmpty()) {
+        if (visible.isEmpty() && loaded) {
             GCard {
                 BasicText(
-                    if (!loaded) "Loading…" else if (loadFailed) "Could not load, check your internet" else if (day != "all") "No posts on this day."
+                    if (loadFailed) "Could not load, check your internet" else if (day != "all") "No posts on this day."
                     else if (filter == "saved") "Nothing saved yet." else "No posts yet. Be the first to share.",
                     style = LvType.small.copy(color = c.grey)
                 )
@@ -451,19 +437,33 @@ fun CommunityScreen(onPage: (String) -> Unit) {
                 )
             }
         }
+        if (curNow == null || curNow.optBoolean("joined")) {
+            LvPill("＋ New post", onClick = { showComposer = true }, modifier = Modifier.fillMaxWidth().height(46.dp).padding(top = 12.dp))
+        } else {
+            BasicText("Join this community to post.", style = LvType.small.copy(color = c.grey), modifier = Modifier.padding(top = 12.dp, start = 4.dp))
+        }
     }
 
     // ---------- sheets ----------
     if (showFilter) {
         LvSheet(onDismiss = { showFilter = false }) {
-            BasicText("Show", style = LvType.title.copy(fontSize = 22.sp, color = c.ink))
-            Spacer(Modifier.height(8.dp))
-            for (f in FILTERS) {
+            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
+                BasicText("Show posts", style = LvType.title.copy(fontSize = 22.sp, color = c.ink))
+                Spacer(Modifier.height(8.dp))
+                for (f in FILTERS) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().lvClick(onClick = { filter = f.first; loaded = false; showFilter = false })
+                            .background(if (filter == f.first) c.chip else Color.Transparent, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 12.dp)
+                    ) { BasicText(f.second, style = LvType.body.copy(fontSize = 15.sp, color = c.ink)) }
+                }
+                BasicText("Date", style = LvType.label.copy(fontSize = 13.sp, color = c.grey), modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth().lvClick(onClick = { filter = f.first; loaded = false; showFilter = false })
-                        .background(if (filter == f.first) c.chip else Color.Transparent, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 12.dp)
-                ) { BasicText(f.second, style = LvType.body.copy(fontSize = 15.sp, color = c.ink)) }
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    for (d in dayOptions()) DayChip(d.second, on = day == d.first, onClick = { day = d.first; showFilter = false })
+                }
             }
         }
     }
@@ -828,7 +828,7 @@ private fun PostFile(f: JSONObject) {
         Box(modifier = Modifier.padding(top = 18.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(26.dp)).background(c.chip)
             .then(if (bm != null) Modifier.lvClick(onClick = { full = true }) else Modifier)) {
             if (bm != null) Image(bitmap = bm, contentDescription = name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            else Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { BasicText("Loading…", style = LvType.small.copy(color = c.grey)) }
+            else Unit
         }
         if (full && bm != null) androidx.compose.ui.window.Dialog(
             onDismissRequest = { full = false },
@@ -957,6 +957,19 @@ private fun ComposerSheet(onDismiss: () -> Unit, onPosted: () -> Unit, curId: St
 
     LvSheet(onDismiss = onDismiss) {
         Column(modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    BasicText("Create a post", style = LvType.title.copy(fontSize = 22.sp, color = c.ink))
+                    BasicText("Share an idea with your community", style = LvType.small.copy(color = c.grey), modifier = Modifier.padding(top = 2.dp))
+                }
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(c.chip).lvClick(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) { LvIcon("x", size = 18.dp, tint = c.ink, contentDescription = "Close") }
+            }
             Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (k in KIND_LABEL) LvChip(k.second, onClick = { kind = k.first }, on = kind == k.first)
             }
@@ -1119,7 +1132,7 @@ private fun CommentsSheet(postId: String, myUid: String, onDismiss: () -> Unit, 
         Column(modifier = Modifier.padding(top = 8.dp).heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
             val l = list
             if (failed) BasicText("Could not load comments", style = LvType.small.copy(color = c.grey))
-            else if (l == null) BasicText("Loading…", style = LvType.small.copy(color = c.grey))
+            else if (l == null) Unit
             else if (l.isEmpty()) BasicText("No comments yet.", style = LvType.small.copy(color = c.grey))
             else for (cm in l) {
                 Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {

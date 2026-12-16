@@ -88,17 +88,19 @@ object FocusSession {
             .put("qs", c.optBoolean("qs"))
             .put("study", study)
             .put("allow", allow)
+            .put("gbl", c.optJSONArray("gbl") ?: JSONArray()).put("gray", c.optBoolean("gray"))
+            .put("gsa", c.optJSONArray("gsa") ?: JSONArray()).put("gsb", c.optJSONArray("gsb") ?: JSONArray())
             .put("until", until)
     }
 
     fun anyRule(c: JSONObject): Boolean =
-        c.optBoolean("yt") || studyOn(c) || c.optBoolean("ytlist") || c.optBoolean("weblist") ||
+        c.optBoolean("gray") || (c.optJSONArray("gbl")?.length() ?: 0) > 0 || (c.optJSONArray("gsa")?.length() ?: 0) > 0 || (c.optJSONArray("gsb")?.length() ?: 0) > 0 || c.optBoolean("yt") || studyOn(c) || c.optBoolean("ytlist") || c.optBoolean("weblist") ||
             c.optBoolean("social") || c.optBoolean("yhome") || c.optBoolean("multi") || c.optBoolean("adult") ||
             c.optBoolean("notif") || c.optBoolean("home") || c.optBoolean("qs") ||
             (c.optBoolean("strict") && c.optString("mode") != "stopwatch")
 
     fun start(ctx: Context): String? {
-        val c = cfg(ctx)
+        val c = app.learnvault.AppGroups.apply(ctx, cfg(ctx))
         if (c.optString("mode") == "stopwatch") c.put("strict", false)
         val sw = c.optString("mode") == "stopwatch"
         val phases = if (sw) JSONArray() else phases(c)
@@ -111,12 +113,13 @@ object FocusSession {
             .put("m", c.optString("mode")).put("P", phases).put("i", 0)
             .put("end", now + phases.getJSONArray(0).getLong(1)).put("pa", JSONObject.NULL)
             .put("done", false).put("added", false)
-        run.put("strict", c.optBoolean("strict")).put("vib", c.optBoolean("vib", true))
+        run.put("strict", c.optBoolean("strict")).put("vib", c.optBoolean("vib", true)).put("noise", c.optBoolean("noise"))
             .put("lb", c.optString("label", "").trim()).put("study", studyOn(c))
             .put("allow", if (studyOn(c)) c.optJSONArray("allow")!! else JSONArray())
+            .put("gbl", c.optJSONArray("gbl") ?: JSONArray())
             .put("started", now)
         FocusStore.writeRun(ctx, run)
-        if (anyRule(c)) {
+        if (anyRule(c) || app.learnvault.AppLock.chosen(ctx).isNotEmpty()) {      // the apps under "Blocked apps" are closed for the whole session, even with no other rule on
             val until = endAt(run, c)
             val err = FocusGuard.start(ctx, rules(c, until).toString())
             if (err != null) {
@@ -126,6 +129,8 @@ object FocusSession {
             run.put("guard", true)
             FocusStore.writeRun(ctx, run)
         }
+        app.learnvault.FocusSfx.play(ctx, "start")
+        app.learnvault.FocusService.start(ctx)      // the service keeps the session running with the app closed
         return null
     }
 
@@ -197,7 +202,7 @@ object FocusSession {
             .put("label", label).put("next", next).put("phase", run.optString("ph", ""))
             .put("left_ms", left).put("focus_min", Math.round(focusMs / 60000.0).toInt())
             .put("progress", progress).put("note", run.optString("lb", ""))
-            .put("study", run.optBoolean("study")).put("allow", run.optJSONArray("allow") ?: JSONArray())
+            .put("study", run.optBoolean("study")).put("allow", run.optJSONArray("allow") ?: JSONArray()).put("gbl", run.optJSONArray("gbl") ?: JSONArray())
     }
 
     fun focusMs(run: JSONObject, now: Long): Long {
@@ -303,6 +308,22 @@ object FocusSession {
         guard(ctx, run, c, true)
     }
 
+    /** Curbox's "extend focus": adds minutes to the block that is running (timer / pomodoro; not the stopwatch). */
+    fun extend(ctx: Context, minutes: Int) {
+        val run = FocusStore.readRun(ctx) ?: return
+        if (run.optBoolean("done") || run.optString("m") == "sw" || minutes < 1) return
+        val p = run.optJSONArray("P") ?: return
+        val i = run.optInt("i", 0)
+        if (i >= p.length()) return
+        val add = minutes.coerceAtMost(120) * 60_000L
+        val cur = p.getJSONArray(i)
+        p.put(i, JSONArray().put(cur.optString(0)).put(cur.optLong(1) + add))
+        if (run.isNull("pa")) run.put("end", run.optLong("end", System.currentTimeMillis()) + add)
+        else run.put("pa", run.optLong("pa", 0L) + add)
+        FocusStore.writeRun(ctx, run)
+        guard(ctx, run, cfg(ctx), !run.isNull("pa") || inBreak(run))
+    }
+
     fun finish(ctx: Context, run: JSONObject) {
         if (!run.optBoolean("added")) {
             val m = Math.round(focusMs(run, System.currentTimeMillis()) / 60000.0).toInt()
@@ -322,20 +343,18 @@ object FocusSession {
         }
         FocusStore.writeRun(ctx, null)
         FocusGuard.stop(ctx)
+        app.learnvault.FocusService.stop(ctx)
     }
 
     fun discard(ctx: Context) {
         FocusStore.writeRun(ctx, null)
         FocusGuard.stop(ctx)
+        app.learnvault.FocusService.stop(ctx)
     }
 
     fun recover(ctx: Context) {
         val run = FocusStore.readRun(ctx) ?: return
-        val now = System.currentTimeMillis()
-        if (!run.optBoolean("done") && !run.isNull("pa") && run.optString("m") != "sw") {
-            val left = run.optLong("pa", 0L)
-            if (left > 0) run.put("end", now + left).put("pa", JSONObject.NULL)
-        }
-        FocusStore.writeRun(ctx, run)
+        // Catch up elapsed phases without resuming a session the learner paused.
+        tickRun(ctx, run, cfg(ctx))
     }
 }

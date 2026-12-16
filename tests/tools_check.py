@@ -43,7 +43,7 @@ for bit in ['STOP AND VISIBILITY DISCIPLINE','hide visuals','remove the overlay'
     if bit not in prompt:
         f('AI prompt में Live visibility rule नहीं: '+bit)
 bubble=open(os.path.join(R,'app/src/main/java/app/learnvault/AskBubble.kt'),encoding='utf-8').read()
-for bit in ['attachExplainButton','updateExplainButton','Explain what is on this screen','hideVisual']:
+for bit in ['attachExplainButton','updateExplainButton','Close the drawing and just talk','hideVisual']:
     if bit not in bubble:
         f('Live explain shortcut नहीं मिला: '+bit)
 for n in ['LVALARM','LVDUP','lvIsStop','lvIsDup']:

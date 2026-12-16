@@ -118,13 +118,125 @@ object ScreenExplain {
         try { ink?.marksOff() } catch (_: Throwable) {}
     }
 
+    // ---- v4.148: teacher mode state ----
+    /** True while something the AI drew is on the screen: the pen button shows, and the live transcript hides, only then. */
+    val visualsActive = androidx.compose.runtime.mutableStateOf(false)
+    /** The learner closed the drawing tools: the AI explains by voice only until they ask to see something again. */
+    @Volatile var silent = false
+    @Volatile var onVisuals: (() -> Unit)? = null
+    fun setActive(v: Boolean) { main.post { visualsActive.value = v; try { onVisuals?.invoke() } catch (_: Throwable) {} } }
+    private const val SILENT_MSG = "The learner closed the drawing tools. Explain by voice only. Do not draw until they ask to see something again."
+
+    @Volatile private var inkCache: Pair<Long, String?> = 0L to null
+    /** Looks at the real screen (Android 11+, through the accessibility service) and returns an ink colour that stands out from its average colour. */
+    private fun autoInkColor(): String? {
+        val now = System.currentTimeMillis()
+        if (now - inkCache.first < 5000) return inkCache.second
+        val svc = ReelWatcher.current() ?: return null
+        if (android.os.Build.VERSION.SDK_INT < 30 || Looper.myLooper() == Looper.getMainLooper()) return inkCache.second
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val avg = java.util.concurrent.atomic.AtomicInteger(-1)
+        try {
+            svc.takeScreenshot(android.view.Display.DEFAULT_DISPLAY, svc.mainExecutor, object : android.accessibilityservice.AccessibilityService.TakeScreenshotCallback {
+                override fun onSuccess(r: android.accessibilityservice.AccessibilityService.ScreenshotResult) {
+                    try {
+                        val hb = r.hardwareBuffer
+                        val full = android.graphics.Bitmap.wrapHardwareBuffer(hb, r.colorSpace)?.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+                        hb.close()
+                        if (full != null) {
+                            val sm = android.graphics.Bitmap.createScaledBitmap(full, 16, 32, true)
+                            var rs = 0L; var gs = 0L; var bs = 0L; var n = 0
+                            for (y in 0 until sm.height) for (x in 0 until sm.width) { val c = sm.getPixel(x, y); rs += (c shr 16) and 255; gs += (c shr 8) and 255; bs += c and 255; n++ }
+                            if (n > 0) avg.set((((rs / n).toInt()) shl 16) or (((gs / n).toInt()) shl 8) or (bs / n).toInt())
+                        }
+                    } catch (_: Throwable) { } finally { latch.countDown() }
+                }
+                override fun onFailure(code: Int) { latch.countDown() }
+            })
+        } catch (_: Throwable) { return null }
+        try { latch.await(900, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: Throwable) { }
+        val rgb = avg.get()
+        val pick = if (rgb < 0) null else pickInk(rgb)
+        inkCache = now to pick
+        return pick
+    }
+
+    /** The brand orange first; if the screen is close to it, the next colour that is far enough away from the screen's average colour. */
+    private fun pickInk(rgb: Int): String {
+        val r = (rgb shr 16) and 255; val g = (rgb shr 8) and 255; val b = rgb and 255
+        val cands = listOf("#FF7A1A", "#27D3F5", "#FFD84A", "#FFFFFF", "#FF6FB1", "#3DDC84", "#5AA9FF", "#141414")
+        fun dist(h: String): Double {
+            val cr = h.substring(1, 3).toInt(16); val cg = h.substring(3, 5).toInt(16); val cb = h.substring(5, 7).toInt(16)
+            val rm = (r + cr) / 2.0; val dr = (r - cr).toDouble(); val dg = (g - cg).toDouble(); val db = (b - cb).toDouble()
+            return Math.sqrt((2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db)   // the "redmean" colour distance
+        }
+        return cands.firstOrNull { dist(it) >= 330 } ?: cands.maxByOrNull { dist(it) }!!
+    }
+
     fun clearAll() {
+        setActive(false)
         main.post {
             try { ink?.hide() } catch (_: Throwable) {}
             try { board?.hide() } catch (_: Throwable) {}
             ink = null
             board = null
         }
+    }
+
+    private fun shapeKind(s: String): String = when (s.trim().lowercase()) {
+        "box", "rectangle", "square" -> "box"
+        "underline", "line" -> "underline"
+        "tick", "check", "checkmark", "✓", "✔" -> "tick"
+        "cross", "wrong", "x" -> "cross"
+        "highlight", "marker" -> "highlight"
+        "arrow", "pointer", "point" -> "arrow"
+        else -> "circle"
+    }
+
+    /** Runs [block] on the main thread and waits (max 2.5 s) for its real answer, so a tool never says ok when nothing opened. */
+    private fun onMainBool(block: () -> Boolean): Boolean {
+        if (Looper.myLooper() == Looper.getMainLooper()) return try { block() } catch (_: Throwable) { false }
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val res = java.util.concurrent.atomic.AtomicBoolean(false)
+        main.post { res.set(try { block() } catch (_: Throwable) { false }); latch.countDown() }
+        return try { latch.await(2500, java.util.concurrent.TimeUnit.MILLISECONDS) && res.get() } catch (_: Throwable) { false }
+    }
+
+    /** The real Accessibility switch, read from Android (the service object can be dead while the switch is still on: battery manager, swiped away). */
+    fun accessibilitySwitchOn(ctx: Context): Boolean = try {
+        val s = android.provider.Settings.Secure.getString(ctx.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+        s.contains(ctx.packageName + "/") && s.contains("ReelWatcher")
+    } catch (_: Throwable) { false }
+
+    /** True when the screen-reading service is connected; if the switch is on but Android has not connected it yet, waits up to [ms] (not on the main thread). */
+    fun awaitScreenService(ctx: Context, ms: Long = 4000): Boolean {
+        if (ReelWatcher.connected && ReelWatcher.current() != null) return true
+        if (!accessibilitySwitchOn(ctx)) return false
+        if (Looper.myLooper() == Looper.getMainLooper()) return ReelWatcher.connected
+        val end = System.currentTimeMillis() + ms
+        while (System.currentTimeMillis() < end) {
+            if (ReelWatcher.connected && ReelWatcher.current() != null) return true
+            try { Thread.sleep(200) } catch (_: InterruptedException) { break }
+        }
+        return ReelWatcher.connected && ReelWatcher.current() != null
+    }
+
+    /** The tool answer for read_screen_elements: the elements plus the screen size, or the real reason there are none. */
+    fun readScreenResult(ctx: Context): JSONObject {
+        val dm = ctx.resources.displayMetrics
+        val wDp = Math.round(dm.widthPixels / dm.density); val hDp = Math.round(dm.heightPixels / dm.density)
+        if (!awaitScreenService(ctx)) {
+            val why = if (accessibilitySwitchOn(ctx)) "Screen access is switched on but Android has not connected it yet. Ask the learner to lock the app in recents and set battery to Unrestricted."
+                else "Screen access is off. Ask the learner to open Settings > Accessibility > LearnVault and turn it on (Android 13+: first App info > menu > Allow restricted settings)."
+            return JSONObject().put("ok", false).put("error", why)
+                .put("screen", JSONObject().put("w", wDp).put("h", hDp))
+                .put("hint", "Meanwhile you can still mark things: pass x,y (0..1 of the screen) read from the shared screen image.")
+        }
+        val els = readScreenElements(ctx)
+        val out = JSONObject().put("ok", true).put("elements", els).put("count", els.length())
+            .put("screen", JSONObject().put("w", wDp).put("h", hDp))
+        if (els.length() == 0) out.put("hint", "No labelled items were found (the app may draw its own pixels). Use x,y (0..1 of the screen) read from the shared screen image.")
+        return out
     }
 
     /** Returns visible screen elements as JSONArray of {label, x, y, w, h} in dp (and normalized nx, ny). */
@@ -155,21 +267,29 @@ object ScreenExplain {
 
     private fun findBoundsDp(ctx: Context, query: String): FloatArray? {
         if (query.isBlank()) return null
-        val q = query.trim().lowercase()
+        fun clean(v: String) = v.lowercase().replace(Regex("[\\p{P}\\p{S}\\s]+"), " ").trim()
+        val q = clean(query)
+        if (q.isEmpty()) return null
+        val qWords = q.split(" ").toSet()
         val nodes = ReelWatcher.screenElements()
         val dm = ctx.resources.displayMetrics
         var best: Rect? = null
         var bestScore = 0
         for ((label, rect) in nodes) {
-            val l = label.trim().lowercase()
+            val l = clean(label)
+            if (l.isEmpty()) continue
+            val common = l.split(" ").count { it in qWords }
             val score = when {
                 l == q -> 100
                 l.startsWith(q) -> 80
                 l.contains(q) -> 60
                 q.contains(l) && l.length >= 3 -> 40
+                common > 0 && common * 2 >= qWords.size -> 20 + common
                 else -> 0
             }
-            if (score > bestScore) {
+            // on a tie the smaller box wins: the button itself, not the big row around it
+            val smaller = best?.let { rect.width().toLong() * rect.height() < it.width().toLong() * it.height() } ?: false
+            if (score > bestScore || (score > 0 && score == bestScore && smaller)) {
                 bestScore = score
                 best = rect
             }
@@ -224,11 +344,7 @@ object ScreenExplain {
                     .put(Math.round(y - h / 2f))
                     .put(Math.round(w.coerceAtLeast(36f)))
                     .put(Math.round(h.coerceAtLeast(36f))))
-                .put("kind", when (it.optString("shape", "ring").lowercase()) {
-                    "box", "rectangle" -> "box"
-                    "underline" -> "underline"
-                    else -> "circle"
-                })
+                .put("kind", shapeKind(it.optString("shape", "ring")))
                 .put("duration", it.optInt("duration", 9000))
             if (label.isNotEmpty()) mark.put("tag", label)
             if (cap.isNotEmpty()) mark.put("caption", cap.take(100))
@@ -255,16 +371,63 @@ object ScreenExplain {
             main.post { ensureInk(ctx).run("{\"op\":\"clear\"}") }
         }
         val result = explainShow(ctx, scene)
-        return JSONObject().put("ok", result.optBoolean("ok")).put("marked", marked)
+        if (!result.optBoolean("ok")) return result
+        return JSONObject().put("ok", true).put("marked", marked)
+    }
+
+    private val SENSITIVE_APP = Regex("bank|pay|upi|wallet|paisa|paytm|phonepe|packageinstaller|vending")
+    private val SENSITIVE_LABEL = Regex("(?i)\\b(pay|buy|purchase|send|transfer|delete|remove|uninstall|confirm|order|allow|reset|erase|format)\\b|भेज|हटा|मिटा|खरीद")
+
+    /** Taps, types, scrolls or goes back while doing the learner's task. Never in payment or store apps, never on risky buttons. */
+    fun tapScreen(ctx: Context, args: JSONObject): JSONObject {
+        fun no(why: String) = JSONObject().put("ok", false).put("error", why)
+        if (actStopped) return no("The learner said stop. Do not tap, type or scroll until they ask again.")
+        if (!awaitScreenService(ctx)) return no("Screen access is off, so I cannot tap.")
+        if (SENSITIVE_APP.containsMatchIn(ReelWatcher.frontPkg().lowercase())) return no("This is a sensitive app. Mark the button and let the learner tap it.")
+        // a card of ours lying over the button would swallow the tap
+        main.post { try { ink?.run("{\"op\":\"clear\"}") } catch (_: Throwable) { } }
+        fun done(): JSONObject {
+            if (Looper.myLooper() != Looper.getMainLooper()) try { Thread.sleep(900) } catch (_: InterruptedException) { }   // let the next screen open
+            return JSONObject().put("ok", true).put("next", "Call read_screen_elements and do the next step now, until the task is finished.")
+        }
+        if (args.optBoolean("back")) return if (ReelWatcher.goBack()) done() else no("Back did not work.")
+        val text = args.optString("type")
+        if (text.isNotEmpty()) return if (ReelWatcher.typeText(text)) done() else no("Tap the text box first. Passwords are never typed.")
+        val dm = ctx.resources.displayMetrics
+        val scroll = args.optString("scroll").lowercase()
+        if (scroll == "up" || scroll == "down") {
+            val x = dm.widthPixels / 2f
+            val low = dm.heightPixels * 0.72f
+            val high = dm.heightPixels * 0.32f
+            val ok = if (scroll == "down") ReelWatcher.gesture(x, low, x, high, 320) else ReelWatcher.gesture(x, high, x, low, 320)
+            return if (ok) done() else no("The scroll did not work.")
+        }
+        val target = args.optString("target").trim()
+        val found = if (target.isNotEmpty()) findBoundsDp(ctx, target) else null
+        var x = found?.get(0)?.times(dm.density) ?: args.optDouble("x", -1.0).toFloat()
+        var y = found?.get(1)?.times(dm.density) ?: args.optDouble("y", -1.0).toFloat()
+        if (found == null) {
+            if (x !in 0f..1f || y !in 0f..1f) return no("Could not find it. Read the screen elements again.")
+            x *= dm.widthPixels
+            y *= dm.heightPixels
+        }
+        val risky = ReelWatcher.screenElements().any { it.second.contains(x.toInt(), y.toInt()) && SENSITIVE_LABEL.containsMatchIn(it.first) }
+        if (risky || SENSITIVE_LABEL.containsMatchIn(target)) return no("This button can spend, send or delete. Mark it and let the learner tap it.")
+        return if (ReelWatcher.gesture(x, y, x, y, 60)) done() else no("The tap did not work. Ask the learner to switch screen access off and on once.")
     }
 
     /**
      * Shows the LearnVault Ink visual HUD (`model`, `molecule`, `graph`, `chart`, `timeline`, `map`, `geometry`, `steps`, `text`, `mark`).
      */
     fun explainShow(ctx: Context, args: JSONObject): JSONObject {
+        if (silent) return JSONObject().put("ok", false).put("error", SILENT_MSG)
         val kind = args.optString("kind", "").trim()
         val cmd = JSONObject(args.toString())
         cmd.put("op", "explain")
+        var hasWrite = false        // chalk handwriting steps play at a human pace
+        val missed = JSONArray()
+        val narr = JSONArray()      // the lines the model must speak, in the order they are drawn
+        args.optString("say").trim().take(140).let { if (it.isNotEmpty() && !cmd.has("caption")) cmd.put("caption", it) }
         val steps = args.optJSONArray("steps")
         if (steps != null) {
             val normalized = JSONArray()
@@ -272,10 +435,25 @@ object ScreenExplain {
                 val step = steps.optJSONObject(i) ?: continue
                 val card = step.optJSONObject("card")
                 val mark = step.optJSONObject("mark")
+                val say = step.optString("say").trim().take(140)
+                val write = step.optJSONObject("write")
+                if (write != null) {
+                    val w = JSONObject(write.toString())
+                    val o = JSONObject().put("write", w)
+                    if (say.isNotEmpty()) o.put("say", say)
+                    normalized.put(o); hasWrite = true
+                    val spoken = say.ifEmpty { (w.optJSONArray("lines")?.optString(0).orEmpty()).ifEmpty { w.optString("text") }.take(140) }
+                    if (spoken.isNotBlank()) narr.put(spoken)
+                    continue
+                }
                 if (card != null) {
                     val c = JSONObject(card.toString())
                     if (!c.has("kind")) c.put("kind", "text")
-                    normalized.put(JSONObject().put("card", c))
+                    val o = JSONObject().put("card", c)
+                    if (say.isNotEmpty()) o.put("say", say)
+                    normalized.put(o)
+                    val spoken = say.ifEmpty { listOf(c.optString("title"), c.optJSONArray("lines")?.optString(0).orEmpty()).filter { it.isNotBlank() }.joinToString(": ").take(140) }
+                    if (spoken.isNotBlank()) narr.put(spoken)
                     continue
                 }
                 if (mark != null) {
@@ -308,31 +486,47 @@ object ScreenExplain {
                         }
                     }
                     val shape = m.optString("shape", m.optString("kind", "circle"))
-                    m.put("kind", when (shape.lowercase()) {
-                        "box", "rectangle" -> "box"
-                        "underline" -> "underline"
-                        else -> "circle"
-                    })
+                    m.put("kind", shapeKind(shape))
                     if (m.optString("tag").isBlank() && m.optString("label").isNotBlank()) m.put("tag", m.optString("label").take(28))
-                    normalized.put(JSONObject().put("mark", m))
+                    val placed = m.optJSONArray("rect")
+                    if (placed == null) missed.put(target.ifEmpty { m.optString("tag") })
+                    val o = JSONObject().put("mark", m)
+                    if (say.isNotEmpty()) o.put("say", say)
+                    normalized.put(o)
+                    val spoken = say.ifEmpty { listOf(m.optString("tag"), m.optString("caption")).filter { it.isNotBlank() }.joinToString(": ").take(140) }
+                    if (spoken.isNotBlank()) narr.put(spoken)
                     continue
                 }
                 val caption = step.optString("caption").trim()
                 if (caption.isNotBlank()) normalized.put(JSONObject().put("caption", caption.take(100)))
+                else if (say.isNotEmpty()) { normalized.put(JSONObject().put("caption", say)); narr.put(say) }
             }
             cmd.put("steps", normalized)
-            cmd.put("fast", true)
+            cmd.put("fast", !hasWrite && !cmd.has("board"))
             cmd.put("settle", false)
+            if (!cmd.has("hold")) cmd.put("hold", if (hasWrite || cmd.has("board")) 90 else 20)
         } else if (kind.isNotEmpty()) {
             if (!cmd.has("kind")) cmd.put("kind", kind)
         }
         val ok = ReelWatcher.connected || android.os.Build.VERSION.SDK_INT < 23 || android.provider.Settings.canDrawOverlays(ctx)
         if (!ok) return JSONObject().put("ok", false).put("error", "Overlay or Accessibility permission is required.")
-        main.post {
-            ensureInk(ctx).run(cmd.toString())
+        // the ink colour follows the screen: never green marks on a green wallpaper (the model may also pass color itself)
+        if (!cmd.has("color") && !cmd.has("board")) autoInkColor()?.let { cmd.put("color", it) }
+        val shown = onMainBool { ensureInk(ctx).run(cmd.toString()) }
+        if (shown) setActive(true)
+        if (!shown) return JSONObject().put("ok", false).put("error", "The overlay could not open. Allow Display over other apps for LearnVault, or switch on LearnVault screen access in Accessibility. Tell the learner in one short sentence.")
+        if (narr.length() == 0) {
+            val one = args.optString("say").trim().ifEmpty { args.optString("title").trim() }
+            if (one.isNotEmpty()) narr.put(one.take(140))
         }
-        return JSONObject().put("ok", true).put("kind", kind.ifEmpty { "text" })
+        var instruction = "The drawing is playing on the screen NOW. Speak the narrate lines in this order, one short sentence each, in the learner's language, while it draws. Do not stay silent and do not read out tool details."
+        val out = JSONObject().put("ok", true).put("kind", kind.ifEmpty { "text" }).put("narrate", narr).put("instruction", instruction)
+        if (missed.length() > 0) out.put("not_marked", missed).put("hint", "These could not be placed, so do not claim you marked them. Call read_screen_elements again or pass x,y (0..1) from the screen image.")
+        return out
     }
+
+    /** True once the learner says stop: no more taps until they ask for something again. */
+    @Volatile var actStopped = false
 
     /**
      * Opens the LearnVault 68% bottom-sheet Draw Board (`board.html`) for interactive cards, diagrams, charts, or quizzes.

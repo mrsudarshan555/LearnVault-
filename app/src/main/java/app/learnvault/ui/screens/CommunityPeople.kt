@@ -112,7 +112,7 @@ fun NotifsSheet(onDismiss: () -> Unit, onOpenUser: (String) -> Unit, onOpenChat:
     LvSheet(onDismiss = onDismiss) {
         BasicText("Notifications", style = LvType.title.copy(fontSize = 22.sp, color = c.ink))
         Column(modifier = Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(top = 8.dp)) {
-            if (loading) BasicText("Loading…", style = LvType.small.copy(color = c.grey))
+            if (loading) Unit
             else if (failed) BasicText("Could not load", style = LvType.small.copy(color = c.grey))
             else if (threads.isEmpty() && notifs.isEmpty()) {
                 BasicText("Nothing yet. Messages, likes, comments and new followers show up here.", style = LvType.small.copy(color = c.grey))
@@ -203,7 +203,7 @@ fun ChatSheet(uid: String, onDismiss: () -> Unit, onOpenUser: (String) -> Unit) 
             BasicText(name.ifEmpty { "Chat" }, style = LvType.title.copy(fontSize = 22.sp, color = c.ink), modifier = Modifier.lvClick(onClick = { onOpenUser(uid) }))
         }
         Column(modifier = Modifier.heightIn(max = 330.dp).verticalScroll(scroll).padding(top = 8.dp)) {
-            if (loading) BasicText("Loading…", style = LvType.small.copy(color = c.grey))
+            if (loading) Unit
             else if (failed) BasicText("Could not open this chat", style = LvType.small.copy(color = c.grey))
             else if (msgs.isEmpty()) BasicText("Say hello 👋", style = LvType.small.copy(color = c.grey))
             for (m in msgs) {
@@ -318,7 +318,7 @@ fun ProfileSheet(uid: String, myUid: String, onDismiss: () -> Unit, onOpenUser: 
     LvSheet(onDismiss = onDismiss) {
         Column(modifier = Modifier.heightIn(max = 600.dp).verticalScroll(rememberScrollState())) {
             if (u == null) {
-                BasicText(if (userFailed) "Could not load this profile." else "Loading…", style = LvType.small.copy(color = c.grey))
+                if (userFailed) BasicText("Could not load this profile.", style = LvType.small.copy(color = c.grey))
                 if (userFailed) { Spacer(Modifier.height(8.dp)); LvChip("Retry", onClick = { retry++ }) }
             } else {
                 val mine = u.optBoolean("mine") || (myUid.isNotEmpty() && u.optString("uid") == myUid)
@@ -377,7 +377,7 @@ fun ProfileSheet(uid: String, myUid: String, onDismiss: () -> Unit, onOpenUser: 
                     else if (listFailed) {
                         BasicText("Could not load.", style = LvType.small.copy(color = c.grey))
                         Spacer(Modifier.height(6.dp)); LvChip("Retry", onClick = { more++ })
-                    } else if (listBusy && items.isEmpty()) BasicText("Loading…", style = LvType.small.copy(color = c.grey))
+                    } else if (listBusy && items.isEmpty()) Unit
                     else if (items.isEmpty()) {
                         BasicText(
                             when (tab) { "posts" -> "No posts yet."; "replies" -> "No replies yet."; "media" -> "No media posts yet."; else -> "Nothing saved yet." },
@@ -468,7 +468,7 @@ private fun FollowListSheet(kind: String, uid: String, onDismiss: () -> Unit, on
     LvSheet(onDismiss = onDismiss) {
         BasicText(if (kind == "followers") "Followers" else "Following", style = LvType.title.copy(fontSize = 22.sp, color = c.ink))
         Column(modifier = Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (loading) BasicText("Loading…", style = LvType.small.copy(color = c.grey))
+            if (loading) Unit
             else if (failed) BasicText("Could not load", style = LvType.small.copy(color = c.grey))
             else if (priv) BasicText("This profile is private.", style = LvType.small.copy(color = c.grey))
             else if (users.isEmpty()) BasicText(if (kind == "followers") "No followers yet." else "Not following anyone yet.", style = LvType.small.copy(color = c.grey))

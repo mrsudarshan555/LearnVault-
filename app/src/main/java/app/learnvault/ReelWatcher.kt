@@ -80,12 +80,13 @@ class ReelWatcher : AccessibilityService() {
             gatePolling = false
             try {
                 val me = this@ReelWatcher
-                if (!screenOn || !FocusGuard.active(me)) { bubbleClose(); return }
+                if (!screenOn || !FocusGuard.active(me)) { bubbleClose(); grayHide(); return }
+                if (FocusGuard.gray(me)) grayShow() else grayHide()
                 Heartbeat.beat(me)
                 bubbleShow()
                 multiCheck()
                 if (!(FocusGuard.webList(me) || FocusGuard.social(me) || FocusGuard.ytList(me) || FocusGuard.yhome(me) ||
-                        FocusGuard.adult(me) || StudyAllow.hasBlockedChannels(me))) { gateEnsurePoll(); return }
+                        FocusGuard.adult(me) || StudyAllow.hasBlockedChannels(me) || FocusGuard.groupSites(me))) { gateEnsurePoll(); return }
                 val root = rootInActiveWindow
                 val pk = root?.packageName?.toString() ?: ""
                 if (root != null && (BrowserGuard.isBrowser(pk) || SocialGuard.isSocial(pk))) focusGate(pk, root)
@@ -155,6 +156,29 @@ class ReelWatcher : AccessibilityService() {
             wm.addView(tv, lp)
             bubbleView = tv
         } catch (e: Throwable) { bubbleView = null }
+    }
+
+    // ---- grayscale while focusing (Curbox's overlay way: a see-through gray layer fades the colours) ----
+    private var grayView: View? = null
+    private fun grayShow() {
+        if (grayView != null) return
+        try {
+            val v = View(this).apply { setBackgroundColor(Color.argb(150, 128, 128, 128)) }
+            val lp = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT
+            )
+            (getSystemService(Context.WINDOW_SERVICE) as WindowManager).addView(v, lp)
+            grayView = v
+        } catch (e: Throwable) { grayView = null }
+    }
+    private fun grayHide() {
+        val v = grayView ?: return
+        grayView = null
+        try { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(v) } catch (e: Throwable) { }
     }
 
     private fun bubbleClose() {
@@ -329,8 +353,9 @@ class ReelWatcher : AccessibilityService() {
         burst(900, 2500)
     }
 
-    override fun onInterrupt() { leave(); mindfulClose() }
+    override fun onInterrupt() { leave(); mindfulClose(); grayHide() }
     override fun onDestroy() {
+        grayHide()
         connected = false
         if (instance === this) instance = null
         ScreenExplain.onServiceDown()
@@ -460,7 +485,7 @@ class ReelWatcher : AccessibilityService() {
     private fun focusGate(p: String, root: AccessibilityNodeInfo?): Boolean {
         if (p.isEmpty() || p == packageName || p == "com.android.systemui") return false
         if (!FocusGuard.active(this)) { gateClose(); return false }
-        val web = (FocusGuard.webList(this) || FocusGuard.social(this) || FocusGuard.adult(this)) && BrowserGuard.isBrowser(p)
+        val web = (FocusGuard.webList(this) || FocusGuard.social(this) || FocusGuard.adult(this) || FocusGuard.groupSites(this)) && BrowserGuard.isBrowser(p)
         val soc = FocusGuard.social(this) && SocialGuard.isSocial(p)
         val yt = p == SocialGuard.YT && (FocusGuard.ytList(this) || FocusGuard.yhome(this) || StudyAllow.hasBlockedChannels(this))
         if (!web && !soc && !yt) { gateClose(); return false }
@@ -1353,6 +1378,23 @@ class ReelWatcher : AccessibilityService() {
         val BAD_HOSTS = listOf("youtube.com", "youtu.be", "instagram.com", "tiktok.com", "facebook.com", "fb.watch")
         /** The app that is on screen right now, or "" when the accessibility service is off or the window cannot be read. Used by the quick lock. */
         fun current(): ReelWatcher? = instance
+        fun goBack(): Boolean = try { instance?.performGlobalAction(GLOBAL_ACTION_BACK) == true } catch (_: Throwable) { false }
+        /** Puts text into the focused box. Password boxes are left alone. */
+        fun typeText(text: String): Boolean = try {
+            val n = instance?.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            if (n == null || n.isPassword) false else n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,
+                android.os.Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) })
+        } catch (_: Throwable) { false }
+        /** One finger stroke for the AI (a tap when start == end). Screen px; needs Android 7+. */
+        fun gesture(x1: Float, y1: Float, x2: Float, y2: Float, ms: Long): Boolean {
+            val s = instance ?: return false
+            if (android.os.Build.VERSION.SDK_INT < 24) return false
+            return try {
+                val path = android.graphics.Path().apply { moveTo(x1, y1); if (x1 != x2 || y1 != y2) lineTo(x2, y2) }
+                val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, ms)
+                s.dispatchGesture(android.accessibilityservice.GestureDescription.Builder().addStroke(stroke).build(), null, null)
+            } catch (_: Throwable) { false }
+        }
         fun frontPkg(): String = try { instance?.rootInActiveWindow?.packageName?.toString() ?: "" } catch (e: Throwable) { "" }
         /** Visible on-screen node labels and bounds (in screen px) for fast multi-item screen marking. */
         fun screenElements(): List<Pair<String, Rect>> {
@@ -1361,7 +1403,7 @@ class ReelWatcher : AccessibilityService() {
             val q = ArrayDeque<AccessibilityNodeInfo>()
             q.add(root)
             var visited = 0
-            while (q.isNotEmpty() && visited < 180) {
+            while (q.isNotEmpty() && visited < 700) {
                 val n = q.removeFirst()
                 visited++
                 try {

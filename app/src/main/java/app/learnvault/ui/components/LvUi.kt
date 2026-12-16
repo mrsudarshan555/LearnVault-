@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.getValue
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,6 +54,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.DialogProperties
 import app.learnvault.R
 import app.learnvault.Shots
@@ -234,7 +237,8 @@ fun LvInput(
     minHeight: Dp = 50.dp,
     maxLines: Int = if (singleLine) 1 else 30,
     style: TextStyle = LvType.body.copy(fontSize = 15.sp),
-    number: Boolean = false
+    number: Boolean = false,
+    leadingIcon: String? = null
 ) {
     val c = LvTheme.colors
     val shape = RoundedCornerShape(20.dp)
@@ -256,10 +260,26 @@ fun LvInput(
                     .border(1.dp, c.line, shape)
                     .padding(horizontal = 16.dp, vertical = 16.dp)
             ) {
-                if (value.isEmpty() && placeholder.isNotEmpty()) {
-                    BasicText(placeholder, style = style.copy(color = c.grey))
+                if (leadingIcon == null) {
+                    if (value.isEmpty() && placeholder.isNotEmpty()) {
+                        BasicText(placeholder, style = style.copy(color = c.grey))
+                    }
+                    inner()
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        LvIcon(leadingIcon, size = 18.dp, tint = c.grey, contentDescription = null)
+                        Box(Modifier.weight(1f)) {
+                            if (value.isEmpty() && placeholder.isNotEmpty()) {
+                                BasicText(placeholder, style = style.copy(color = c.grey))
+                            }
+                            inner()
+                        }
+                    }
                 }
-                inner()
             }
         }
     )
@@ -452,7 +472,19 @@ fun LvPlatformIcon(platform: String, size: Dp = 44.dp) {
 fun LvSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val c = LvTheme.colors
     LvBlurWhile(true)
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            window?.let {
+                it.setDimAmount(0f)
+                it.statusBarColor = android.graphics.Color.TRANSPARENT
+                it.navigationBarColor = android.graphics.Color.TRANSPARENT
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    it.isStatusBarContrastEnforced = false
+                    it.isNavigationBarContrastEnforced = false
+                }
+            }
+        }
         val noInteraction = remember { MutableInteractionSource() }
         Box(
             modifier = Modifier
@@ -465,9 +497,10 @@ fun LvSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) 
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 430.dp)
-                    .background(c.base, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                    .clickable(interactionSource = noInteraction, indication = null) {}
                     .navigationBarsPadding()
+                    .background(c.card, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                    .border(1.dp, c.line, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                    .clickable(interactionSource = noInteraction, indication = null) {}
                     .padding(16.dp),
                 content = content
             )

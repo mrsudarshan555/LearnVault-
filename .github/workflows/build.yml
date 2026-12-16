@@ -1,17 +1,13 @@
 
 name: Build APK
 on: { push: { branches: [main] }, workflow_dispatch: {} }
+# v4.147: checks, unit tests and the APK run side by side (they used to wait for each other).
+# The release is published only when all three pass, so nothing is skipped.
 jobs:
-  build:
+  checks:
     runs-on: ubuntu-latest
-    permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
-      - uses: gradle/actions/setup-gradle@v3
-        with: { gradle-version: 8.11.1 }
-
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
 
@@ -36,6 +32,42 @@ jobs:
           node tests/golden/gen_golden.mjs
           git diff --exit-code -- tests/golden || (echo "golden files changed: commit the new tests/golden/*.json" && exit 1)
 
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v3
+        with: { gradle-version: 8.11.1 }
+
+      - name: Golden files are fresh (made by the old JS)
+        continue-on-error: true
+        run: |
+          node tests/golden/gen_golden.mjs
+          git diff --exit-code -- tests/golden || (echo "golden files changed: commit the new tests/golden/*.json" && exit 1)
+
+      - name: Get Instrument Serif (the heading and name font of the old page)
+        run: |
+          mkdir -p app/src/main/assets/fonts
+          if [ ! -s app/src/main/assets/fonts/InstrumentSerif-Regular.ttf ]; then
+            curl -fsSL -o app/src/main/assets/fonts/InstrumentSerif-Regular.ttf \
+              https://github.com/google/fonts/raw/main/ofl/instrumentserif/InstrumentSerif-Regular.ttf \
+              || { echo "font download failed - the app falls back to Noto Serif"; rm -f app/src/main/assets/fonts/InstrumentSerif-Regular.ttf; }
+          fi
+
+      - name: Kotlin unit tests (SRS, streak, tags, state)
+        run: gradle testDebugUnitTest --no-daemon
+
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v3
+        with: { gradle-version: 8.11.1 }
+
       - name: Verify Community API source is present
         run: |
           test -s app/src/main/kotlin/app/learnvault/data/CommunityApi.kt
@@ -51,9 +83,6 @@ jobs:
               || { echo "font download failed - the app falls back to Noto Serif"; rm -f app/src/main/assets/fonts/InstrumentSerif-Regular.ttf; }
           fi
 
-      - name: Kotlin unit tests (SRS, streak, tags, state)
-        run: gradle testDebugUnitTest --no-daemon
-
       - name: Decode keystore (optional)
         env:
           KS: ${{ secrets.KEYSTORE_BASE64 }}
@@ -67,7 +96,7 @@ jobs:
           fi
 
       - name: Build release APK
-        run: gradle assembleRelease
+        run: gradle assembleRelease --build-cache --parallel
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/release.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -95,6 +124,22 @@ jobs:
           name: LearnVault-signed-apk
           path: app/build/outputs/apk/release/*.apk
 
+      - uses: actions/cache/save@v4
+        with:
+          path: app/build/outputs/apk/release/*.apk
+          key: apk-${{ github.run_id }}
+
+  release:
+    needs: [checks, unit, apk]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: app/build/outputs/apk/release/*.apk
+          key: apk-${{ github.run_id }}
+          fail-on-cache-miss: true
       - name: Publish Release for the download page
         env:
           GH_TOKEN: ${{ github.token }}

@@ -109,7 +109,7 @@ fun ProjectsView(myUid: String, onOpenUser: (String) -> Unit, onChat: (String) -
         LvChip("+ New project", on = true, onClick = { showNew = true })
         LvChip(if (mineOnly) "All projects" else "My projects", onClick = { mineOnly = !mineOnly })
     }
-    if (loading && list.isEmpty()) Note("Loading…")
+    if (loading && list.isEmpty()) Unit
     else if (failed) { Note("Could not load."); Spacer(Modifier.height(8.dp)); LvChip("Retry", onClick = { reload++ }) }
     else if (list.isEmpty()) Note("No projects yet. Add yours.")
     else for (p in list) key(p.optString("id")) {
@@ -160,7 +160,7 @@ private fun ProjectSheet(id: String, onDismiss: () -> Unit, onOpenUser: (String)
         Column(modifier = Modifier.heightIn(max = 600.dp).verticalScroll(rememberScrollState())) {
             val q = p
             if (q == null) {
-                BasicText(if (failed) "Could not open this project" else "Loading…", style = LvType.small.copy(color = c.grey))
+                if (failed) BasicText("Could not open this project", style = LvType.small.copy(color = c.grey))
             } else {
                 val mine = q.optBoolean("mine")
                 BasicText(q.optString("title"), style = LvType.title.copy(fontSize = 22.sp, color = c.ink))
@@ -341,7 +341,7 @@ fun ChampionsView(myUid: String, onOpenUser: (String) -> Unit) {
     }
 
     val d = data
-    if (d == null) { Note(if (failed) "Could not load." else "Loading…"); if (failed) { Spacer(Modifier.height(8.dp)); LvChip("Retry", onClick = { reload++ }) }; return }
+    if (d == null) { if (failed) { Note("Could not load."); Spacer(Modifier.height(8.dp)); LvChip("Retry", onClick = { reload++ }) }; return }
     val cats = ArrayList<String>()
     d.optJSONArray("cats")?.let { for (i in 0 until it.length()) cats.add(it.optString(i)) }
     val sel = if (cats.contains(cat)) cat else (cats.firstOrNull() ?: "")
@@ -431,7 +431,7 @@ private fun EnterChampSheet(myUid: String, cat: String, onDismiss: () -> Unit, o
     LvSheet(onDismiss = onDismiss) {
         BasicText("Enter $cat", style = LvType.title.copy(fontSize = 22.sp, color = c.ink))
         Column(modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (loading) BasicText("Loading your projects…", style = LvType.small.copy(color = c.grey))
+            if (loading) Unit
             else if (failed) BasicText("Could not load", style = LvType.small.copy(color = c.grey))
             else if (projects.isEmpty()) BasicText("You need a project first. Add one in the Projects tab.", style = LvType.small.copy(color = c.grey))
             else {
@@ -485,7 +485,7 @@ fun ToolsView() {
     Spacer(Modifier.height(8.dp))
     LvChip("+ Add a tool", on = true, onClick = { showNew = true })
 
-    if (loading && list.isEmpty()) Note("Loading…")
+    if (loading && list.isEmpty()) Unit
     else if (failed) { Note("Could not load."); Spacer(Modifier.height(8.dp)); LvChip("Retry", onClick = { reload++ }) }
     else if (list.isEmpty()) Note("No tools here yet. Add the first one.")
     else for (t in list) key(t.optString("id")) {

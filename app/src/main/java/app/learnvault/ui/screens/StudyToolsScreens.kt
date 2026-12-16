@@ -443,7 +443,7 @@ fun ChatSearchScreen(onBack: () -> Unit) {
     }
     LvScreen {
         LvTopBar(title = "Find in chat", onBack = onBack, serif = true)
-        LvInput(q, { q = it }, placeholder = "Search your chats")
+        LvInput(q, { q = it }, placeholder = "Search your chats", leadingIcon = "search")
         Spacer(Modifier.height(12.dp))
         if (q.isBlank()) BasicText("Type a word to search every saved chat.", style = LvType.small.copy(color = c.grey))
         else if (hits.isEmpty()) BasicText("Nothing matched '$q'.", style = LvType.small.copy(color = c.grey))

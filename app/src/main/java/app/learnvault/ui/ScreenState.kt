@@ -11,6 +11,8 @@ import androidx.compose.runtime.setValue
 object ScreenState {
     /** v4.145: a job from outside the app (widget, notification): "ask", "notes", "focus", "focusgo", "dsum", "link". LvApp runs it once and clears it. */
     var launch: String by mutableStateOf("")
+    /** v4.146: the text another app shared to LearnVault (YouTube / Instagram "Share", or text selected > LearnVault). HomeScreen turns it into the add-link sheet. */
+    var shareText: String = ""
 
     /** Item page: the open item id. */
     var curId: String = ""

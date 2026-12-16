@@ -240,7 +240,7 @@ class InkOverlay(
                 for (p in list) send(p)
             }
             "hits" -> setHits(try { JSONObject(json).optJSONArray("rects") } catch (_: Exception) { null })
-            "empty" -> hide()
+            "empty" -> { ScreenExplain.setActive(false); hide() }
         }
     }
 

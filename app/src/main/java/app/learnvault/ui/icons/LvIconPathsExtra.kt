@@ -2,6 +2,9 @@ package app.learnvault.ui.icons
 
 // Icons of the Community page (ICN table of community2.js). Hand-kept, NOT generated, so tools/gen_lv_icons.py cannot overwrite them.
 internal val LV_ICON_PATHS_EXTRA: Map<String, List<Pair<String, Boolean>>> = mapOf(
+    "speaker" to listOf("M3 9v6h4l5 4V5L7 9z" to false, "M16 9a5 5 0 0 1 0 6M18.5 6a9 9 0 0 1 0 12" to false),
+    "thumb_up" to listOf("M7 10v11H4V10zM7 10l5-7a2 2 0 0 1 2 2v4h4a2 2 0 0 1 2 2l-1.5 8a2 2 0 0 1-2 2H7" to false),
+    "thumb_down" to listOf("M7 14V3H4v11zM7 14l5 7a2 2 0 0 0 2-2v-4h4a2 2 0 0 0 2-2l-1.5-8a2 2 0 0 0-2-2H7" to false),
     "c_bell" to listOf("M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" to false, "M10 21h4" to false),
     "c_user" to listOf("M16 8a4 4 0 1 0 -8 0a4 4 0 1 0 8 0z" to false, "M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8" to false),
     "c_users" to listOf("M15.2 8a3.2 3.2 0 1 0 -6.4 0a3.2 3.2 0 1 0 6.4 0z" to false, "M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" to false, "M16 5.5a3 3 0 0 1 0 5.6M18 14.3c1.8.8 3 2.6 3 4.7" to false),

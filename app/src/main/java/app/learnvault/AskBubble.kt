@@ -143,7 +143,7 @@ class AskBubbleService : Service() {
     private var closing = false
     private var state = "connecting"
     private var greeted = false
-    private var explainBtn: FrameLayout? = null
+    private var explainBtn: View? = null
     private var explainLp: WindowManager.LayoutParams? = null
 
     private fun dp(v: Int) = (v * density + 0.5f).toInt()
@@ -255,14 +255,23 @@ class AskBubbleService : Service() {
                 chatUser(text)
                 val t = text.lowercase()
                 val hideVisual = t.contains("मत दिखाओ") || t.contains("ऐसा मत") ||
-                    t.contains("हटा दो") || t.contains("बंद करो") || t.contains("नहीं दिखाना") ||
+                    t.contains("हटा दो") || t.trim().trimEnd('.', '!', '।') in setOf("बंद करो", "इसे बंद करो", "ये बंद करो") || t.contains("नहीं दिखाना") ||
                     t.contains("दिखना बंद") || t.contains("कोई visual") || t.contains("no visual") ||
-                    t.contains("not now") || t.contains("बस") || t.contains("रुको") ||
+                    t.contains("not now") || t.trim().trimEnd('.', '!', '।') in setOf("बस", "रुको", "बस करो", "bas", "ruko") ||
                     t.contains("don't show") || t.contains("do not show") ||
                     t.contains("hide the visual") || t.contains("hide visuals") ||
                     t.contains("clear screen") || t.contains("stop drawing") ||
                     t.contains("stop showing") || t.contains("remove the overlay")
+                val wantsVisual = !hideVisual && listOf("dikha", "dikhao", "samjha", "समझा", "दिखा", "explain", "show me", "mark", "draw", "board", "likho", "लिखो", "screen dekho", "स्क्रीन देख", "kya dikh", "क्या दिख", "padhao", "पढ़ा", "what is", "what are", "kya hota", "क्या होता", "क्या है").any { t.contains(it) }
+                if (wantsVisual) ScreenExplain.silent = false
+                // the task keeps running until the learner says stop; a tap on the screen never stops or pauses it
+                val said = t.trim().trimEnd('.', '!', '।', '?')
+                val stopWord = said in setOf("बस", "रुको", "बस करो", "बंद करो", "bas", "ruko", "stop") ||
+                    (said.split(" ").size <= 4 && listOf("रुको", "रुक जा", "ruk ja", "ruk jao", "stop", "मत करो", "mat karo").any { said.contains(it) })
+                if (stopWord) ScreenExplain.actStopped = true
+                else if (listOf("करो", "कर दो", "खोलो", "चालू", "आगे", "karo", "kar do", "kholo", "open", "continue", "start").any { said.contains(it) }) ScreenExplain.actStopped = false
                 if (hideVisual) {
+                    ScreenExplain.silent = true
                     ScreenExplain.clearAll()
                     try { live?.sendText("The learner explicitly asked to stop and hide screen visuals. Clear all marks, cards and overlays now. Do not show another visual unless they ask again.") } catch (_: Throwable) { }
                 }
@@ -540,32 +549,22 @@ class AskBubbleService : Service() {
         }
     }
 
+    // v4.148: the pen button is a round icon like the mic. It shows ONLY while the AI has something drawn on the screen; a tap closes
+    // the drawing and the AI explains by voice only (until the learner asks to see something again).
     private fun attachExplainButton() {
-        val size = dp(48)
-        val btn = FrameLayout(this)
-        btn.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(14).toFloat()
-            setColor(Color.parseColor("#F7F6F4"))
-            setStroke(dp(1), Color.parseColor("#66FF7A1A"))
-        }
-        val img = ImageView(this)
-        img.setImageResource(R.drawable.ai_assistant_icon)
-        img.scaleType = ImageView.ScaleType.FIT_CENTER
-        img.setPadding(dp(9), dp(9), dp(9), dp(9))
-        btn.addView(img, FrameLayout.LayoutParams(-1, -1))
-        btn.elevation = dp(6).toFloat()
-        btn.alpha = 0.96f
-        btn.contentDescription = "Explain what is on this screen"
-        btn.setOnClickListener {
-            if (state != "live") {
-                Toast.makeText(applicationContext, "Start Live, then tap this button", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
+        val size = dp(44)
+        val btn = iconBtn(R.drawable.ov_pen, 44, ORANGE) {
+            if (ScreenExplain.visualsActive.value) {
+                ScreenExplain.clearAll()
+                ScreenExplain.silent = true
+                ScreenExplain.actStopped = true
+                try { live?.sendText("The learner tapped the pen button and closed the drawing. From now on only explain by voice. Do not call explain_show or mark_screen until they ask to see something again.") } catch (_: Throwable) { }
+                updateExplainButton()
             }
-            hideOpts()
-            live?.sendText("Please explain every visible icon and control on the current screen, one item at a time. Read the visible labels first, put them in exact screen order, mark each exact label, show one short explanation card, then immediately continue to the next item. Do not invent or touch anything. If visual output is not wanted, do not show it.")
-            setPhase("thinking")
         }
+        btn.elevation = dp(6).toFloat()
+        btn.contentDescription = "Close the drawing and just talk"
+        ScreenExplain.onVisuals = { main.post { updateExplainButton() } }
         val lp = WindowManager.LayoutParams(size, size, type(), flags() or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, PixelFormat.TRANSLUCENT)
         lp.gravity = Gravity.TOP or Gravity.START
         lp.x = screenW - size - dp(16)
@@ -581,7 +580,7 @@ class AskBubbleService : Service() {
 
     private fun updateExplainButton() {
         val b = explainBtn ?: return
-        val show = state == "live" && !appFront && !closing
+        val show = state == "live" && !appFront && !closing && ScreenExplain.visualsActive.value
         b.visibility = if (show) View.VISIBLE else View.GONE
     }
 
@@ -915,6 +914,7 @@ class AskBubbleService : Service() {
 
     private fun caption(model: Boolean) {
         if (typeWin != null) return
+        if (ScreenExplain.visualsActive.value) { hideCaps(); return }   // while the AI draws, the live transcript at the bottom stays away
         val raw = (if (model) modelBuf else userBuf).toString().trim()
         if (raw.isEmpty()) return
         main.removeCallbacks(capsHider)
@@ -1152,6 +1152,7 @@ class AskBubbleService : Service() {
         screenFeed = null
         removeWin(explainBtn)
         explainBtn = null
+        ScreenExplain.onVisuals = null
         val b = bubble
         bubble = null
         try { if (b != null && b.isAttachedToWindow) wm?.removeViewImmediate(b) } catch (_: Exception) { }

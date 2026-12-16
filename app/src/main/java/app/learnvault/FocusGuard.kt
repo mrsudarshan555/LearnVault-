@@ -69,6 +69,7 @@ object FocusGuard {
     fun active(ctx: Context): Boolean = isOn(read(ctx), System.currentTimeMillis())
     fun homeOn(ctx: Context): Boolean = read(ctx).let { isOn(it, System.currentTimeMillis()) && it.optBoolean("home", false) }
     fun qsOn(ctx: Context): Boolean = read(ctx).let { isOn(it, System.currentTimeMillis()) && it.optBoolean("qs", false) }
+    fun gray(ctx: Context): Boolean = read(ctx).let { isOn(it, System.currentTimeMillis()) && it.optBoolean("gray", false) }
     fun yt(ctx: Context): Boolean = read(ctx).let { isOn(it, System.currentTimeMillis()) && it.optBoolean("yt", false) }
 
     /** YouTube: सिर्फ़ चुने हुए channels (StudyAllow की सूची). सूची ख़ाली हो तो नियम बेअसर. */
@@ -155,6 +156,20 @@ object FocusGuard {
     fun studyApps(ctx: Context): Set<String> = fresh(ctx).let { if (it.optBoolean("on", false) && it.optBoolean("study", false)) allowSet(it) else emptySet() }
 
     /** The reason this app must be sent back to LearnVault right now, or null. */
+    private fun strSet(o: JSONObject, k: String): Set<String> {
+        val a = o.optJSONArray(k) ?: return emptySet()
+        return (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() }.toSet()
+    }
+    /** Websites of the chosen Allow group / Block group (only while the session runs). */
+    fun groupAllowedSites(ctx: Context): Set<String> = read(ctx).let { if (isOn(it, System.currentTimeMillis())) strSet(it, "gsa") else emptySet() }
+    fun groupBlockedSites(ctx: Context): Set<String> = read(ctx).let { if (isOn(it, System.currentTimeMillis())) strSet(it, "gsb") else emptySet() }
+    fun groupSites(ctx: Context): Boolean = groupAllowedSites(ctx).isNotEmpty() || groupBlockedSites(ctx).isNotEmpty()
+
+    private fun gblSet(o: JSONObject): Set<String> {
+        val a = o.optJSONArray("gbl") ?: return emptySet()
+        return (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() }.toSet()
+    }
+
     fun check(ctx: Context, pkg: String): String? {
         if (pkg.isEmpty() || pkg == ctx.packageName) return null
         val o = read(ctx)
@@ -163,7 +178,7 @@ object FocusGuard {
             // Study mode: only the study apps (and the phone's own essentials) stay open. A study app is open even if it is also in the blocked list.
             if (pkg in allowSet(o)) return null
             if (pkg in AppLock.chosen(ctx) || pkg in launchable(ctx)) return "not a study app"
-        } else if (pkg in AppLock.chosen(ctx)) return "blocked app"      // the apps picked under "Blocked apps" are closed for the whole session
+        } else if (pkg in AppLock.chosen(ctx) || pkg in gblSet(o)) return "blocked app"      // the apps picked under "Blocked apps" are closed for the whole session
         if (o.optBoolean("home", false) && pkg in homePkgs(ctx)) return "home screen"
         return null
     }
@@ -175,7 +190,7 @@ object FocusGuard {
         val strict = o.optBoolean("strict")
         if ((o.optBoolean("yt") || o.optBoolean("ytlist") || o.optBoolean("weblist") || o.optBoolean("social") ||
                 o.optBoolean("yhome") || o.optBoolean("multi") || o.optBoolean("adult") || StudyAllow.hasBlockedChannels(ctx) ||
-                o.optBoolean("study") || o.optBoolean("home") || o.optBoolean("qs") || strict) &&
+                o.optBoolean("gray") || o.optBoolean("study") || (o.optJSONArray("gbl")?.length() ?: 0) > 0 || (o.optJSONArray("gsa")?.length() ?: 0) > 0 || (o.optJSONArray("gsb")?.length() ?: 0) > 0 || o.optBoolean("home") || o.optBoolean("qs") || strict || AppLock.chosen(ctx).isNotEmpty()) &&
             !StudyLock.isAccessibilityOn(ctx)) out.put("accessibility")
         if (o.optBoolean("notif") && !dndGranted(ctx)) out.put("dnd")
         return out
@@ -203,6 +218,8 @@ object FocusGuard {
             .put("yhome", n.optBoolean("yhome")).put("multi", n.optBoolean("multi")).put("adult", n.optBoolean("adult"))
             .put("social", n.optBoolean("social")).put("fc", n.optBoolean("fc", true))
             .put("study", n.optBoolean("study") && (n.optJSONArray("allow")?.length() ?: 0) > 0).put("allow", n.optJSONArray("allow") ?: JSONArray())
+            .put("gbl", n.optJSONArray("gbl") ?: JSONArray()).put("gray", n.optBoolean("gray"))
+            .put("gsa", n.optJSONArray("gsa") ?: JSONArray()).put("gsb", n.optJSONArray("gsb") ?: JSONArray())
         write(app, o)
         if (o.optBoolean("notif")) dnd(app, true)
         schedule(app, until)
@@ -264,6 +281,7 @@ object FocusGuard {
     /** After a restart: end an old session, or set the end alarm again. */
     fun onBoot(ctx: Context) {
         val app = ctx.applicationContext
+        try { FocusService.resumeIfRunning(app) } catch (e: Throwable) { }
         val o = fresh(app)
         if (!o.optBoolean("on", false)) return
         if (due(o, System.currentTimeMillis())) stop(app) else schedule(app, o.optLong("until", 0L))

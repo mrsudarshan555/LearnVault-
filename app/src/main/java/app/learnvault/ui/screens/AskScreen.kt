@@ -105,6 +105,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.learnvault.Ai
+import app.learnvault.Speaker
 import app.learnvault.ScreenExplain
 import app.learnvault.Store
 import app.learnvault.data.Chats
@@ -156,6 +157,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.core.content.ContextCompat
 import app.learnvault.data.LiveTalk
 import app.learnvault.ui.components.lvClick
@@ -175,6 +178,32 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
     var chatId by remember { mutableStateOf(firstChatId) }
     var msgs by remember { mutableStateOf<List<Chats.Msg>>(if (firstChatId.isBlank()) emptyList() else Chats.msgs(ctx, firstChatId)) }
     var text by remember { mutableStateOf("") }
+    val composerFocus = remember { FocusRequester() }
+    var selectedUserMessage by remember { mutableStateOf<Int?>(null) }
+    var speakingMessage by remember { mutableStateOf<String?>(null) }
+    fun stopSpeech() {
+        Speaker.stop()
+        speakingMessage = null
+    }
+    DisposableEffect(Unit) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        Speaker.onEnd = { main.post { speakingMessage = null } }
+        Speaker.onFail = { reason ->
+            main.post {
+                speakingMessage = null
+                toast(ctx, when (reason) {
+                    "key" -> "Add your Gemini key in Settings > AI to play voice"
+                    "rate" -> "Voice is busy right now. Try again shortly"
+                    else -> "Could not make the spoken reply. Check your connection and try again"
+                })
+            }
+        }
+        onDispose {
+            Speaker.stop()
+            Speaker.onEnd = null
+            Speaker.onFail = null
+        }
+    }
     var busy by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(false) }
     var attachments by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
@@ -418,6 +447,7 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
         if (ok) { dictOn = true; dict.start() } else toast(ctx, "Allow the microphone to type by voice")
     }
     fun startDict() {
+        stopSpeech()
         if (busy) return
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { dictOn = true; dict.start() }
         else dictPerm.launch(Manifest.permission.RECORD_AUDIO)
@@ -426,7 +456,8 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
 
     // ---- live voice talk (the old "Ask Saathi" button) ----
     val lstate by LiveTalk.state.collectAsState()
-    val llines by LiveTalk.lines.collectAsState()
+    val llinesAll by LiveTalk.lines.collectAsState()
+    val llines = if (app.learnvault.ScreenExplain.visualsActive.value) llinesAll.take(0) else llinesAll   // v4.148: no transcript while the AI draws
     val llevel by LiveTalk.level.collectAsState()
     val lspeaking by LiveTalk.speaking.collectAsState()
     val lmuted by LiveTalk.muted.collectAsState()
@@ -453,6 +484,7 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
         if (ok) beginLive() else { pendingShare = ""; toast(ctx, "Allow the microphone to talk with Saathi") }
     }
     fun startTalk() {
+        stopSpeech()
         if (liveOn) return
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginLive()
         else micPerm.launch(Manifest.permission.RECORD_AUDIO)
@@ -564,6 +596,10 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
     SideEffect {
         dialogWindow?.let { w ->
             w.setDimAmount(0f)   // the only dim is the html scrim below
+            // v4.146: the dialog window itself runs under the status bar and the navigation bar (a light band showed at the top and the bottom)
+            w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+            w.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, false)
             // no grey band over the status bar / navigation bar: the sheet's scrim runs edge to edge
             w.statusBarColor = android.graphics.Color.TRANSPARENT
             w.navigationBarColor = android.graphics.Color.TRANSPARENT
@@ -573,7 +609,7 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
     Box(
         modifier = Modifier.fillMaxSize()
             .drawBehind { drawRect(Color.Black.copy(alpha = 0.35f * scrimP.value)) }
-            .clickable(interactionSource = noRipple, indication = null) { close() }.imePadding(),
+            .clickable(interactionSource = noRipple, indication = null) { close() },
         contentAlignment = Alignment.BottomCenter
     ) {
     Column(
@@ -583,14 +619,14 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-    Box(modifier = (if (full) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+    Box(modifier = (if (full) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height((cfgW.screenHeightDp * 0.72f).dp))
         .then(if (full) Modifier else Modifier.shadow(28.dp, sheetShape, clip = false, ambientColor = shadowC, spotColor = shadowC))
         .clip(sheetShape)
         .then(if (full && c.dark) Modifier.background(sheetBrush) else Modifier.askCardGlow(c.dark, full))
         .then(if (full) Modifier else Modifier.border(1.dp, if (c.dark) Color(0x14FFFFFF) else Color(0xA6FFFFFF), sheetShape))
         .clickable(interactionSource = noRipple, indication = null) { }) {
         if (!full) Box(Modifier.align(Alignment.TopCenter).padding(top = 10.dp).size(width = 44.dp, height = 5.dp).background(Color(0x52786E64), RoundedCornerShape(3.dp)))
-        Column(modifier = (if (full) Modifier.fillMaxSize().statusBarsPadding() else Modifier.fillMaxWidth()).padding(horizontal = 16.dp).padding(top = 6.dp)) {
+        Column(modifier = Modifier.fillMaxSize().then(if (full) Modifier.statusBarsPadding().imePadding() else Modifier).padding(horizontal = 16.dp).padding(top = 6.dp)) {
             // header: menu (44) on the left, chat title, new chat + more on the right  (.shist .hdpill #chtitle)
             // in the small card the orb starts at 38px (padding-top of #sheet .sheetcard), so the header only takes 32px of height there
             val shrinkHdr = !full && !chatMode
@@ -661,9 +697,15 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
             }
             // empty state: orb, "Instant Notes / From What You Watch", hello and cards
             val emptyBody: @Composable () -> Unit = {
-                Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     if (full) Spacer(Modifier.height((cfgW.screenHeightDp * 0.10f).dp))
-                    AskOrb(Modifier.lvRise(shown, 240))
+                    AskOrb(
+                        Modifier.lvRise(shown, 240),
+                        onClick = { composerFocus.requestFocus() }
+                    )
                     Spacer(Modifier.height(8.dp))
                     Column(Modifier.fillMaxWidth().lvRise(shown, 300), horizontalAlignment = Alignment.CenterHorizontally) {
                         BasicText("Instant Notes", style = LvType.title.copy(fontSize = 30.sp, lineHeight = 34.5.sp, color = Color(0xFF9A9A9A), textAlign = TextAlign.Center))
@@ -723,18 +765,48 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
                         val m = shownMsgs[i]
                         if (m.role == "u") {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                Box(
-                                    modifier = Modifier.widthIn(max = maxBub.dp)
-                                        .background(c.ubub, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 6.dp, bottomStart = 20.dp))
-                                        .border(1.dp, c.line, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 6.dp, bottomStart = 20.dp))
-                                        .padding(horizontal = 14.dp, vertical = 10.dp)
-                                ) {
-                                    val imgRe = remember { Regex("(?m)^!\\[[^\\]]*]\\((.+?)\\)\\s*$") }
-                                    val pics = remember(m.text) { imgRe.findAll(m.text).map { it.groupValues[1] }.toList() }
-                                    val words = remember(m.text) { m.text.replace(imgRe, "").trim() }
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        pics.forEach { ref -> AskInlineImage(ref, square = true, onOpen = { viewer = it }) }
-                                        if (words.isNotEmpty()) SelectionContainer { BasicText(words, style = LvType.body.copy(fontSize = 15.sp, lineHeight = 22.sp, color = c.ink)) }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Box(
+                                        modifier = Modifier.widthIn(max = maxBub.dp)
+                                            .background(c.ubub, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 6.dp, bottomStart = 20.dp))
+                                            .border(1.dp, c.line, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 6.dp, bottomStart = 20.dp))
+                                            .clickable(interactionSource = noRipple, indication = null) { selectedUserMessage = i }
+                                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                                    ) {
+                                        val imgRe = remember { Regex("(?m)^!\\[[^\\]]*]\\((.+?)\\)\\s*$") }
+                                        val pics = remember(m.text) { imgRe.findAll(m.text).map { it.groupValues[1] }.toList() }
+                                        val words = remember(m.text) { m.text.replace(imgRe, "").trim() }
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            pics.forEach { ref -> AskInlineImage(ref, square = true, onOpen = { viewer = it }) }
+                                            if (words.isNotEmpty()) SelectionContainer { BasicText(words, style = LvType.body.copy(fontSize = 15.sp, lineHeight = 22.sp, color = c.ink)) }
+                                        }
+                                    }
+                                    if (selectedUserMessage == i) {
+                                        Row(
+                                            Modifier.padding(top = 2.dp).clip(CircleShape).background(c.chip)
+                                                .lvClick(onClick = {
+                                                    val imgRe = Regex("(?m)^!\\[[^\\]]*]\\((.+?)\\)\\s*$")
+                                                    val words = m.text.replace(imgRe, "").trim()
+                                                    try {
+                                                        val clipboard = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Message", words))
+                                                        selectedUserMessage = null
+                                                        toast(ctx, "Copied")
+                                                    } catch (_: Exception) {
+                                                        toast(ctx, "Could not copy message")
+                                                    }
+                                                })
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            androidx.compose.foundation.Canvas(Modifier.size(15.dp)) {
+                                                val stroke = 1.5.dp.toPx()
+                                                drawRoundRect(c.grey, topLeft = Offset(4.dp.toPx(), 4.dp.toPx()), size = androidx.compose.ui.geometry.Size(9.dp.toPx(), 9.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+                                                drawRoundRect(c.grey, topLeft = Offset(1.dp.toPx(), 1.dp.toPx()), size = androidx.compose.ui.geometry.Size(9.dp.toPx(), 9.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+                                            }
+                                            BasicText("Copy", style = LvType.small.copy(fontSize = 12.sp, color = c.ink))
+                                        }
                                     }
                                 }
                             }
@@ -765,7 +837,31 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
                                             }
                                         )
                                     }
-                                    if (!m.text.contains(":::retry")) AskActions(m.text, canRegen = i == shownMsgs.lastIndex && !busy && llines.isEmpty(), onRegen = { regenLast() })
+                                    if (!m.text.contains(":::retry")) {
+                                        val canReact = i < msgs.size
+                                        AskActions(
+                                            text = m.text,
+                                            canRegen = i == shownMsgs.lastIndex && !busy && llines.isEmpty(),
+                                            reaction = m.reaction,
+                                            speaking = speakingMessage == m.text,
+                                            canReact = canReact,
+                                            onSpeak = { spokenText ->
+                                                if (speakingMessage == m.text) stopSpeech()
+                                                else {
+                                                    stopSpeech()
+                                                    speakingMessage = m.text
+                                                    Speaker.speak(ctx, spokenText)
+                                                }
+                                            },
+                                            onReact = { value ->
+                                                if (canReact && chatId.isNotBlank()) {
+                                                    Chats.setReaction(ctx, chatId, i, value)
+                                                    msgs = Chats.msgs(ctx, chatId)
+                                                }
+                                            },
+                                            onRegen = { regenLast() }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -782,22 +878,21 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
             // when the call ends it flies back down and the chat is there again (ChatGPT / Gemini style)
             val liveP = animateFloatAsState(if (liveUi) 1f else 0f, tween(600, easing = AskEase), label = "askLive")
             val orbShown by remember { derivedStateOf { liveP.value > 0.001f } }
-            val liveMin by animateDpAsState(if (liveUi) 300.dp else 0.dp, tween(400), label = "askLiveMin")
             val liveStatus = if (liveErr) "Connection lost. Tap to reconnect" else if (lstate == "connecting") "" else if (lmuted) "Mic is off" else "Listening"
             val shotsP = animateFloatAsState(if (liveOn && shots.isNotEmpty()) 1f else 0f, tween(500, easing = AskEase), label = "askShots")
-            Box(if (full) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth().heightIn(min = liveMin)) {
-                Box(Modifier.then(if (full) Modifier.fillMaxSize() else Modifier.fillMaxWidth()).graphicsLayer { alpha = 1f - liveP.value }) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - liveP.value }) {
                     if (full) {
                         if (!showChat) emptyBody() else chatList(Modifier.fillMaxSize())
                     } else {
-                        Column {
+                        Box(Modifier.fillMaxSize()) {
                             // old: while the chat runs the orb shrinks to .35, fades and its height goes to 0 (.35 - .5 s)
                             AnimatedVisibility(
                                 visible = !showChat,
                                 enter = fadeIn(tween(350)) + scaleIn(tween(500, easing = AskEase), initialScale = 0.35f) + expandVertically(tween(500, easing = AskEase)),
                                 exit = fadeOut(tween(350)) + scaleOut(tween(500, easing = AskEase), targetScale = 0.35f) + shrinkVertically(tween(500, easing = AskEase))
                             ) { emptyBody() }
-                            if (showChat) chatList(Modifier.heightIn(min = 64.dp, max = (cfgW.screenHeightDp * 0.50f).dp))   // v4.145: was 32vh, the popup was too short
+                            if (showChat) chatList(Modifier.fillMaxSize())
                         }
                     }
                 }
@@ -835,10 +930,10 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
             val pulse by animateFloatAsState(targetValue = if (liveOn) 1f + llevel.coerceIn(0f, 1f) * 0.45f else 1f, label = "orb")
             if (liveUi) AskLiveBar(
                 text = text, onText = { text = it }, muted = lmuted,
-                onMute = { LiveTalk.setMuted(!lmuted) }, onEnd = { LiveTalk.stop() }, onPlus = { plusMenu = true }, onSend = { sendLive() },
-                modifier = Modifier.fillMaxWidth().lvRise(shown, 0).then(if (full) Modifier.navigationBarsPadding().padding(top = 8.dp, bottom = 12.dp) else Modifier.padding(top = 28.dp, bottom = 16.dp))
+                onMute = { stopSpeech(); LiveTalk.setMuted(!lmuted) }, onEnd = { LiveTalk.stop() }, onPlus = { plusMenu = true }, onSend = { sendLive() },
+                modifier = Modifier.fillMaxWidth().lvRise(shown, 0).then(if (full) Modifier.navigationBarsPadding().imePadding().padding(top = 8.dp, bottom = 12.dp) else Modifier.imePadding().padding(top = 28.dp, bottom = 16.dp))
             ) else Row(
-                modifier = Modifier.fillMaxWidth().lvRise(shown, 0).then(if (full) Modifier.navigationBarsPadding().padding(top = 8.dp, bottom = 12.dp) else Modifier.padding(top = 28.dp, bottom = 16.dp))
+                modifier = Modifier.fillMaxWidth().lvRise(shown, 0).then(if (full) Modifier.navigationBarsPadding().imePadding().padding(top = 8.dp, bottom = 12.dp) else Modifier.imePadding().padding(top = 28.dp, bottom = 16.dp))
                     .shadow(8.dp, toolShape, ambientColor = Color(0x12000000), spotColor = Color(0x12000000))
                     .background(c.tool, toolShape).border(1.dp, c.line, toolShape).padding(7.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -867,7 +962,7 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
                 }
                 BasicTextField(
                     value = text, onValueChange = { text = it },
-                    modifier = Modifier.weight(1f).heightIn(min = 44.dp, max = 190.dp).padding(start = 12.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
+                    modifier = Modifier.weight(1f).focusRequester(composerFocus).heightIn(min = 44.dp, max = 190.dp).padding(start = 12.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
                     textStyle = LvType.body.copy(fontSize = 15.sp, lineHeight = 22.sp, color = c.ink),
                     cursorBrush = SolidColor(c.orange),
                     maxLines = 8
@@ -880,12 +975,12 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
                     Box(
                         Modifier.padding(2.dp).size(44.dp).lvClick(onClick = { send() })
                             .shadow(6.dp, CircleShape, ambientColor = Color(0x47F4533B), spotColor = Color(0x47F4533B))
-                            .background(Brush.linearGradient(listOf(Color(0xFFFF9A6B), Color(0xFFF4533B))), CircleShape),
+                            .background(Brush.linearGradient(listOf(c.peachd, c.orange)), CircleShape),
                         contentAlignment = Alignment.Center
                     ) { LvIcon("a_send", size = 24.dp, tint = Color.White, contentDescription = "Send") }
                 }
                 if (!hasText || liveOn) {   // html .tool: the mic hides while you type, the send button takes its place
-                    Box(Modifier.size(48.dp).lvClick(onClick = { if (liveOn) LiveTalk.setMuted(!lmuted) else startDict() }), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(48.dp).lvClick(onClick = { stopSpeech(); if (liveOn) LiveTalk.setMuted(!lmuted) else startDict() }), contentAlignment = Alignment.Center) {
                         LvIcon(if (liveOn && lmuted) "a20_micslash" else "a20_mic", size = 24.dp, tint = if (liveOn && !lmuted) c.ink else c.grey, contentDescription = if (liveOn) (if (lmuted) "Unmute" else "Mute") else "Microphone")
                     }
                 }
@@ -1233,7 +1328,7 @@ private fun Modifier.lvRise(shown: Boolean, delayMs: Int, dy: Dp = 16.dp, from: 
 
 /** .orb: 150px box. Pulsing peach disk (::before, 1.8 s), a turning orange ring (::after, 7 s), the icon floating (aifloat, 4 s) and an orange drop shadow. */
 @Composable
-private fun AskOrb(modifier: Modifier = Modifier, live: Boolean = false) {
+private fun AskOrb(modifier: Modifier = Modifier, live: Boolean = false, onClick: (() -> Unit)? = null) {
     val c = LvTheme.colors
     // empty chat (live = false): the original colours, untouched. Live call (live = true): only the app palette (LvColors), alpha applied separately.
     val glowC = if (live) c.orange.copy(alpha = 0.40f) else Color(0x66E7772D)
@@ -1248,7 +1343,7 @@ private fun AskOrb(modifier: Modifier = Modifier, live: Boolean = false) {
     val pulse = t.animateFloat(0.9f, 1.08f, infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
     val spin = t.animateFloat(0f, 360f, infiniteRepeatable(tween(7000, easing = LinearEasing)), label = "spin")
     val flt = t.animateFloat(0f, 1f, infiniteRepeatable(tween(2000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "float")
-    Box(modifier.size(150.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.size(150.dp).then(if (onClick != null) Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick) else Modifier), contentAlignment = Alignment.Center) {
         // filter: drop-shadow(0 8px 22px rgba(231,119,45,.4))
         Box(Modifier.size(124.dp).offset(y = 8.dp).drawBehind {
             drawCircle(Brush.radialGradient(listOf(glowC, Color.Transparent), center = center, radius = size.minDimension / 2f))
@@ -1532,18 +1627,15 @@ private fun AskStreamBlock(prog: State<AskAgent.Progress?>, kind: String) {
     }
 }
 
-/** The dots while the answer is made: a breathing orange dot and a line that says what is happening (it changes every few seconds). */
+/** Show real agent events when available; otherwise use a neutral status, never a guessed search/thinking step. */
 @Composable
 private fun AskThinking(kind: String, liveLabel: String = "") {
     val c = LvTheme.colors
-    val labels = when (kind) {
-        "web" -> listOf("Thinking…", "Searching the web…", "Reading what it found…", "Writing the answer…")
-        "deep" -> listOf("Thinking it through…", "Thinking it through…", "Checking the details…", "Writing the answer…")
-        "img" -> listOf("Creating your picture…", "Adding the details…", "Almost there…")
-        else -> listOf("Thinking…")
+    val fallback = when (kind) {
+        "img" -> "Creating your picture…"
+        "deep" -> "Preparing a detailed answer…"
+        else -> "Generating an answer…"
     }
-    var ix by remember { mutableStateOf(0) }
-    LaunchedEffect(kind) { ix = 0; while (ix < labels.size - 1) { delay(if (kind == "deep") 6000L else 3200L); ix += 1 } }
     val t = rememberInfiniteTransition(label = "askThink")
     val b = t.animateFloat(0f, 1f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "dot")
     Row(Modifier.padding(start = 2.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1551,7 +1643,7 @@ private fun AskThinking(kind: String, liveLabel: String = "") {
             Modifier.size(12.dp).graphicsLayer { val v = 0.7f + 0.45f * b.value; scaleX = v; scaleY = v; alpha = 0.55f + 0.45f * b.value }
                 .background(Color(0xFFFF7A1A), CircleShape)
         )
-        BasicText(liveLabel.ifBlank { labels[ix.coerceAtMost(labels.size - 1)] }, style = LvType.body.copy(fontSize = 14.5.sp, color = c.grey), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        BasicText(liveLabel.ifBlank { fallback }, style = LvType.body.copy(fontSize = 14.5.sp, color = c.grey), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -1667,9 +1759,18 @@ private fun RowScope.AskRecBar(d: AskDictation, onCancel: () -> Unit, onStop: ()
     }
 }
 
-/** Under an answer: copy, and three dots (share, regenerate). */
+/** Under an answer: copy, speak, rate, and three dots (share, regenerate). */
 @Composable
-private fun AskActions(text: String, canRegen: Boolean, onRegen: () -> Unit) {
+private fun AskActions(
+    text: String,
+    canRegen: Boolean,
+    reaction: Int,
+    speaking: Boolean,
+    canReact: Boolean,
+    onSpeak: (String) -> Unit,
+    onReact: (Int) -> Unit,
+    onRegen: () -> Unit
+) {
     val c = LvTheme.colors
     val cx = LocalContext.current
     var menu by remember { mutableStateOf(false) }
@@ -1682,7 +1783,7 @@ private fun AskActions(text: String, canRegen: Boolean, onRegen: () -> Unit) {
                 try {
                     val cm = cx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     cm.setPrimaryClip(android.content.ClipData.newPlainText("Saathi", clean)); copied = true
-                } catch (_: Throwable) { }
+                } catch (_: Exception) { toast(cx, "Could not copy reply") }
             }),
             contentAlignment = Alignment.Center
         ) {
@@ -1691,6 +1792,17 @@ private fun AskActions(text: String, canRegen: Boolean, onRegen: () -> Unit) {
                 val sw = 1.7.dp.toPx()
                 drawRoundRect(c.grey, topLeft = Offset(5.dp.toPx(), 5.dp.toPx()), size = androidx.compose.ui.geometry.Size(11.dp.toPx(), 11.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.5.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
                 drawRoundRect(c.grey, topLeft = Offset(1.5.dp.toPx(), 1.5.dp.toPx()), size = androidx.compose.ui.geometry.Size(11.dp.toPx(), 11.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.5.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
+            }
+        }
+        Box(Modifier.size(40.dp).lvClick(onClick = { onSpeak(clean) }), contentAlignment = Alignment.Center) {
+            LvIcon("speaker", size = 19.dp, tint = if (speaking) c.orange else c.grey, contentDescription = if (speaking) "Stop speaking" else "Read reply aloud")
+        }
+        if (canReact) {
+            Box(Modifier.size(36.dp).lvClick(onClick = { onReact(if (reaction == 1) 0 else 1) }), contentAlignment = Alignment.Center) {
+                LvIcon("thumb_up", size = 17.dp, tint = if (reaction == 1) c.orange else c.grey, contentDescription = "Like reply")
+            }
+            Box(Modifier.size(36.dp).lvClick(onClick = { onReact(if (reaction == -1) 0 else -1) }), contentAlignment = Alignment.Center) {
+                LvIcon("thumb_down", size = 17.dp, tint = if (reaction == -1) c.orange else c.grey, contentDescription = "Dislike reply")
             }
         }
         Box {

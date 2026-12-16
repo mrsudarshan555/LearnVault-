@@ -94,9 +94,11 @@ object BrowserGuard {
         val listOn = FocusGuard.webList(ctx) && StudyAllow.hasSites(ctx)
         val socialOn = FocusGuard.social(ctx)
         val adultOn = FocusGuard.adult(ctx)
-        if (!listOn && !socialOn && !adultOn) return null
+        val gAllow = FocusGuard.groupAllowedSites(ctx)
+        val gBlock = FocusGuard.groupBlockedSites(ctx)
+        if (!listOn && !socialOn && !adultOn && gAllow.isEmpty() && gBlock.isEmpty()) return null
         // पता-बार न पढ़ पाएँ तो सूची लागू नहीं हो सकती: ऐसा browser पूरा बंद (वरना सूची को बायपास करने का रास्ता खुला रहता)
-        if (!isKnownBar(pkg)) return if (listOn) "Use Chrome for study during focus" else null
+        if (!isKnownBar(pkg)) return if (listOn || gAllow.isNotEmpty()) "Use Chrome for study during focus" else null
 
         val raw = urlOf(root, pkg)
         val now = System.currentTimeMillis()
@@ -110,6 +112,8 @@ object BrowserGuard {
             if (host.isNotEmpty()) { lastHost = host; lastHostAt = now }
         }
         if (host in NEVER) return null
+        if (gBlock.any { host == it || host.endsWith(".$it") }) return "$host is blocked in this group"
+        if (gAllow.isNotEmpty() && gAllow.none { host == it || host.endsWith(".$it") } && !(listOn && StudyAllow.siteAllowed(ctx, host))) return "$host is not on this group's list"
         if (adultOn && isAdultHost(host)) return "Adult sites are closed during focus"
         if (socialOn) {
             if (SOCIAL.any { host == it || host.endsWith(".$it") }) return "$host is closed during focus"

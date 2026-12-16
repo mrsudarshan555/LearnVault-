@@ -1,6 +1,7 @@
 package app.learnvault.ui.screens
 
 import android.content.Intent
+import android.content.ComponentName
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.learnvault.Alarms
 import app.learnvault.AppLock
+import app.learnvault.FocusNoise
 import app.learnvault.Bedtime
 import app.learnvault.FocusGuard
 import app.learnvault.Store
@@ -89,6 +91,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import app.learnvault.AppLimits
 import app.learnvault.FocusSched
 import app.learnvault.StudyAllow
@@ -137,6 +141,18 @@ fun FocusScreen(onBack: () -> Unit, onPage: (String) -> Unit) {
     val ctx = LocalContext.current
     var cfg by remember { mutableStateOf(FocusSession.cfg(ctx)) }
     var run by remember { mutableStateOf(FocusSession.state(ctx)) }
+    var need by remember { mutableStateOf<List<app.learnvault.FocusPerm.Need>>(emptyList()) }
+    if (need.isNotEmpty()) {
+        FocusPermDialog(
+            needs = need,
+            onStartAnyway = {
+                need = emptyList()
+                val err = FocusSession.start(ctx)
+                if (err != null) toast(ctx, err.take(160)) else run = FocusSession.state(ctx)
+            },
+            onClose = { need = emptyList() }
+        )
+    }
     LaunchedEffect(Unit) {
         FocusSession.recover(ctx)
         while (true) {
@@ -160,8 +176,12 @@ fun FocusScreen(onBack: () -> Unit, onPage: (String) -> Unit) {
                 cfg = FocusSession.cfg(ctx)
             },
             onStart = {
-                val err = FocusSession.start(ctx)
-                if (err != null) toast(ctx, err.take(160)) else run = FocusSession.state(ctx)
+                val miss = app.learnvault.FocusPerm.missing(ctx, FocusSession.rules(app.learnvault.AppGroups.apply(ctx, FocusSession.cfg(ctx)), 0L))
+                if (miss.isNotEmpty()) need = miss
+                else {
+                    val err = FocusSession.start(ctx)
+                    if (err != null) toast(ctx, err.take(160)) else run = FocusSession.state(ctx)
+                }
             },
             onClose = onBack,
             onPage = onPage
@@ -183,12 +203,39 @@ private fun FocusRunningScreen(
     val strict = run.optBoolean("strict", false)
     val progress = run.optDouble("progress", 0.0).toFloat().coerceIn(0f, 1f)
     val left = run.optLong("left_ms", 0L)
-    val ring = 260.dp
-    Box(
+    // Keep screen on (the toggle was only wired in the old HTML screen)
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(cfg.optBoolean("awake", true)) {
+        view.keepScreenOn = cfg.optBoolean("awake", true)
+        onDispose { view.keepScreenOn = false }
+    }
+    // 20 second wait: taking a break or ending early needs a second tap after 20 s (stops an impulse)
+    var quizOpen by remember { mutableStateOf(false) }
+    if (quizOpen) StrictQuizDialog(onPassed = { quizOpen = false; FocusSession.end(ctx); onBack() }, onClose = { quizOpen = false })
+    var pend by remember { mutableStateOf("") }
+    var pendAt by remember { mutableStateOf(0L) }
+    fun waited(key: String): Boolean {
+        val now = System.currentTimeMillis()
+        if (pend != key || now - pendAt > 90_000L) {
+            pend = key; pendAt = now
+            toast(ctx, "Wait 20 seconds, then tap again")
+            return false
+        }
+        val rest = 20_000L - (now - pendAt)
+        if (rest > 0L) { toast(ctx, "${(rest + 999L) / 1000L} s left"); return false }
+        pend = ""
+        return true
+    }
+    BoxWithConstraints(
         Modifier.fillMaxSize().background(c.base).statusBarsPadding().navigationBarsPadding().padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        val ring = (maxHeight * 0.4f).coerceIn(180.dp, 260.dp)
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = maxHeight).verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
             BasicText(
                 run.optString("label", if (done) "Session complete" else "Focus"),
                 style = LvType.small.copy(fontSize = 12.5.sp, color = c.grey, textAlign = TextAlign.Center)
@@ -241,16 +288,24 @@ private fun FocusRunningScreen(
                     }
                     if (run.optString("mode") == "sw" && run.optString("phase") == "f") {
                         FocusAction("Take break", Modifier.weight(1f), secondary = true) {
-                            FocusSession.takeBreak(ctx)
-                            onRefresh()
+                            if (waited("break")) {
+                                FocusSession.takeBreak(ctx)
+                                onRefresh()
+                            }
                         }
                     }
                     FocusAction(if (strict) "End with quiz" else "End", Modifier.weight(1f), secondary = true) {
-                        if (strict) toast(ctx, "Strict mode is on. Finish the timer to end this session.")
-                        else {
+                        if (strict) quizOpen = true
+                        else if (waited("end")) {
                             FocusSession.end(ctx)
                             onBack()
                         }
+                    }
+                }
+                if (!strict && run.optString("mode") != "sw") {
+                    FocusAction("+5 min", Modifier.widthIn(max = 340.dp).fillMaxWidth(), secondary = true) {
+                        FocusSession.extend(ctx, 5)
+                        onRefresh()
                     }
                 }
                 if (strict) {
@@ -309,6 +364,21 @@ private fun FocusSheet(
     val c = LvTheme.colors
     val ctx = LocalContext.current
     var pane by remember { mutableStateOf("main") }
+    var listKind by remember { mutableStateOf("ch") }
+    var listTick by remember { mutableStateOf(0) }
+    var gEditId by remember { mutableStateOf("") }
+    var gName by remember { mutableStateOf("") }
+    var gMode by remember { mutableStateOf("block") }
+    var gPkgs by remember { mutableStateOf(setOf<String>()) }
+    var gSites by remember { mutableStateOf(listOf<String>()) }
+    var gSiteText by remember { mutableStateOf("") }
+    var gDnd by remember { mutableStateOf(false) }
+    var gLocked by remember { mutableStateOf(false) }
+    var beatPrev by remember { mutableStateOf(false) }
+    var fCode by remember { mutableStateOf("") }
+    var fPaired by remember { mutableStateOf(ctx.getSharedPreferences("lv_native", android.content.Context.MODE_PRIVATE).getString("friend_key", "").orEmpty().isNotEmpty()) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (beatPrev) FocusNoise.stop() } }
+    var listText by remember { mutableStateOf("") }
     var picker by remember { mutableStateOf<FocusPick?>(null) }
     var sched by remember {
         mutableStateOf(
@@ -361,20 +431,23 @@ private fun FocusSheet(
                             onCfg("ytlist", !cfg.optBoolean("ytlist"))
                         }
                         FocusRow("Study channels", StudyAllow.channels(ctx).length().let { if (it > 0) "$it chosen" else "None" }, onClick = {
-                            toast(ctx, "Study channel lists are kept by the phone")
+                            listKind = "ch"; listText = ""; pane = "list"
                         })
                         FocusToggle("Only my websites", "Browsers open only the websites on your list. An empty list means this rule does nothing.", "lock", cfg.optBoolean("weblist")) {
                             onCfg("weblist", !cfg.optBoolean("weblist"))
                         }
                         FocusRow("Study websites", StudyAllow.sites(ctx).length().let { if (it > 0) "$it chosen" else "None" }, onClick = {
-                            toast(ctx, "Study website lists are kept by the phone")
+                            listKind = "site"; listText = ""; pane = "list"
                         })
                         FocusRow("App time limits", AppLimits.summary(ctx).size.let { if (it > 0) "$it apps" else "None" }, onClick = {
                             toast(ctx, "Open Extra features to see app time limits")
                         })
                         FocusRow("Blocked YouTube channels", StudyAllow.blockedChannels(ctx).length().let { if (it > 0) "$it chosen" else "None" }, onClick = {
-                            toast(ctx, "Blocked channel lists are kept by the phone")
+                            listKind = "bch"; listText = ""; pane = "list"
                         })
+                        FocusToggle("Grayscale screen", "The screen loses its colour while you focus, so apps are less tempting. Needs Accessibility. It also makes the screen a little flatter.", "set", cfg.optBoolean("gray")) {
+                            onCfg("gray", !cfg.optBoolean("gray"))
+                        }
                         FocusToggle("Close feeds", "Shorts, Reels, Explore, the Facebook video feed and Snapchat Spotlight stay closed. TikTok, X and Reddit stay closed, and these sites are closed in browsers too", "set", cfg.optBoolean("social")) {
                             onCfg("social", !cfg.optBoolean("social"))
                         }
@@ -390,9 +463,10 @@ private fun FocusSheet(
                         FocusToggle("Block adult websites", "Adult sites are closed in your browser.", "lock", cfg.optBoolean("adult")) {
                             onCfg("adult", !cfg.optBoolean("adult"))
                         }
-                        FocusToggle("Focus sound", "Soft brown noise plays while you focus. It pauses in breaks.", "bell", cfg.optBoolean("noise")) {
+                        FocusToggle("Focus sound", "A sound plays while you focus. It fades out in breaks.", "bell", cfg.optBoolean("noise")) {
                             onCfg("noise", !cfg.optBoolean("noise"))
                         }
+                        FocusRow("Choose sound", FocusNoise.label(cfg.optString("beat", "BROWN_NOISE")), onClick = { pane = "beats" })
                         FocusToggle("Block Notifications", "Silence notifications from apps", "bell", cfg.optBoolean("notif")) {
                             onCfg("notif", !cfg.optBoolean("notif"))
                         }
@@ -495,6 +569,178 @@ private fun FocusSheet(
                             pane = "main"
                         }
                     }, modifier = Modifier.fillMaxWidth().padding(top = 14.dp))
+                    LvPill("Back", { pane = "main" }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), secondary = true)
+                }
+
+                "list" -> {
+                    val isSite = listKind == "site"
+                    val title = when (listKind) { "ch" -> "Study channels"; "site" -> "Study websites"; else -> "Blocked YouTube channels" }
+                    val help = when (listKind) {
+                        "ch" -> "Add the YouTube channels you study from. With “Only my YouTube channels” on, videos from other channels are closed."
+                        "site" -> "Add the websites you study from, for example khanacademy.org. With “Only my websites” on, browsers open only these."
+                        else -> "Add channels that must always be closed in YouTube, even when they are not on your study list."
+                    }
+                    FocusTitle(title)
+                    BasicText(help, style = LvType.small.copy(fontSize = 12.5.sp, color = c.grey, lineHeight = 18.sp), modifier = Modifier.padding(top = 6.dp))
+                    LvInput(listText, { listText = it }, if (isSite) "Website, e.g. khanacademy.org" else "Channel name or link", modifier = Modifier.padding(top = 12.dp))
+                    LvPill("Add", {
+                        val raw = listText.trim()
+                        if (raw.isEmpty()) toast(ctx, "Type something first")
+                        else {
+                            val err = when (listKind) { "ch" -> StudyAllow.addChannel(ctx, raw); "site" -> StudyAllow.addSite(ctx, raw); else -> StudyAllow.addBlocked(ctx, raw) }
+                            if (err != null) toast(ctx, err.take(160)) else { listText = ""; listTick++ }
+                        }
+                    }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
+                    val items = remember(listTick, listKind) {
+                        val a = when (listKind) { "ch" -> StudyAllow.channels(ctx); "site" -> StudyAllow.sites(ctx); else -> StudyAllow.blockedChannels(ctx) }
+                        (0 until a.length()).map { i ->
+                            if (isSite) Pair(a.optString(i), a.optString(i))
+                            else { val o = a.optJSONObject(i); Pair(o?.optString("k").orEmpty(), o?.optString("n").orEmpty()) }
+                        }
+                    }
+                    BasicText(
+                        if (items.isEmpty()) "Nothing added yet" else "${items.size} added. Tap one to remove it.",
+                        style = LvType.label.copy(fontSize = 12.5.sp, color = c.ink),
+                        modifier = Modifier.padding(top = 14.dp, bottom = 2.dp)
+                    )
+                    if (items.isNotEmpty()) FocusRows {
+                        for ((key, name) in items) {
+                            FocusRow(name, "Remove", onClick = {
+                                val err = when (listKind) { "ch" -> StudyAllow.removeChannel(ctx, key); "site" -> StudyAllow.removeSite(ctx, key); else -> StudyAllow.removeBlocked(ctx, key) }
+                                if (err != null) toast(ctx, err.take(160))
+                                listTick++
+                            })
+                        }
+                    }
+                    LvPill("Done", { pane = "main" }, modifier = Modifier.fillMaxWidth().padding(top = 14.dp))
+                }
+
+                "groups" -> {
+                    FocusTitle("App groups")
+                    BasicText("A Block group keeps its apps closed while you focus. An Allow group opens only its apps. Tap a group to use it for the next session; tap it again to stop using it.",
+                        style = LvType.small.copy(fontSize = 12.5.sp, color = c.grey, lineHeight = 18.sp), modifier = Modifier.padding(top = 6.dp))
+                    val groups = remember(listTick) { app.learnvault.AppGroups.list(ctx) }
+                    val cur = cfg.optString("group", "")
+                    if (groups.isNotEmpty()) FocusRows {
+                        for (g in groups) {
+                            val gid = g.optString("id")
+                            FocusRow(g.optString("name"), (if (g.optString("mode") == "allow") "Allow" else "Block") + " · " + (g.optJSONArray("pkgs")?.length() ?: 0) + " apps" + if (gid == cur) "  ✓" else "",
+                                onClick = { onCfg("group", if (gid == cur) "" else gid) })
+                        }
+                    } else BasicText("No groups yet", style = LvType.label.copy(fontSize = 12.5.sp, color = c.ink), modifier = Modifier.padding(top = 12.dp))
+                    if (groups.isNotEmpty()) FocusRows {
+                        for (g in groups) {
+                            FocusRow("Edit " + g.optString("name"), "", onClick = {
+                                gEditId = g.optString("id"); gName = g.optString("name"); gMode = g.optString("mode", "block")
+                                val a = g.optJSONArray("pkgs") ?: JSONArray()
+                                gPkgs = (0 until a.length()).map { a.optString(it) }.toSet()
+                                val sa = g.optJSONArray("sites") ?: JSONArray(); gSites = (0 until sa.length()).map { sa.optString(it) }
+                                gDnd = g.optBoolean("dnd", false); gLocked = g.optBoolean("locked", false); gSiteText = ""; pane = "groupedit"
+                            })
+                        }
+                    }
+                    LvPill("New group", { gEditId = ""; gName = ""; gMode = "block"; gPkgs = emptySet(); gSites = emptyList(); gDnd = false; gLocked = false; gSiteText = ""; pane = "groupedit" }, modifier = Modifier.fillMaxWidth().padding(top = 14.dp))
+                    LvPill("Back", { pane = "main" }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), secondary = true)
+                }
+
+                "groupedit" -> {
+                    FocusTitle(if (gEditId.isEmpty()) "New group" else "Edit group")
+                    LvInput(gName, { gName = it }, "Group name, e.g. Social media", modifier = Modifier.padding(top = 8.dp))
+                    FocusRows {
+                        FocusRow("Block these apps", if (gMode == "block") "✓" else "", onClick = { gMode = "block" })
+                        FocusRow("Allow only these apps", if (gMode == "allow") "✓" else "", onClick = { gMode = "allow" })
+                    }
+                    BasicText(if (gPkgs.isEmpty()) "No apps chosen yet" else "${gPkgs.size} chosen", style = LvType.label.copy(fontSize = 12.5.sp, color = c.ink), modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+                    val apps = remember { AppLock.installed(ctx) }
+                    FocusRows {
+                        for (i in 0 until apps.length()) {
+                            val a = apps.optJSONObject(i) ?: continue
+                            val pkg = a.optString("p")
+                            val on = pkg in gPkgs
+                            FocusRow(a.optString("n", pkg), if (on) "✓" else "", onClick = { gPkgs = if (on) gPkgs - pkg else gPkgs + pkg })
+                        }
+                    }
+                    FocusRows {
+                        FocusToggle("Do Not Disturb", "Silence notifications while this group is used", "set", gDnd) { gDnd = !gDnd }
+                        FocusToggle("Locked", "Strict mode: you cannot quit early, only by passing the quiz", "lock", gLocked) { gLocked = !gLocked }
+                    }
+                    BasicText(if (gSites.isEmpty()) "No websites yet" else "${gSites.size} websites. Tap one to remove it.", style = LvType.label.copy(fontSize = 12.5.sp, color = c.ink), modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+                    LvInput(gSiteText, { gSiteText = it }, "Website, e.g. instagram.com")
+                    LvPill("Add website", {
+                        val d = app.learnvault.StudyAllow.domain(gSiteText.trim())
+                        if (d.isEmpty()) toast(ctx, "That does not look like a website") else { if (d !in gSites) gSites = gSites + d; gSiteText = "" }
+                    }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), secondary = true)
+                    if (gSites.isNotEmpty()) FocusRows { for (d in gSites) FocusRow(d, "Remove", onClick = { gSites = gSites - d }) }
+                    LvPill("Save group", {
+                        val err = app.learnvault.AppGroups.save(ctx, gEditId, gName, gMode, gPkgs.toList(), gSites, gDnd, gLocked)
+                        if (err != null) toast(ctx, err) else { listTick++; pane = "groups" }
+                    }, modifier = Modifier.fillMaxWidth().padding(top = 14.dp))
+                    if (gEditId.isNotEmpty()) LvPill("Delete group", {
+                        val err = app.learnvault.AppGroups.delete(ctx, gEditId)
+                        if (err != null) toast(ctx, err) else { if (cfg.optString("group") == gEditId) onCfg("group", ""); listTick++; pane = "groups" }
+                    }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), secondary = true)
+                    LvPill("Back", { pane = "groups" }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), secondary = true)
+                }
+
+                "stats" -> {
+                    FocusTitle("Focus stats")
+                    val byDay = remember { FocusStore.days(ctx) }
+                    val fmt = remember { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US) }
+                    val last = remember {
+                        (13 downTo 0).map { d ->
+                            val cal = java.util.Calendar.getInstance(); cal.add(java.util.Calendar.DAY_OF_YEAR, -d)
+                            Pair(cal.get(java.util.Calendar.DAY_OF_MONTH).toString(), byDay[fmt.format(cal.time)] ?: 0)
+                        }
+                    }
+                    val week = last.takeLast(7).sumOf { it.second }
+                    FocusRows {
+                        FocusRow("Today", FocusStore.today(ctx).toString() + " min")
+                        FocusRow("Last 7 days", "$week min")
+                        FocusRow("Streak", FocusStore.streak(ctx).toString() + " days")
+                        FocusRow("All time", FocusStore.totalHours(ctx).toString() + " h")
+                    }
+                    val mx = (last.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
+                    BasicText("Last 14 days (minutes)", style = LvType.label.copy(fontSize = 12.5.sp, color = c.ink), modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
+                    Row(Modifier.fillMaxWidth().height(110.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
+                        for ((label, m) in last) {
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+                                Box(Modifier.fillMaxWidth().height((80.dp * m / mx).coerceAtLeast(if (m > 0) 3.dp else 1.dp)).clip(RoundedCornerShape(4.dp)).background(if (m > 0) c.orange else c.bar))
+                                BasicText(label, style = LvType.small.copy(fontSize = 9.sp, color = c.grey), modifier = Modifier.padding(top = 4.dp))
+                            }
+                        }
+                    }
+                    LvPill("Back", { pane = "main" }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp), secondary = true)
+                }
+
+                "beats" -> {
+                    FocusTitle("Focus sound")
+                    BasicText("No words, no loops. Tap a sound to hear it and choose it. Music for deep work, nature sounds if music is too much.",
+                        style = LvType.small.copy(fontSize = 12.5.sp, color = c.grey, lineHeight = 18.sp), modifier = Modifier.padding(top = 6.dp))
+                    val curB = cfg.optString("beat", "BROWN_NOISE")
+                    FocusRows {
+                        for ((key, label) in FocusNoise.STYLES) {
+                            FocusRow(label, if (key == curB) "✓" else "", onClick = {
+                                onCfg("beat", key); onCfg("noise", true); beatPrev = true; FocusNoise.preview(key)
+                            })
+                        }
+                    }
+                    LvPill("Done", { if (beatPrev) { FocusNoise.stop(); beatPrev = false }; pane = "main" }, modifier = Modifier.fillMaxWidth().padding(top = 14.dp))
+                }
+
+                "friend" -> {
+                    FocusTitle("Friend unlock")
+                    BasicText("A friend can give you a 4-word phrase to end a strict session, even with no internet. Your friend opens the page docs/friend-unlock/index.html (host it anywhere), types a secret only they know, and sends you the setup code. Paste that code here once. After that, only your friend can make phrases.",
+                        style = LvType.small.copy(fontSize = 12.5.sp, color = c.grey, lineHeight = 18.sp), modifier = Modifier.padding(top = 6.dp))
+                    LvInput(fCode, { fCode = it }, "Setup code (xxxx-xxxx-...)", modifier = Modifier.padding(top = 12.dp))
+                    LvPill("Save code", {
+                        val k = app.learnvault.FriendUnlock.keyFromSetupCode(fCode)
+                        if (FocusGuardRunning(ctx)) toast(ctx, "A focus session is running")
+                        else if (k == null) toast(ctx, "That setup code is not valid")
+                        else { ctx.getSharedPreferences("lv_native", android.content.Context.MODE_PRIVATE).edit().putString("friend_key", k).apply(); fPaired = true; fCode = ""; toast(ctx, "Friend unlock is paired") }
+                    }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
+                    if (fPaired) LvPill("Remove pairing", {
+                        if (FocusGuardRunning(ctx)) toast(ctx, "A focus session is running") else { ctx.getSharedPreferences("lv_native", android.content.Context.MODE_PRIVATE).edit().remove("friend_key").apply(); fPaired = false }
+                    }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), secondary = true)
                     LvPill("Back", { pane = "main" }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), secondary = true)
                 }
 
@@ -637,7 +883,10 @@ private fun FocusSheet(
                             FocusRow("Study apps", if (allow.length() > 0) "${allow.length()} chosen" else "Choose", onClick = { pane = "study" })
                         }
                         FocusRow("Blocked apps", "Apps kept closed", onClick = { onPage("applock") })
+                        FocusRow("App groups", app.learnvault.AppGroups.get(ctx, cfg.optString("group", ""))?.optString("name") ?: "None chosen", onClick = { pane = "groups" })
                         FocusRow("Ultra focus", "Strict and more", onClick = { pane = "ultra" })
+                        FocusRow("Friend unlock", if (fPaired) "Paired" else "Not set", onClick = { pane = "friend" })
+                        FocusRow("Focus stats", FocusStore.today(ctx).toString() + " min today", onClick = { pane = "stats" })
                     }
                     BasicText(
                         if (studyOn) "Study mode is on, so only the study apps open. Blocked apps are used when Study mode is off."
@@ -891,28 +1140,94 @@ fun AlarmsScreen(onBack: () -> Unit, onPage: (String) -> Unit) {
 fun AlarmPermScreen(onBack: () -> Unit) {
     val c = LvTheme.colors
     val ctx = LocalContext.current
+    var permissionVersion by remember { mutableStateOf(0) }
+    val accessibilityOn = remember(permissionVersion) { app.learnvault.StudyLock.isAccessibilityOn(ctx) }
+    val overlayOn = remember(permissionVersion) { Settings.canDrawOverlays(ctx) }
+    val micOn = remember(permissionVersion) {
+        androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+    val settings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        permissionVersion++
+    }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        permissionVersion++
+        if (!allowed) toast(ctx, "Allow microphone access in LearnVault app settings")
+    }
+    fun openSettings(primary: Intent, fallback: Intent, fallbackMessage: String) {
+        try {
+            settings.launch(primary)
+        } catch (_: Exception) {
+            try { settings.launch(fallback) }
+            catch (_: Exception) { toast(ctx, fallbackMessage) }
+        }
+    }
     LvScreen {
-        LvTopBar(title = "Alarm permissions", onBack = onBack)
-        BasicText("Android may delay alarms to save battery. These two switches keep LearnVault alarms on time.",
+        LvTopBar(title = "Permissions", onBack = onBack)
+        BasicText("Manage the Android permissions LearnVault needs for alarms, focus rules, and voice features.",
             style = LvType.body.copy(color = c.grey))
         LvSectionTitle("Exact alarms")
         BasicText(if (Alarms.canExact(ctx)) "Allowed on this phone." else "Not allowed yet.",
             style = LvType.body.copy(color = c.ink))
         Spacer(Modifier.height(10.dp))
         LvPill("Open alarm settings", {
-            try {
-                ctx.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + ctx.packageName))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            } catch (e: Exception) { toast(ctx, "Open Settings > Apps > LearnVault > Alarms") }
+            openSettings(
+                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + ctx.packageName)),
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)),
+                "Open Settings > Apps > LearnVault > Alarms"
+            )
         }, modifier = Modifier.fillMaxWidth())
         LvSectionTitle("Notifications")
         BasicText("Allow LearnVault notifications so reminders can appear.", style = LvType.body.copy(color = c.ink))
         Spacer(Modifier.height(10.dp))
         LvPill("Open notification settings", {
-            try {
-                ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            } catch (e: Exception) { toast(ctx, "Open Settings > Apps > LearnVault > Notifications") }
+            openSettings(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName),
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)),
+                "Open Settings > Apps > LearnVault > Notifications"
+            )
+        }, secondary = true, modifier = Modifier.fillMaxWidth())
+        LvSectionTitle("Accessibility")
+        BasicText(
+            if (accessibilityOn) "LearnVault accessibility is on." else "Turn on LearnVault here to enable the focus and app-lock rules you choose.",
+            style = LvType.body.copy(color = c.ink)
+        )
+        Spacer(Modifier.height(10.dp))
+        LvPill("Open LearnVault accessibility toggle", {
+            val detail = Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
+                .putExtra(
+                    "android.provider.extra.ACCESSIBILITY_SERVICE_COMPONENT_NAME",
+                    ComponentName(ctx, app.learnvault.ReelWatcher::class.java).flattenToString()
+                )
+            openSettings(detail, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), "Open Settings > Accessibility > LearnVault")
+        }, secondary = true, modifier = Modifier.fillMaxWidth())
+        LvSectionTitle("Display over other apps")
+        BasicText(
+            if (overlayOn) "Allowed on this phone." else "Allow this only if you want to use LearnVault’s floating assistant.",
+            style = LvType.body.copy(color = c.ink)
+        )
+        Spacer(Modifier.height(10.dp))
+        LvPill("Open LearnVault overlay toggle", {
+            openSettings(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.packageName)),
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)),
+                "Open Settings > Apps > LearnVault > Display over other apps"
+            )
+        }, secondary = true, modifier = Modifier.fillMaxWidth())
+        LvSectionTitle("Microphone")
+        BasicText(
+            if (micOn) "Microphone access is allowed." else "Allow microphone access to use voice typing and live voice chat.",
+            style = LvType.body.copy(color = c.ink)
+        )
+        Spacer(Modifier.height(10.dp))
+        LvPill(if (micOn) "Open microphone app settings" else "Allow microphone", {
+            if (micOn) {
+                openSettings(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)),
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)),
+                    "Open Settings > Apps > LearnVault > Permissions > Microphone"
+                )
+            } else micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
         }, secondary = true, modifier = Modifier.fillMaxWidth())
     }
 }
@@ -1254,3 +1569,5 @@ fun ReelCounterScreen(onBack: () -> Unit) {
         BasicText("The number appears on Home and in the daily summary.", style = LvType.small.copy(color = c.grey))
     }
 }
+
+private fun FocusGuardRunning(ctx: android.content.Context): Boolean = app.learnvault.FocusGuard.running(ctx.applicationContext)
