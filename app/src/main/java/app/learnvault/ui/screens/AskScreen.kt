@@ -887,7 +887,7 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
                     } else {
                         Box(Modifier.fillMaxSize()) {
                             // old: while the chat runs the orb shrinks to .35, fades and its height goes to 0 (.35 - .5 s)
-                            AnimatedVisibility(
+                            androidx.compose.animation.AnimatedVisibility(
                                 visible = !showChat,
                                 enter = fadeIn(tween(350)) + scaleIn(tween(500, easing = AskEase), initialScale = 0.35f) + expandVertically(tween(500, easing = AskEase)),
                                 exit = fadeOut(tween(350)) + scaleOut(tween(500, easing = AskEase), targetScale = 0.35f) + shrinkVertically(tween(500, easing = AskEase))

@@ -12,7 +12,7 @@ android {
         targetSdk = 36
         // versionCode goes up by itself on every GitHub build (run number), so every new APK installs over the old one as an update.
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
-        versionName = "4.150"
+        versionName = "4.151"
         // One APK carries both phone processor types; no per-ABI files and no split picker.
     }
         // Your own signature: GitHub Actions passes the keystore details through environment variables (from GitHub Secrets).
