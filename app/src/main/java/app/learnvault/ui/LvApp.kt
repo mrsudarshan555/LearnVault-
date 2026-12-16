@@ -159,7 +159,18 @@ fun LvApp() {
     val showNav: Boolean = route != null && TAB_ROUTES.contains(route)
 
     var askOpen by remember { mutableStateOf(false) }
-    var focusOpen by remember { mutableStateOf(false) }   // the Focus sheet opens over the page you are on (like the html #fs), not as a page of its own
+    var focusOpen by remember { mutableStateOf(false) }
+    // v4.145: jobs from the widget / notifications (NativeShellActivity puts them in ScreenState.launch)
+    val job = ScreenState.launch
+    LaunchedEffect(job) {
+        when (job) {
+            "ask" -> { ScreenState.launch = ""; askOpen = true }
+            "notes" -> { ScreenState.launch = ""; openTab(nav, Routes.LIBRARY) }
+            "focus", "focusgo" -> { ScreenState.launch = ""; focusOpen = true }
+            "dsum" -> { ScreenState.launch = ""; nav.navigate(Routes.page("dsum")) }
+            "link" -> { openTab(nav, Routes.HOME) }   // HomeScreen opens the sheet and clears the job
+        }
+    }   // the Focus sheet opens over the page you are on (like the html #fs), not as a page of its own
     val blurDp by animateDpAsState(if (LvBlur.count > 0) 12.dp else 0.dp, label = "pageBlur")
     val pageAlpha by animateFloatAsState(if (askOpen) 0.45f else 1f, label = "pageAlpha")   // old #screens.blur{opacity:.45}
     Box(modifier = Modifier.fillMaxSize().then(if (c.dark) Modifier.background(Color.Black) else Modifier.lvLightBackdrop()), contentAlignment = Alignment.TopCenter) {

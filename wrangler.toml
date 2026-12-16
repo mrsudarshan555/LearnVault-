@@ -16,7 +16,7 @@ keep_vars = true
 
 # v4.123: the AI manager (autopilot) wakes up every 30 minutes. Switch it on in the admin page (AI engine page, AI manager card).
 [triggers]
-crons = ["*/30 * * * *"]
+crons = ["*/2 * * * *"]
 
 [[d1_databases]]
 binding = "DB"                            # the code uses env.DB, do not rename

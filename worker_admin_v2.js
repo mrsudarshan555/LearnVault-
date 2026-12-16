@@ -2815,7 +2815,7 @@ function renderAgent() {
   var lg = (d.log || []).map(function (l) { return '<div>' + esc(agoText(l.t)) + ' · ' + esc(l.m) + '</div>'; }).join("") || "<div>Abhi kuch nahi kiya.</div>";
   box.innerHTML = '<div class="agc' + (d.enabled ? " on" : "") + '"><div class="agh"><span class="agdot"></span><b>AI manager</b><span class="agsp"></span>' +
     '<button class="btn sm ghost" id="agrun">Abhi chalao</button><button class="btn sm" id="agtog">' + (d.enabled ? "Autopilot band karo" : "Autopilot chalu karo") + '</button></div>' +
-    '<div class="agmeta">' + (d.enabled ? "Autopilot chalu hai: har 30 min models test karta hai, kharab ko band, theek ko chalu, naye achhe models jodta hai." : "Autopilot band hai.") + ' Pichhli baar: ' + agoText(d.last_run) + (d.done ? " · tested " + d.done.probed + ", band " + d.done.off + ", chalu " + d.done.on + ", naye " + d.done.added : "") + '</div>' +
+    '<div class="agmeta">' + (d.enabled ? "Autopilot chalu hai: har 2 min models test karta hai, 429 wale ko thodi der ke liye roakta hai, kharab ko band, theek ko chalu, naye achhe models jodta hai." : "Autopilot band hai.") + ' Pichhli baar: ' + agoText(d.last_run) + (d.done ? " · tested " + d.done.probed + ", band " + d.done.off + ", chalu " + d.done.on + ", naye " + d.done.added : "") + '</div>' +
     sg + vo +
     '<details data-k="chat"' + (AG.open.chat ? " open" : "") + '><summary>Manager se baat karo</summary><div class="chat" id="agchat">' + (chat || '<div class="ai">Poochho: kaun sa provider free hai, kaun sa model kis kaam ke liye achha hai, ya kya kharab hai.</div>') + '</div><div class="cin"><input id="agin" type="text" placeholder="Yahan likho…" autocomplete="off"><button class="btn sm" id="agsend">Bhejo</button></div></details>' +
     '<details data-k="keys"' + (AG.open.keys ? " open" : "") + '><summary>Naye free provider jodo (' + (d.catalog || []).length + ')</summary>' +
@@ -3536,7 +3536,7 @@ function webSite() {
 }
 
 // ======================= AI manager (autopilot) — v4.123 =======================
-// An agent that never sits still. Every 30 minutes (Cloudflare cron) and on the "Run now" button it:
+// An agent that never sits still. Every 2 minutes (Cloudflare cron) and on the "Run now" button it:
 //   1. tests the models (a tiny real call): turns the failing / too slow ones OFF and brings them back ON when they recover,
 //   2. reads every provider's model list, finds new good models, tests them and adds them,
 //   3. puts every model on the right job (heavy = PDFs and long notes, chat = quick answers) and orders them best first,
@@ -3703,10 +3703,10 @@ async function agRun(env, opt) {
   if (!enabled && !opt.force) return { skipped: "off" };
   const now = Date.now();
   const lock = await agGet(env, "lock", 0);
-  if (now - lock < 4 * 60000 && !opt.force) return { skipped: "busy" };
+  if (now - lock < 90000 && !opt.force) return { skipped: "busy" };   // v4.145: the cron runs every 2 minutes
   await agSet(env, "lock", now);
   const log = (m) => { st.log.unshift({ t: now, m: String(m).slice(0, 220) }); };
-  let budget = agNum(env.AGENT_BUDGET, 22);      // outside calls per run (the free Workers plan allows 50)
+  let budget = agNum(env.AGENT_BUDGET, 34);      // outside calls per run (the free Workers plan allows 50)
   const done = { probed: 0, off: 0, on: 0, added: 0, task: 0, order: 0 };
 
   try {
@@ -3740,7 +3740,7 @@ async function agRun(env, opt) {
     const usable = routes.filter((r) => r.penabled && routeKeys(env, r).length && !(opt.only && r.provider !== opt.only));
     const cand = usable.filter((r) => r.enabled || st.auto_off[r.id])
       .sort((a, b) => agNum((H[a.id] || {}).last_check, 0) - agNum((H[b.id] || {}).last_check, 0));
-    const maxProbe = Math.min(cand.length, Math.max(0, Math.floor(budget * 0.6)), opt.force ? 30 : 14);
+    const maxProbe = Math.min(cand.length, Math.max(0, Math.floor(budget * 0.6)), opt.force ? 30 : 20);
     const batch = cand.slice(0, maxProbe);
     const results = [];
     for (let i = 0; i < batch.length; i += 4) {
@@ -3756,7 +3756,8 @@ async function agRun(env, opt) {
       if (x.ok) {
         h.ok_n = agNum(h.ok_n, 0) + 1; h.ok_streak = agNum(h.ok_streak, 0) + 1; h.fail_streak = 0;
         h.avg_ms = h.avg_ms ? Math.round(h.avg_ms * 0.7 + x.ms * 0.3) : x.ms;
-      } else if (x.kind !== "rate") {
+      } else {
+        // v4.145: a 429 (rate) now counts too: the model is paused (cooldown) after 2 misses in a row and comes back by itself at the next pass
         h.fail_n = agNum(h.fail_n, 0) + 1; h.fail_streak = agNum(h.fail_streak, 0) + 1; h.ok_streak = 0;
       }
       h.last_ms = x.ms; h.last_kind = x.ok ? "" : x.kind; h.last_status = x.status; h.last_check = now;
@@ -3764,15 +3765,15 @@ async function agRun(env, opt) {
       stmts.push(env.DB.prepare("INSERT INTO ai_health(route_id,ok_n,fail_n,fail_streak,ok_streak,last_ms,avg_ms,last_kind,last_status,last_check) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT(route_id) DO UPDATE SET ok_n=?2,fail_n=?3,fail_streak=?4,ok_streak=?5,last_ms=?6,avg_ms=?7,last_kind=?8,last_status=?9,last_check=?10")
         .bind(r.id, h.ok_n, h.fail_n, h.fail_streak, h.ok_streak, h.last_ms, h.avg_ms, h.last_kind, h.last_status, h.last_check));
       const label = r.provider + "/" + r.model;
-      const lim = x.kind === "gone" || x.kind === "missing" ? 2 : x.kind === "key" ? 3 : x.kind === "busy" ? 4 : 3;
+      const lim = x.kind === "gone" || x.kind === "missing" ? 2 : x.kind === "rate" ? 2 : x.kind === "key" ? 3 : x.kind === "busy" ? 4 : 3;
       const slow = h.avg_ms > 15000 && agNum(h.ok_n, 0) >= 3 && agClassify(r.model).cls !== "heavy";
-      if (r.enabled && ((!x.ok && x.kind !== "rate" && h.fail_streak >= lim) || slow)) {
+      if (r.enabled && ((!x.ok && h.fail_streak >= lim) || slow)) {
         stmts.push(env.DB.prepare("UPDATE ai_routes SET enabled=0 WHERE id=?1").bind(r.id));
         st.auto_off[r.id] = { at: now, why: slow ? "too slow (" + Math.round(h.avg_ms / 1000) + " s)" : (x.kind + " " + x.status) };
         if (x.kind === "gone" || x.kind === "missing") st.dead[label] = now;
         r.enabled = 0; done.off++;
         log("OFF " + label + ": " + st.auto_off[r.id].why);
-      } else if (!r.enabled && st.auto_off[r.id] && x.ok && h.ok_streak >= 2 && !(h.avg_ms > 12000)) {
+      } else if (!r.enabled && st.auto_off[r.id] && x.ok && (h.ok_streak >= 2 || /^rate/.test(String(st.auto_off[r.id].why))) && !(h.avg_ms > 12000)) {
         stmts.push(env.DB.prepare("UPDATE ai_routes SET enabled=1 WHERE id=?1").bind(r.id));
         delete st.auto_off[r.id]; r.enabled = 1; done.on++;
         log("ON again " + label + ": working (" + x.ms + " ms)");

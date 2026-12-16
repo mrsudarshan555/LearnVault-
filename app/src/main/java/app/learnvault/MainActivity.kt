@@ -360,13 +360,35 @@ class MainActivity : AppCompatActivity() {
         s?.stop()
     }
 
+    // v4.145: this old HTML screen is no longer the face of the app. A plain "open the app" tap (notification, alarm, widget body,
+    // daily summary) goes to the native app; only the jobs the native shell cannot do yet (widget actions, share, PDF, tools) stay here.
+    private var redirected = false
+    private fun plainOpen(i: Intent?): Boolean {
+        if (i == null) return true
+        val a = i.action
+        return a == null || a == Intent.ACTION_MAIN || a == DailySummary.ACT_OPEN || a == LvWidget.ACT_ASK || a == LvWidget.ACT_LINK ||
+            a == LvWidget.ACT_NOTES || a == LvWidget.ACT_FOCUS || a == LvWidget.ACT_FOCUSGO
+    }
+    private fun openNative(src: Intent?) {
+        try {
+            val n = Intent(this, NativeShellActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            if (src != null && src.action != null && src.action != Intent.ACTION_MAIN) {
+                n.setAction(src.action)
+                src.getStringExtra(LvWidget.EXTRA_ACTION_TOKEN)?.let { n.putExtra(LvWidget.EXTRA_ACTION_TOKEN, it) }
+            }
+            startActivity(n)
+        } catch (_: Throwable) { }
+    }
+
     override fun onStart() {
         super.onStart()
+        if (redirected) return
         AskBubbleService.setFront(true)      // v4.118: inside the app the floating circle is hidden
     }
 
     override fun onStop() {
         super.onStop()
+        if (redirected) return
         if (!isChangingConfigurations) AskBubbleService.setFront(false)      // v4.118: app left, the floating circle shows by itself
         // leaving the app (or locking the phone) ends the talk; opening the photo picker does not.
         // The page reconnects by itself in onResume (lvResume) or when the person taps the circle
@@ -443,6 +465,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (redirected) { super.onDestroy(); return }
         try { netCb?.let { (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(it) } } catch (e: Throwable) { }
         netCb = null
         try { billingObj?.close() } catch (e: Throwable) { }; stopLive(); LvWidget.onState = null; Tracker.onChange = null; Tracker.onItem = null; Ai.onSignInNeeded = { }; try { recognizer?.destroy() } catch (e: Exception) { }; super.onDestroy() }
@@ -451,6 +474,7 @@ class MainActivity : AppCompatActivity() {
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (plainOpen(intent)) { redirected = true; openNative(intent); finish(); return }
         if (!TamperGuard.ensureOrBlock(this)) return
         if (!TamperGuard.ensureOrBlock(this)) return
         store = Store(applicationContext)
@@ -670,12 +694,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (plainOpen(intent)) { openNative(intent); return }
         setIntent(intent)
         if (pageReady) handleIntent(intent) else pending = intent
     }
 
     override fun onResume() {
         super.onResume()
+        if (redirected) return
         // coming back: the floating circle that took over when we left closes, the in-app talk is used again
         if (handedToBubble) { handedToBubble = false; try { startService(Intent(applicationContext, AskBubbleService::class.java).setAction(AskBubbleService.ACTION_CLOSE)) } catch (_: Throwable) { } }
         try { Ai.warmUp(); if (store.key.isNotBlank()) LiveSession.warm(store.key) } catch (e: Throwable) { }   // back in the app: keep the connection warm

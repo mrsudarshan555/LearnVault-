@@ -169,6 +169,9 @@ fun HomeScreen(onTab: (String) -> Unit, onPage: (String) -> Unit, onSettings: ()
     var widgetStep by remember { mutableIntStateOf(0) }
     var widgetHidden by remember { mutableStateOf(false) }
     var showAdd by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(app.learnvault.ui.ScreenState.launch) {
+        if (app.learnvault.ui.ScreenState.launch == "link") { app.learnvault.ui.ScreenState.launch = ""; showAdd = true }
+    }
     var peek by remember { mutableStateOf<LinkFlow.Peek?>(null) }
 
     var widgetAdded by remember { mutableStateOf(LvWidget.isAdded(ctx)) }

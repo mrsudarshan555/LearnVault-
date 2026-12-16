@@ -40,8 +40,34 @@ class NativeShellActivity : ComponentActivity() {
         if (r.resultCode == RESULT_OK) unlocked = true else finish()
     }
 
+    /** v4.145: widget taps and the daily-summary notification arrive here now, not in the old HTML screen. */
+    private fun takeJob(i: android.content.Intent?) {
+        val a = i?.action ?: return
+        if (i.getBooleanExtra("lv_job_done", false)) return
+        i.putExtra("lv_job_done", true)
+        val job = when (a) {
+            LvWidget.ACT_ASK -> "ask"
+            LvWidget.ACT_LINK -> "link"
+            LvWidget.ACT_NOTES -> "notes"
+            LvWidget.ACT_FOCUS -> "focus"
+            LvWidget.ACT_FOCUSGO -> "focusgo"
+            DailySummary.ACT_OPEN -> "dsum"
+            else -> return
+        }
+        // widget actions carry a token (a stranger app cannot fire them); the summary notification is ours
+        val ok = a == DailySummary.ACT_OPEN || i.getStringExtra(LvWidget.EXTRA_ACTION_TOKEN) == Store(applicationContext).actionToken
+        if (ok) app.learnvault.ui.ScreenState.launch = job
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        takeJob(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        takeJob(intent)
         if (!TamperGuard.ensureOrBlock(this)) return
         if (!TamperGuard.ensureOrBlock(this)) return
         WindowCompat.setDecorFitsSystemWindows(window, false)

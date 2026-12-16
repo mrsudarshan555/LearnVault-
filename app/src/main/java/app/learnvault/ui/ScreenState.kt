@@ -5,6 +5,9 @@ package app.learnvault.ui
  * Navigation still uses the same page names; the page reads what it needs from here.
  */
 object ScreenState {
+    /** v4.145: a job from outside the app (widget, notification): "ask", "notes", "focus", "focusgo", "dsum", "link". LvApp runs it once and clears it. */
+    var launch: String by androidx.compose.runtime.mutableStateOf("")
+
     /** Item page: the open item id. */
     var curId: String = ""
 

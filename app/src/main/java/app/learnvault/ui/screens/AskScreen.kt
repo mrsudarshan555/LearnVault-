@@ -170,8 +170,10 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember { Store(ctx) }
-    var chatId by remember { mutableStateOf("") }
-    var msgs by remember { mutableStateOf<List<Chats.Msg>>(emptyList()) }
+    // v4.145: the first chat is opened in the very first frame (no empty chat shown first and swapped a moment later)
+    val firstChatId = remember { if (ScreenState.askProject.isNotBlank()) "" else Chats.all(ctx).firstOrNull()?.optString("id").orEmpty() }
+    var chatId by remember { mutableStateOf(firstChatId) }
+    var msgs by remember { mutableStateOf<List<Chats.Msg>>(if (firstChatId.isBlank()) emptyList() else Chats.msgs(ctx, firstChatId)) }
     var text by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(false) }
@@ -227,7 +229,7 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
             Chats.setProj(ctx, nid, pid)
             open(nid)
             app.learnvault.ui.components.toast(ctx, "New chat in the project")
-        } else open(if (first.isBlank()) Chats.create(ctx) else first)
+        } else if (chatId.isBlank()) open(if (first.isBlank()) Chats.create(ctx) else first)
         if (ScreenState.askDraft.isNotBlank()) {
             text = ScreenState.askDraft
             ScreenState.askDraft = ""
@@ -304,12 +306,7 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
             }
             val answer = r.data?.optString("answer")?.ifBlank { null }
             val err = r.error
-            val out = answer ?: when (err) {
-                "key" -> "That Gemini key was refused. Add it again in Settings > AI."
-                "rate" -> "The free daily limit is over. Try again later or add another key."
-                "network", "wifi" -> "No internet right now. Check the connection and ask again."
-                else -> "The answer could not be made right now. Try once more."
-            }
+            val out = answer ?: AskAgent.errorText(err)
             Chats.add(ctx, id, "m", out)
             msgs = Chats.msgs(ctx, id)
             busy = false
@@ -713,7 +710,7 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
                         .drawWithContent {
                             drawContent()
                             // the mask only cuts the text; what shows through is the sheet itself (peach glow on top), not a white band
-                            val top = (30.dp.toPx() / size.height).coerceIn(0.02f, 0.4f)
+                            val top = (12.dp.toPx() / size.height).coerceIn(0.01f, 0.2f)
                             val bot = (22.dp.toPx() / size.height).coerceIn(0.02f, 0.4f)
                             drawRect(
                                 brush = Brush.verticalGradient(0f to Color.Transparent, top to Color.Black, (1f - bot) to Color.Black, 1f to Color.Transparent),
@@ -800,7 +797,7 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
                                 enter = fadeIn(tween(350)) + scaleIn(tween(500, easing = AskEase), initialScale = 0.35f) + expandVertically(tween(500, easing = AskEase)),
                                 exit = fadeOut(tween(350)) + scaleOut(tween(500, easing = AskEase), targetScale = 0.35f) + shrinkVertically(tween(500, easing = AskEase))
                             ) { emptyBody() }
-                            if (showChat) chatList(Modifier.heightIn(min = 64.dp, max = (cfgW.screenHeightDp * 0.32f).dp))   // #slog max-height 32vh
+                            if (showChat) chatList(Modifier.heightIn(min = 64.dp, max = (cfgW.screenHeightDp * 0.50f).dp))   // v4.145: was 32vh, the popup was too short
                         }
                     }
                 }
@@ -870,10 +867,10 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
                 }
                 BasicTextField(
                     value = text, onValueChange = { text = it },
-                    modifier = Modifier.weight(1f).heightIn(min = 44.dp, max = 132.dp).padding(start = 12.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 44.dp, max = 190.dp).padding(start = 12.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
                     textStyle = LvType.body.copy(fontSize = 15.sp, lineHeight = 22.sp, color = c.ink),
                     cursorBrush = SolidColor(c.orange),
-                    maxLines = 5
+                    maxLines = 8
                 )
                 AnimatedVisibility(
                     visible = hasText,

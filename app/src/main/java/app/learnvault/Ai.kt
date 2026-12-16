@@ -407,6 +407,7 @@ object Ai {
                 gHeaders(key), body,
                 if (videoUrl != null || pdfB64 != null || !files.isNullOrEmpty()) 180000 else 45000
             )
+            if (code != 200) { serverWord(code, text)?.let { return Result(null, it) } }   // v4.145: the server's own word (sign_in, credits, rate, busy ...)
             if (code == 401 || code == 403 || (code == 400 && text.contains("API_KEY_INVALID"))) return Result(null, "key")
             if (code == 429 || code == 402) return Result(null, "rate")
             if (code != 200) return Result(null, "http $code")
@@ -604,6 +605,20 @@ object Ai {
     }
 
     /** Chat: helps like a full assistant, uses saved notes when they are relevant, and keeps the thread. Reply: {"answer","used":[numbers]} */
+    /** v4.145: reads the word the LearnVault server puts in its error body ({"error":"sign_in"} ...). Null = not a server word (the old rules apply). */
+    fun serverWord(code: Int, text: String): String? {
+        val w = try { JSONObject(text).optString("error") } catch (_: Exception) { "" }
+        return when (w) {
+            "sign_in" -> "sign_in"
+            "daily_limit", "busy_today" -> "credits"
+            "rate", "too_fast" -> "rate"
+            "busy" -> "busy"
+            "server_key" -> "server_key"
+            "server_not_set_up", "ai_failed" -> "ai_failed"
+            else -> null
+        }
+    }
+
     fun ask(key: String, goal: String, mode: String, question: String, context: String, history: String = "", memory: String = "", files: List<Pair<String, String>>? = null): Result {
         val sys = "You are ${NAME}, the learning partner inside LearnVault, chatting in writing with the learner. " +
             "Answer like a smart, patient friend: clear, correct and complete. " +

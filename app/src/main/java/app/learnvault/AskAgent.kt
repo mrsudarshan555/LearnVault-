@@ -98,12 +98,38 @@ object AskAgent {
         return think(ctx, key, goal, mode, question, history, memory, files, web, think)
     }
 
-    private fun failText(code: Int, text: String): String = when {
-        code == 401 || code == 403 || text.contains("API_KEY_INVALID") -> "That Gemini key was refused. Add it again in Settings > AI."
-        code == 429 || code == 402 -> "The free daily limit is over. Try again later or add another key."
-        code == -1 -> "No internet right now. Check the connection and ask again."
+    /** v4.145: one place for every error line. The word comes from the server ("sign_in", "credits", "rate" ...) or from Ai.kt. */
+    fun errorText(word: String?): String = when (word) {
+        "sign_in" -> "You are signed out. Open Settings > Account and sign in again."
+        "credits" -> "Your credits for today are used up. They fill again tomorrow."
+        "rate" -> "Saathi is very busy right now. Wait a minute and ask again."
+        "busy" -> "Saathi is busy for a moment. Ask again in a few seconds."
+        "key" -> "That Gemini key was refused. Add it again in Settings > AI."
+        "server_key" -> "The server's AI key has a problem. Please tell the admin."
+        "network", "wifi", "timeout" -> "No internet right now. Check the connection and ask again."
         else -> "The answer could not be made right now. Try once more."
     }
+
+    private fun failText(code: Int, text: String): String {
+        val w = Ai.serverWord(code, text)
+        if (w != null) return errorText(w)
+        return when {
+            code == 401 || code == 403 || text.contains("API_KEY_INVALID") -> errorText("key")
+            code == 429 -> errorText("rate")
+            code == 402 -> errorText("credits")
+            code == 503 -> errorText("busy")
+            code == -2 -> errorText("timeout")      // a timeout is not "no internet"
+            code == -1 -> errorText("network")
+            else -> errorText(null)
+        }
+    }
+
+    /** True when [t] is one of our own error lines (so the tools-free second try knows the first one failed). */
+    private fun isFail(t: String): Boolean = listOf("sign_in", "credits", "rate", "busy", "key", "server_key", "network", "timeout").any { errorText(it) == t } || errorText(null) == t
+
+    /** v4.145: "Web search: On" means "search when it helps". Tools (and the extra credits they cost) only go with a question that needs the web. */
+    private val NEEDS_WEB = Regex("(?i)(https?://|www\\.|\\.(com|org|net|in|io|ai)\\b|\\b(search|google|latest|news|today|tonight|yesterday|tomorrow|now|current|currently|price|cost|weather|score|live|trending|release|released|version|update|vs|review|stock|rate)\\b|\\b20[2-9][0-9]\\b|\\b(aaj|kal|abhi|taaza|khabar|bhav|mausam)\\b|आज|कल|अभी|ताज़ा|ताजा|खबर|भाव|मौसम|कीमत)")
+    fun needsWeb(q: String): Boolean = NEEDS_WEB.containsMatchIn(q)
 
     private fun sysFor(mode: String, web: Boolean): String =
         "You are ${Ai.NAME}, the learning partner inside LearnVault. Answer like a smart, patient friend: clear, correct, complete. " +
@@ -162,7 +188,7 @@ object AskAgent {
     class Progress(val steps: List<String>, val answer: String, val label: String)
 
     /** [complete] false = the stream broke after some words: [text] holds what came, ending with the ":::retry" line (the page draws the "Try again" button). */
-    class Result(val text: String, val complete: Boolean)
+    class Result(val text: String, val complete: Boolean, val failed: Boolean = false)
 
     /** Like [respond], but [onProgress] is called (about every 90 ms, on the worker thread) while the answer grows. Pictures are not streamed. */
     fun respondStream(
@@ -171,9 +197,23 @@ object AskAgent {
         onProgress: (Progress) -> Unit
     ): Result {
         if (picture) return Result(respond(ctx, key, goal, mode, question, history, memory, files, web, think, picture, isPro), true)
-        val streamed = try { thinkStream(key, goal, mode, question, history, memory, files, web, think, onProgress) } catch (e: Exception) { null }
-        // null = streaming was not possible or gave nothing at all: the old way (one generateContent call) is the backup
-        return streamed ?: Result(think(ctx, key, goal, mode, question, history, memory, files, web, think), true)
+        fun run(w: Boolean): Result {
+            val streamed = try { thinkStream(key, goal, mode, question, history, memory, files, w, think, onProgress) } catch (e: Exception) { null }
+            // null = streaming was not possible or gave nothing at all: the old way (one generateContent call) is the backup
+            if (streamed != null) return streamed
+            val t = think(ctx, key, goal, mode, question, history, memory, files, w, think)
+            return Result(t, true, isFail(t))
+        }
+        val useWeb = web && needsWeb(question)
+        val first = run(useWeb)
+        // a call with tools can fail where a plain call works (tools only go to some models): the same question once more without tools
+        if (useWeb && first.failed) {
+            onProgress(Progress(emptyList(), "", "Trying another way…"))
+            val second = run(false)
+            if (!second.failed) return second
+            return second
+        }
+        return first
     }
 
     private fun clean(t: String): String = t.replace(Regex("\\*\\*([^*]+)\\*\\*"), "$1").replace(Regex("\\s+"), " ").trim()
@@ -270,10 +310,10 @@ object AskAgent {
                 emit(true)
                 return Result(finalText() + "\n\n:::retry", false)
             }
-            if (code == 401 || code == 403) return Result(failText(code, text), true)
+            if (code == 401 || code == 403) return Result(failText(code, text), true, true)
             if (code == 501 || code == 400) return null                       // the server cannot stream this: the normal call is used
             if (code == -1 || code == -2) break                               // network trouble before any word: the normal call gets its turn
-            serverFail = Result(failText(code, text), true)                   // 404 / 429 / 5xx: the next model
+            serverFail = Result(failText(code, text), true, true)                   // 404 / 429 / 5xx: the next model
         }
         // nothing came from any model: a real server answer (limit, busy) is shown as it is; null = the normal call is tried
         return serverFail
