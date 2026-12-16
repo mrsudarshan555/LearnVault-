@@ -1,12 +1,16 @@
 package app.learnvault.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
 /**
  * The mutable globals the old page kept while a page was open (CUR, NOTENEW, AF, RV, PDFV ...).
  * Navigation still uses the same page names; the page reads what it needs from here.
  */
 object ScreenState {
     /** v4.145: a job from outside the app (widget, notification): "ask", "notes", "focus", "focusgo", "dsum", "link". LvApp runs it once and clears it. */
-    var launch: String by androidx.compose.runtime.mutableStateOf("")
+    var launch: String by mutableStateOf("")
 
     /** Item page: the open item id. */
     var curId: String = ""
