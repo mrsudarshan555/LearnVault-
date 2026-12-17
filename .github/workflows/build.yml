@@ -11,6 +11,14 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
 
+      # The page test (tests/smoke.py, the slow one) reads only the old page. When that page and the test have not changed
+      # since a run that passed, its result cannot differ, so it is not run again.
+      - uses: actions/cache@v4
+        id: smoke
+        with:
+          path: .smoke-passed
+          key: smoke-v1-${{ hashFiles('app/src/main/assets/index.html', 'app/src/main/assets/*.js', 'tests/smoke.py') }}
+
       - name: Install check tools
         run: |
           pip install playwright cryptography
@@ -24,7 +32,12 @@ jobs:
           node --check worker_admin_v2.js
           python3 tests/srs_check.py
           python3 tests/tools_behaviour.py
+
+      - name: Page test (only when the page changed)
+        if: steps.smoke.outputs.cache-hit != 'true'
+        run: |
           python3 tests/smoke.py
+          touch .smoke-passed
 
       - name: Golden files are fresh (made by the old JS)
         continue-on-error: true

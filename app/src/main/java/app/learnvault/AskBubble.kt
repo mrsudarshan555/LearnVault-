@@ -269,7 +269,7 @@ class AskBubbleService : Service() {
                 val stopWord = said in setOf("बस", "रुको", "बस करो", "बंद करो", "bas", "ruko", "stop") ||
                     (said.split(" ").size <= 4 && listOf("रुको", "रुक जा", "ruk ja", "ruk jao", "stop", "मत करो", "mat karo").any { said.contains(it) })
                 if (stopWord) ScreenExplain.actStopped = true
-                else if (listOf("करो", "कर दो", "खोलो", "चालू", "आगे", "karo", "kar do", "kholo", "open", "continue", "start").any { said.contains(it) }) ScreenExplain.actStopped = false
+                else if (said.split(" ").size >= 3 || listOf("बदलो", "लगाओ", "जाओ", "दबाओ", "करो", "कर दो", "खोलो", "चालू", "आगे", "karo", "kar do", "kholo", "open", "continue", "start").any { said.contains(it) }) ScreenExplain.actStopped = false
                 if (hideVisual) {
                     ScreenExplain.silent = true
                     ScreenExplain.clearAll()

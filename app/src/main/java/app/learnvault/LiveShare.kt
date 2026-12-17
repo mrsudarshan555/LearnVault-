@@ -51,6 +51,10 @@ class LiveShareService : Service() {
         @Suppress("DEPRECATION")
         val data: Intent? = if (Build.VERSION.SDK_INT >= 33) i?.getParcelableExtra("data", Intent::class.java) else i?.getParcelableExtra("data")
         if (data == null || code == 0) { stopSelf(); return START_NOT_STICKY }
+        if (!LvPolicy.agreed(applicationContext)) {
+            android.widget.Toast.makeText(applicationContext, "Open LearnVault and agree to the new Privacy Policy first", android.widget.Toast.LENGTH_LONG).show()
+            stopSelf(); return START_NOT_STICKY
+        }
         try {
             startFg()   // the screen-capture type must be on the notification before getMediaProjection
             val p = getSystemService(Context.MEDIA_PROJECTION_SERVICE).let { (it as MediaProjectionManager).getMediaProjection(code, data) } ?: throw IllegalStateException()

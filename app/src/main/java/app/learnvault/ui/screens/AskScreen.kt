@@ -306,19 +306,10 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
             scope.launch {
                 val out = withContext(Dispatchers.IO) {
                     kotlinx.coroutines.coroutineScope {
-                        val imageJob = if (webOn && !wantImg && files.isNullOrEmpty() && q.isNotBlank()) {
-                            async { AskAgent.findTopicImage(q) }
-                        } else null
                         val answerJob = async {
                             AskAgent.respondStream(ctx, store.key, store.goal, store.mode, q, historyText, store.memCard, if (files.isEmpty()) null else files, webOn, thinkOn, wantImg, pro) { p -> streamS.value = p }
                         }
-                        val result = answerJob.await()
-                        val image = imageJob?.await()
-                        if (image == null || !AskAgent.isCommonsImageUrl(image.url)) result
-                        else {
-                            val photo = "\n\n:::photo\n${image.url}|${image.caption}|${image.credit}|${image.source}\n:::"
-                            AskAgent.Result(result.text + photo, result.complete)
-                        }
+                        answerJob.await()
                     }
                 }
                 Chats.add(ctx, id, "m", out.text)   // saved only now, when the answer is complete (or kept with its "Try again" line)

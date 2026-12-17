@@ -1,5 +1,7 @@
 package app.learnvault.ui
 
+import app.learnvault.LvPolicy
+import app.learnvault.ui.screens.PolicyChangedScreen
 import app.learnvault.ui.components.LvBlur
 
 import app.learnvault.ui.components.lvLightBackdrop
@@ -150,6 +152,11 @@ fun LvApp() {
     val booted by Repo.state.collectAsState()
     if (!booted.ob) {
         OnboardingScreen(onDone = { })
+        return
+    }
+    var later by remember { mutableStateOf(false) }
+    if (booted.acc < LvPolicy.CHANGED_AT && !later) {
+        PolicyChangedScreen(onAgree = { Repo.update { it.copy(acc = System.currentTimeMillis()) } }, onLater = { later = true })
         return
     }
 

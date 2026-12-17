@@ -1379,6 +1379,24 @@ class ReelWatcher : AccessibilityService() {
         /** The app that is on screen right now, or "" when the accessibility service is off or the window cannot be read. Used by the quick lock. */
         fun current(): ReelWatcher? = instance
         fun goBack(): Boolean = try { instance?.performGlobalAction(GLOBAL_ACTION_BACK) == true } catch (_: Throwable) { false }
+        fun goHome(): Boolean = try { instance?.performGlobalAction(GLOBAL_ACTION_HOME) == true } catch (_: Throwable) { false }
+        /** If the finger gesture is not allowed, press the smallest clickable thing under the point. */
+        fun clickAt(x: Int, y: Int): Boolean = try {
+            var best: AccessibilityNodeInfo? = null
+            var area = Long.MAX_VALUE
+            val queue = ArrayDeque<AccessibilityNodeInfo>()
+            instance?.rootInActiveWindow?.let { queue.add(it) }
+            var seen = 0
+            val r = android.graphics.Rect()
+            while (queue.isNotEmpty() && seen++ < 700) {
+                val n = queue.removeFirst()
+                n.getBoundsInScreen(r)
+                val a = r.width().toLong() * r.height()
+                if (n.isClickable && r.contains(x, y) && a < area) { best = n; area = a }
+                for (i in 0 until n.childCount) n.getChild(i)?.let { queue.add(it) }
+            }
+            best?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+        } catch (_: Throwable) { false }
         /** Puts text into the focused box. Password boxes are left alone. */
         fun typeText(text: String): Boolean = try {
             val n = instance?.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
@@ -1407,7 +1425,7 @@ class ReelWatcher : AccessibilityService() {
                 val n = q.removeFirst()
                 visited++
                 try {
-                    val label = (n.text?.toString()?.takeIf { it.isNotBlank() } ?: n.contentDescription?.toString())?.trim().orEmpty()
+                    val label = if (n.isPassword) "" else if (n.isEditable) "Text box" else (n.text?.toString()?.takeIf { it.isNotBlank() } ?: n.contentDescription?.toString())?.trim().orEmpty()
                     if (label.isNotEmpty() && label.length <= 80 && n.isVisibleToUser) {
                         val r = Rect()
                         n.getBoundsInScreen(r)

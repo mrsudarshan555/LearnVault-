@@ -9,11 +9,11 @@
   const TAU = Math.PI * 2, P = 3; // P: the old LED cell size, still used for a few spacings
   const SANS = 'Inter,Roboto,"Segoe UI",system-ui,-apple-system,"Noto Sans Devanagari","Noto Sans",sans-serif';
   const MONO = SANS; // every font string below goes through this name
-  let ACC = '#FF7A1A', MINT = '#FFB27A', HOT = '#FFD9C0'; const DIM = '#C9BFB0', TEXT = '#F4F1EB', WARM = '#F2B705';
+  let ACC = '#F26C58', MINT = '#F7A79B', HOT = '#FBD6D0'; const DIM = '#C9BFB0', TEXT = '#F4F1EB', WARM = '#F2B705';
   // v4.148: the ink colour can change at run time (a green wallpaper must not get green marks): {op:'ink', color:'cyan'|'#RRGGBB'}
-  const INK = { r: 255, g: 122, b: 26 };
+  const INK = { r: 242, g: 108, b: 88 };
   const ia = (a) => `rgba(${INK.r},${INK.g},${INK.b},${a})`;
-  const NAMED = { orange: '#FF7A1A', white: '#FFFFFF', chalk: '#F4F1EB', cyan: '#27D3F5', blue: '#5AA9FF', yellow: '#FFD84A', pink: '#FF6FB1', green: '#3DDC84', red: '#FF4D4D', purple: '#B388FF', black: '#141414' };
+  const NAMED = { orange: '#F26C58', white: '#FFFFFF', chalk: '#F4F1EB', cyan: '#27D3F5', blue: '#5AA9FF', yellow: '#FFD84A', pink: '#FF6FB1', green: '#3DDC84', red: '#FF4D4D', purple: '#B388FF', black: '#141414' };
   function setInk(c) {
     let h = String(c || '').trim().toLowerCase(); h = NAMED[h] || h;
     if (/^#[0-9a-f]{3}$/.test(h)) h = '#' + h[1] + h[1] + h[2] + h[2] + h[3] + h[3];
@@ -106,7 +106,7 @@
       const k = body.k, tx = body.x - PEN[0] * k, ty = body.y - PEN[1] * k, a = body.vis * clamp(k * 1.5, 0, 1), RR = 21 * (0.6 + 0.4 * k), rot = t * 0.9;
       V.save(); V.globalAlpha = a; V.lineCap = 'round';
       V.strokeStyle = ia(0.28); V.lineWidth = 5; for (let i = 0; i < 4; i++) { const a0 = rot + i * TAU / 4 + 0.35; V.beginPath(); V.arc(body.x, body.y, RR, a0, a0 + 1.0); V.stroke(); } // soft glow under the arcs
-      V.strokeStyle = '#FFB27A'; V.lineWidth = 2; for (let i = 0; i < 4; i++) { const a0 = rot + i * TAU / 4 + 0.35; V.beginPath(); V.arc(body.x, body.y, RR, a0, a0 + 1.0); V.stroke(); }
+      V.strokeStyle = MINT; V.lineWidth = 2; for (let i = 0; i < 4; i++) { const a0 = rot + i * TAU / 4 + 0.35; V.beginPath(); V.arc(body.x, body.y, RR, a0, a0 + 1.0); V.stroke(); }
       V.strokeStyle = MINT; V.lineWidth = 1.6; for (let i = 0; i < 4; i++) { if (i === 2) continue; const an = i * TAU / 4 + Math.PI / 4, c = Math.cos(an), sn = Math.sin(an); V.beginPath(); V.moveTo(body.x + c * (RR + 4), body.y + sn * (RR + 4)); V.lineTo(body.x + c * (RR + 10), body.y + sn * (RR + 10)); V.stroke(); } // three ticks (the pen takes the fourth direction)
       const ux = (tx - body.x), uy = (ty - body.y), L = Math.hypot(ux, uy) || 1, sx = body.x + ux / L * (RR - 2), sy = body.y + uy / L * (RR - 2);
       V.strokeStyle = '#ffffff'; V.lineWidth = 2.4; V.beginPath(); V.moveTo(sx, sy); V.lineTo(tx, ty); V.stroke(); // pen stick
@@ -136,11 +136,13 @@
     return rows;
   }
   // Type `n` characters of rows (as one flowing string); returns the caret position.
+  const JOINED = /^[\p{M}\u200c\u200d]$/u;
+  const snap = (s, k) => { while (k > 0 && k < s.length && (JOINED.test(s[k]) || s[k - 1] === '\u094d')) k++; return k; };
   function typeRows(rows, n, x, y, lh, font, color) {
     V.font = font; V.textBaseline = 'alphabetic'; V.textAlign = 'left'; let left = n, cx = x, cy = y;
     rows.forEach((r, i) => {
       const k = clamp(left, 0, r.length); left -= r.length + 1;
-      if (k > 0) { const head = r.slice(0, Math.max(0, k - 1)), last = r.slice(Math.max(0, k - 1), k); V.fillStyle = color; V.fillText(head, x, y + i * lh); V.fillStyle = '#fff'; V.fillText(last, x + V.measureText(head).width, y + i * lh); cx = x + V.measureText(r.slice(0, k)).width; cy = y + i * lh; }
+      if (k > 0) { const shown = r.slice(0, snap(r, k)); V.fillStyle = color; V.fillText(shown, x, y + i * lh); cx = x + V.measureText(shown).width; cy = y + i * lh; }
     });
     return [cx, cy];
   }
@@ -163,10 +165,10 @@
       g.save(); g.shadowColor = 'rgba(0,0,0,0.22)'; g.shadowBlur = 18 * dpr; g.shadowOffsetY = 8 * dpr; g.fillStyle = '#000'; rr(g, 0, 0, w, h, r); g.fill(); g.restore();
       g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; rr(g, 0, 0, w, h, r); g.fill(); g.globalCompositeOperation = 'source-over'; // keep only the soft glow outside
       const a = GLASS.a, f = g.createLinearGradient(0, 0, 0, h);
-      f.addColorStop(0, `rgba(26,20,16,${a})`); f.addColorStop(0.5, `rgba(16,13,11,${a})`); f.addColorStop(1, `rgba(10,10,10,${Math.min(1, a + 0.04)})`);
+      f.addColorStop(0, `rgba(128,52,44,${a})`); f.addColorStop(0.5, `rgba(96,38,33,${a})`); f.addColorStop(1, `rgba(72,28,25,${Math.min(1, a + 0.04)})`); // the AI icon's coral, all over the card
       g.fillStyle = f; rr(g, 0, 0, w, h, r); g.fill();
       g.save(); rr(g, 0, 0, w, h, r); g.clip();
-      const sh = g.createLinearGradient(0, 0, 0, h * 0.35); sh.addColorStop(0, 'rgba(255,178,122,0.07)'); sh.addColorStop(1, 'rgba(255,178,122,0)');
+      const sh = g.createLinearGradient(0, 0, 0, h * 0.35); sh.addColorStop(0, 'rgba(247,167,155,0.07)'); sh.addColorStop(1, 'rgba(247,167,155,0)');
       g.fillStyle = sh; g.fillRect(0, 0, w, h * 0.35);
       g.restore();
       g.strokeStyle = hot ? 'rgba(255,217,192,0.95)' : ia(0.62); g.lineWidth = 1.2; rr(g, 0.6, 0.6, w - 1.2, h - 1.2, Math.max(0, r - 0.6)); g.stroke(); // LearnVault orange/peach edge all round
@@ -216,7 +218,7 @@
     for (let i = 0; i < cols; i++) {
       const x = b.x + 15 + i * 7, live = b.speaking && tt > 0.1 && i < cols * clamp(tt / 1.6 + 0.35, 0, 1);
       const h = live ? Math.max(0, (Math.sin(tcur * 9 + i * 1.7) * 0.5 + 0.5) * (Math.sin(tcur * 3.1 + i * 0.6) * 0.5 + 0.5) * 14 * (b.bars[i] > 0.45 ? 1 : 0.12)) : 0;
-      V.strokeStyle = 'rgba(255,178,122,0.28)'; V.lineWidth = 2; V.beginPath(); V.moveTo(x, by); V.lineTo(x, by + 0.1); V.stroke();
+      V.strokeStyle = 'rgba(247,167,155,0.28)'; V.lineWidth = 2; V.beginPath(); V.moveTo(x, by); V.lineTo(x, by + 0.1); V.stroke();
       if (h > 1.5) { V.strokeStyle = ACC; V.lineWidth = 2.4; V.beginPath(); V.moveTo(x, by); V.lineTo(x, by - h); V.stroke(); }
     }
   }
@@ -279,10 +281,28 @@
     })(), anchors: [[-0.7, 0.5, 0.2], [0, 0.75, 0.2], [0.7, 0.3, 0.2]], labels: ['input', 'hidden layer', 'output'] };
     PRESETS.neuralnetwork = PRESETS.neuralnet; PRESETS.gpt = PRESETS.transformer; PRESETS.llm = PRESETS.transformer; PRESETS.attention = PRESETS.transformer; PRESETS.ai = PRESETS.transformer;
     PRESETS.water = null; // water is a molecule (see MOL)
+    PRESETS.dna = PRESETS.helix;
+    for (const [name, part] of [['sphere', { s: 'sphere', sc: 0.95 }], ['cylinder', { s: 'cylinder', sc: [0.7, 1.0, 0.7] }], ['torus', { s: 'torus', sc: 1.3 }], ['cone', { s: 'cone', sc: [0.8, 1.0, 0.8] }], ['pyramid', { s: 'pyramid', sc: [0.9, 0.9, 0.9] }], ['prism', { s: 'prism', sc: [0.85, 0.95, 0.85] }]])
+      PRESETS[name] = { fit: 0.8, parts: [{ col: 0x4fdc8c, spin: { y: 0.6 }, rot: [0.35, 0, 0], ...part }], anchors: [[0, 0.4, 0.3]], labels: [name] };
     function resolve(spec) {
-      const name = String(spec.model ?? '').toLowerCase().replace(/[^a-z]/g, ''), p = PRESETS[name] || (spec.parts ? null : PRESETS.planet);
+      const name = String(spec.model ?? '').toLowerCase().replace(/[^a-z]/g, ''), p = PRESETS[name]; // a name we cannot build never turns into some other object (card() writes it as text instead)
       if (p) return { ...p, labels: p.labels };
-      return { fit: spec.fit ?? 0.9, parts: spec.parts.slice(0, 24), anchors: (spec.anchors ?? []), labels: [] };
+      const n = (v, d) => (Number.isFinite(+v) && v !== '' && v != null ? +v : d);
+      const raw = spec.parts.filter((q) => q && typeof q === 'object').slice(0, 60).map((q) => {
+        const s = String(q.s ?? q.shape ?? 'box').toLowerCase();
+        return { s: ['sphere', 'box', 'cylinder', 'cone', 'torus', 'pyramid', 'prism'].includes(s) ? s : 'box',
+          p: Array.isArray(q.p) ? q.p.map((v) => n(v, 0)) : [n(q.x, 0), n(q.y, 0), n(q.z, 0)],
+          sc: q.sc ?? [n(q.w, 0.3), n(q.h, 0.3), n(q.d, n(q.w, 0.3))],
+          rot: q.rot ?? [n(q.rx, 0) * Math.PI / 180, n(q.ry, 0) * Math.PI / 180, n(q.rz, 0) * Math.PI / 180],
+          col: /^#[0-9a-f]{6}$/i.test(String(q.color ?? '')) ? q.color : (q.col ?? 0xf26c58) };
+      });
+      // whatever units the brain used, centre the object and fit it into the window
+      const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+      for (const q of raw) for (let i = 0; i < 3; i++) { const half = Math.abs(Array.isArray(q.sc) ? q.sc[i] : q.sc) / 2; lo[i] = Math.min(lo[i], q.p[i] - half); hi[i] = Math.max(hi[i], q.p[i] + half); }
+      const mid = lo.map((v, i) => (v + hi[i]) / 2), k = 1.6 / Math.max(0.01, ...hi.map((v, i) => v - lo[i]));
+      const parts = raw.map((q) => ({ ...q, p: q.p.map((v, i) => (v - mid[i]) * k), sc: Array.isArray(q.sc) ? q.sc.map((v) => v * k) : q.sc * k }));
+      const labels = (spec.labels ?? []).slice(0, 4).map(String);
+      return { fit: 0.9, parts, anchors: labels.map((_, i) => parts[Math.floor((i * parts.length) / labels.length)]?.p ?? [0, 0, 0]), labels };
     }
     function ensureRenderer() {
       if (R || failed || !TH) return R;
@@ -298,7 +318,7 @@
       scene.add(new TH.AmbientLight(0xcfe9dc, 0.62));
       const key = new TH.DirectionalLight(0xffffff, 1.05); key.position.set(-2.2, 3.7, 2.7); scene.add(key);
       const rim = new TH.DirectionalLight(0xff7a1a, 0.65); rim.position.set(3.5, -1, -4); scene.add(rim);
-      const geos = {}, G = (name, lo) => { const k = name + (lo ? 'L' : ''); return geos[k] || (geos[k] = name === 'sphere' ? new TH.SphereGeometry(0.5, lo ? 14 : 30, lo ? 10 : 22) : name === 'torus' ? new TH.TorusGeometry(0.36, 0.14, 14, 48).rotateX(PI / 2) : name === 'cylinder' ? new TH.CylinderGeometry(0.5, 0.5, 1, 20) : new TH.BoxGeometry(1, 1, 1)); };
+      const geos = {}, G = (name, lo) => { const k = name + (lo ? 'L' : ''); return geos[k] || (geos[k] = name === 'sphere' ? new TH.SphereGeometry(0.5, lo ? 14 : 30, lo ? 10 : 22) : name === 'torus' ? new TH.TorusGeometry(0.36, 0.14, 14, 48).rotateX(PI / 2) : name === 'cylinder' ? new TH.CylinderGeometry(0.5, 0.5, 1, 20) : name === 'cone' ? new TH.ConeGeometry(0.5, 1, 32) : name === 'pyramid' ? new TH.ConeGeometry(0.6, 1, 4) : name === 'prism' ? new TH.CylinderGeometry(0.55, 0.55, 1, 3) : new TH.BoxGeometry(1, 1, 1)); };
       const mats = [];
       const items = m.parts.map((p) => {
         const sc = typeof p.sc === 'number' ? [p.sc, p.sc, p.sc] : p.sc || [1, 1, 1], col = new TH.Color(p.col ?? 0x4fdc8c);
@@ -332,7 +352,8 @@
       return obj.anchors();
     }
     function fallback(x, y) { const g = V.createRadialGradient(x + VW / 2 - 14, y + VH / 2 - 16, 4, x + VW / 2, y + VH / 2, 48); g.addColorStop(0, '#ffd9c0'); g.addColorStop(0.5, '#3ddc84'); g.addColorStop(1, '#3a1d0a'); V.fillStyle = g; V.beginPath(); V.arc(x + VW / 2, y + VH / 2, 46, 0, TAU); V.fill(); return []; }
-    return { VW, VH, load, resolve, build, draw, fallback };
+    const has = (name) => !!PRESETS[String(name ?? '').toLowerCase().replace(/[^a-z]/g, '')];
+    return { VW, VH, load, resolve, build, draw, fallback, has };
   })();
 
   let cardId = 0;
@@ -355,8 +376,19 @@
   async function card(spec) {
     const quick = !!spec.fast;
     let kind = spec.kind || (spec.events ? 'timeline' : spec.molecule ? 'molecule' : spec.fn || spec.fns ? 'graph' : spec.places ? 'map' : spec.shape ? 'geometry' : spec.bars ? 'chart' : spec.items ? 'steps' : spec.model || spec.parts ? 'model' : 'text');
-    if (!['text', 'model', 'timeline', 'molecule', 'graph', 'chart', 'steps', 'map', 'geometry'].includes(kind)) kind = 'text';
+    if (!['text', 'model', 'timeline', 'molecule', 'graph', 'chart', 'steps', 'map', 'geometry', 'image'].includes(kind)) kind = 'text';
+    let pic = null;
+    if (kind === 'image') {
+      pic = spec.src ? await new Promise((done) => { const im = new Image(); im.onload = () => done(im); im.onerror = () => done(null); setTimeout(() => done(null), 7000); im.src = spec.src; }) : null;
+      if (!pic) { kind = 'text'; spec = { ...spec, lines: ["The picture couldn't load"] }; }
+    }
     let mol = null, fns = [];
+    if (kind === 'model' && !spec.parts && !MOL.has(spec.model) && !T3.has(spec.model)) { kind = 'text'; spec = { ...spec, title: spec.title || String(spec.model ?? ''), lines: spec.lines?.length ? spec.lines : (spec.labels ?? []) }; }
+    if (kind === 'text') {
+      const found = [spec.lines, spec.points, spec.bullets, spec.items, spec.body, spec.text, spec.content].find((v) => v && v.length);
+      spec = { ...spec, lines: found ? [].concat(found).map(String) : [] };
+      if (!spec.lines.length && !String(spec.title ?? '').trim()) return false;
+    }
     if (kind === 'molecule' || (kind === 'model' && !spec.parts && MOL.has(spec.model))) { mol = MOL.resolve(spec.molecule ?? spec.model); kind = 'model'; }
     if (kind === 'graph') { fns = [spec.fn, spec.fn2, ...(Array.isArray(spec.fns) ? spec.fns : [])].filter((q, i, a) => q && a.indexOf(q) === i).slice(0, 2).map((q) => ({ src: String(q).slice(0, 60), f: compileExpr(q) })).filter((q) => q.f); if (!fns.length) { kind = 'text'; spec = { ...spec, lines: [spec.fn ? "I can't plot: " + spec.fn : 'nothing to plot'] }; } }
     let mp = null, gm = null;
@@ -371,6 +403,12 @@
       lines.forEach((r) => r.forEach((x) => c.flat.push(x)));
       c.h = 22 + head + c.flat.length * lh + 16;
       c.total = (c.title.length + 1) + c.flat.reduce((s, r) => s + r.length + 1, 0); hold = c.total / c.cps + 0.25;
+    } else if (kind === 'image') {
+      const fit = Math.min(bodyW / pic.width, 190 / pic.height), pw = pic.width * fit, ph = pic.height * fit;
+      const note = spec.note ? wrap(String(spec.note), bodyW, f) : [];
+      Object.assign(c, { pic, pv: [(w - pw) / 2, 22 + head + 4, pw, ph], note });
+      c.h = 22 + head + 4 + ph + 8 + note.length * lh + 12;
+      c.total = c.title.length + 1; hold = c.title.length / c.cps + 2.4;
     } else if (kind === 'model') {
       const m = mol || T3.resolve(spec), labels = (spec.labels ?? m.labels ?? []).slice(0, 4).map(String);
       const note = spec.note ? wrap(String(spec.note), bodyW, f) : [];
@@ -443,20 +481,29 @@
     if (c.typeAt != null) {
       const n = Math.floor((t - c.typeAt) * c.cps), tn = Math.min(n, c.title.length);
       let cx = x + 16, cy = y + 52;
-      if (c.title) { V.font = `700 19px ${SANS}`; V.textBaseline = 'alphabetic'; V.textAlign = 'left'; V.fillStyle = '#ffffff'; V.fillText(c.title.slice(0, tn), x + 16, y + 52); cx = x + 16 + V.measureText(c.title.slice(0, tn)).width; }
+      if (c.title) { V.font = `700 19px ${SANS}`; V.textBaseline = 'alphabetic'; V.textAlign = 'left'; V.fillStyle = '#ffffff'; V.fillText(c.title.slice(0, snap(c.title, tn)), x + 16, y + 52); cx = x + 16 + V.measureText(c.title.slice(0, snap(c.title, tn))).width; }
       if (c.kind === 'text') {
         const bodyY = y + 22 + (c.title ? 54 : 24);
         if (n > c.title.length) [cx, cy] = typeRows(c.flat, n - c.title.length - 1, x + 16, bodyY, c.lh, c.f, TEXT);
         c.caret = [Math.max(20, x - 4), cy - 4];
       } else {
         const k = t - c.contentAt;
-        if (k > 0) { const D = { model: drawModelBody, graph: drawGraphBody, chart: drawChartBody, steps: drawStepsBody, map: drawMapBody, geometry: drawGeoBody }[c.kind] || drawTimelineBody; D(c, t, k); }
+        if (k > 0) { const D = { image: drawImageBody, model: drawModelBody, graph: drawGraphBody, chart: drawChartBody, steps: drawStepsBody, map: drawMapBody, geometry: drawGeoBody }[c.kind] || drawTimelineBody; D(c, t, k); }
         c.caret = [Math.max(20, x - 4), y + 40];
       }
     }
     V.restore();
   }
   function closeCard(id) { for (const c of S.cards) if (id == null || c.id === id) c.closing = c.closing ?? now(); touch(0.7); }
+
+  // ------------------------------------------------------------------ picture body of a card
+  function drawImageBody(c, t, k) {
+    const [px, py, pw, ph] = c.pv;
+    V.save(); V.globalAlpha *= easeOut(clamp(k / 0.5, 0, 1));
+    V.drawImage(c.pic, c.x + px, c.y + py, pw, ph);
+    V.restore();
+    if (c.note.length) typeRows(c.note, Math.floor(k * c.cps * 3), c.x + 16, c.y + py + ph + 22, c.lh, c.f, TEXT);
+  }
 
   // ------------------------------------------------------------------ 3D model body of a card
   function drawModelBody(c, t, k) {
@@ -473,7 +520,7 @@
       if (k < 0.5 + i * 0.25) return;
       const a = an[i % Math.max(1, an.length)], bob = Math.sin(t * 1.5 + i * 1.7) * 2, ly = Y + 16 + (c.labels.length > 1 ? (i * (mh - 32)) / (c.labels.length - 1) : (mh - 32) / 2) + bob;
       const ax = X + a.x, ay = Y + a.y, vis = clamp((a.z + 0.4) / 0.6, 0.35, 1), al = clamp((k - 0.5 - i * 0.25) / 0.3, 0, 1);
-      V.globalAlpha = al * vis; V.strokeStyle = 'rgba(255,178,122,0.55)'; V.lineWidth = 1; V.beginPath(); V.moveTo(lx, ly); V.lineTo(ax, ay); V.stroke();
+      V.globalAlpha = al * vis; V.strokeStyle = 'rgba(247,167,155,0.55)'; V.lineWidth = 1; V.beginPath(); V.moveTo(lx, ly); V.lineTo(ax, ay); V.stroke();
       V.fillStyle = ia(0.25); V.beginPath(); V.arc(ax, ay, 5, 0, TAU); V.fill(); V.fillStyle = HOT; V.beginPath(); V.arc(ax, ay, 2.2, 0, TAU); V.fill();
       V.fillStyle = ACC; V.beginPath(); V.arc(lx, ly, 2.6, 0, TAU); V.fill();
       V.fillStyle = TEXT; let txt = s; while (txt.length > 3 && V.measureText(txt).width > colW - 10) txt = txt.slice(0, -2) + '…';
@@ -518,8 +565,8 @@
     // graticule
     const span = Math.max(mw / (cs * sc), mh / sc), step = [1, 2, 5, 10, 20, 30].find((q) => span / q <= 8) ?? 30;
     V.lineWidth = 1; V.font = `600 8.5px ${SANS}`; V.fillStyle = 'rgba(159,207,181,0.55)'; V.textAlign = 'left'; V.textBaseline = 'alphabetic';
-    for (let lo = Math.ceil((mid[1] - mw / (2 * cs * sc)) / step) * step; lo <= mid[1] + mw / (2 * cs * sc); lo += step) { const x = P([mid[0], lo])[0]; V.strokeStyle = 'rgba(255,178,122,0.10)'; V.beginPath(); V.moveTo(x, Y); V.lineTo(x, Y + mh); V.stroke(); V.fillText(Math.abs(lo) + '°' + (lo >= 0 ? 'E' : 'W'), x + 2, Y + mh - 3); }
-    for (let la = Math.ceil((mid[0] - mh / (2 * sc)) / step) * step; la <= mid[0] + mh / (2 * sc); la += step) { const y = P([la, mid[1]])[1]; V.strokeStyle = 'rgba(255,178,122,0.10)'; V.beginPath(); V.moveTo(X, y); V.lineTo(X + mw, y); V.stroke(); V.fillText(Math.abs(la) + '°' + (la >= 0 ? 'N' : 'S'), X + 3, y - 2); }
+    for (let lo = Math.ceil((mid[1] - mw / (2 * cs * sc)) / step) * step; lo <= mid[1] + mw / (2 * cs * sc); lo += step) { const x = P([mid[0], lo])[0]; V.strokeStyle = 'rgba(247,167,155,0.10)'; V.beginPath(); V.moveTo(x, Y); V.lineTo(x, Y + mh); V.stroke(); V.fillText(Math.abs(lo) + '°' + (lo >= 0 ? 'E' : 'W'), x + 2, Y + mh - 3); }
+    for (let la = Math.ceil((mid[0] - mh / (2 * sc)) / step) * step; la <= mid[0] + mh / (2 * sc); la += step) { const y = P([la, mid[1]])[1]; V.strokeStyle = 'rgba(247,167,155,0.10)'; V.beginPath(); V.moveTo(X, y); V.lineTo(X + mw, y); V.stroke(); V.fillText(Math.abs(la) + '°' + (la >= 0 ? 'N' : 'S'), X + 3, y - 2); }
     // route, drawn from pin to pin
     const xy = pins.map((p) => P(p.ll));
     if (c.mp.route) {
@@ -646,7 +693,7 @@
     const x0 = c.x + 26, n = c.ev.length; if (!n) return;
     const dotAt = (i) => 0.25 + i * 0.6, top = c.y + c.ev[0].y + 12, bot = c.y + c.ev[n - 1].y + 12;
     const lineP = clamp((k - 0.1) / (dotAt(n - 1) - 0.1 + 0.001), 0, 1), yEnd = lerp(top, bot, lineP);
-    V.lineCap = 'round'; V.strokeStyle = 'rgba(255,178,122,0.35)'; V.lineWidth = 2; V.beginPath(); V.moveTo(x0, top); V.lineTo(x0, yEnd); V.stroke();
+    V.lineCap = 'round'; V.strokeStyle = 'rgba(247,167,155,0.35)'; V.lineWidth = 2; V.beginPath(); V.moveTo(x0, top); V.lineTo(x0, yEnd); V.stroke();
     c.ev.forEach((e, i) => {
       const ka = k - dotAt(i); if (ka < 0) return;
       const ey = c.y + e.y + 12, pop = easeOut(clamp(ka / 0.25, 0, 1)), s = 3 + pop * 3;
@@ -655,7 +702,7 @@
       if (i === n - 1 || ka < 0.6) { const pr = (ka * 1.6) % 1; V.globalAlpha = (1 - pr) * 0.6; V.strokeStyle = ACC; V.lineWidth = 1.2; V.beginPath(); V.arc(x0, ey, 7 + pr * 8, 0, TAU); V.stroke(); V.globalAlpha = 1; }
       V.textBaseline = 'alphabetic'; V.textAlign = 'left';
       const cps = 44, nn = Math.floor(Math.max(0, ka - 0.1) * cps);
-      if (e.when) { V.font = `700 15px ${SANS}`; V.fillStyle = '#fff'; V.fillText(e.when.slice(0, nn), c.x + 44, ey + 4); }
+      if (e.when) { V.font = `700 15px ${SANS}`; V.fillStyle = '#fff'; V.fillText(e.when.slice(0, snap(e.when, nn)), c.x + 44, ey + 4); }
       typeRows(e.rows, Math.max(0, nn - e.when.length), c.x + 44, ey + (e.when ? 22 : 5), 18, c.f, TEXT);
     });
   }
@@ -749,7 +796,7 @@
     V.save(); rr(V, X, Y, gw, gh, 12); V.clip(); V.globalAlpha *= axK;
     V.strokeStyle = 'rgba(255,255,255,0.07)'; V.lineWidth = 1; V.beginPath();
     for (let i = 1; i < 8; i++) { V.moveTo(X + (gw * i) / 8, Y); V.lineTo(X + (gw * i) / 8, Y + gh); } for (let j = 1; j < 4; j++) { V.moveTo(X, Y + (gh * j) / 4); V.lineTo(X + gw, Y + (gh * j) / 4); } V.stroke();
-    V.strokeStyle = 'rgba(255,178,122,0.5)'; V.lineWidth = 1.2; V.beginPath();
+    V.strokeStyle = 'rgba(247,167,155,0.5)'; V.lineWidth = 1.2; V.beginPath();
     if (g.ay != null) { V.moveTo(X, Y + g.ay * gh); V.lineTo(X + gw, Y + g.ay * gh); } if (g.ax != null) { V.moveTo(X + g.ax * gw, Y); V.lineTo(X + g.ax * gw, Y + gh); } V.stroke();
     V.globalAlpha = 1; V.lineCap = 'round'; V.lineJoin = 'round';
     g.curves.forEach((segs, ci) => {
@@ -790,7 +837,7 @@
     c.sd.forEach((e, i) => {
       const ka = k - e.at; if (ka < 0) return;
       const y = c.y + e.y, pop = easeOut(clamp(ka / 0.25, 0, 1)), cx = c.x + 28, cy = y + 16;
-      if (i < c.sd.length - 1) { V.strokeStyle = 'rgba(255,178,122,0.3)'; V.lineWidth = 2; V.lineCap = 'round'; V.beginPath(); V.moveTo(cx, cy + 13); V.lineTo(cx, y + e.rh + 3); V.stroke(); }
+      if (i < c.sd.length - 1) { V.strokeStyle = 'rgba(247,167,155,0.3)'; V.lineWidth = 2; V.lineCap = 'round'; V.beginPath(); V.moveTo(cx, cy + 13); V.lineTo(cx, y + e.rh + 3); V.stroke(); }
       V.fillStyle = ia(0.22); V.beginPath(); V.arc(cx, cy, 14 * pop + 2, 0, TAU); V.fill();
       V.fillStyle = ACC; V.beginPath(); V.arc(cx, cy, 11 * pop, 0, TAU); V.fill();
       V.font = `800 13px ${SANS}`; V.fillStyle = '#1A0E06'; V.textAlign = 'center'; V.textBaseline = 'middle'; if (pop > 0.6) V.fillText(String(i + 1), cx, cy + 0.5); V.textAlign = 'left';
@@ -1114,7 +1161,7 @@
     if (c.color) setInk(c.color);
     if (c.board === false || c.board === 'off') setBoard(false); else if (c.board) setBoard(true, c.board);
     const keep = c.append === true && body.vis > 0.5;     // v4.148: go on writing on the same board, under what is already there
-    if (!keep) { wipe(); S.wr = null; }
+    if (!keep) { const old = S.cards.filter((q) => q.closing == null); S.cards = S.cards.filter((q) => q.closing != null); wipe(); S.cards.push(...old); S.wr = null; } // earlier cards stay; card() drops the oldest only when there is no room
     S.settled = false;
     if (Array.isArray(c.busy)) S.busy = c.busy;
     if (!keep) {

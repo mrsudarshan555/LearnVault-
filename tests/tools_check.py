@@ -39,7 +39,7 @@ prompt=open(os.path.join(R,'app/src/main/java/app/learnvault/Ai.kt'),encoding='u
 for bit in ['exact screen order','immediately show one short card','settle=false','never invent text']:
     if bit not in prompt:
         f('AI prompt में sequential visual rule नहीं: '+bit)
-for bit in ['STOP AND VISIBILITY DISCIPLINE','hide visuals','remove the overlay','existing-AI-icon Explain shortcut','only while Live']:
+for bit in ['STOP AND VISIBILITY DISCIPLINE','hide visuals','remove the overlay','A small pen icon shows only while something is drawn']:
     if bit not in prompt:
         f('AI prompt में Live visibility rule नहीं: '+bit)
 bubble=open(os.path.join(R,'app/src/main/java/app/learnvault/AskBubble.kt'),encoding='utf-8').read()

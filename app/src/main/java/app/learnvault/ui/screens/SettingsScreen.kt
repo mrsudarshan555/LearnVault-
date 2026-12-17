@@ -989,9 +989,9 @@ fun LegalScreen(kind: String, onBack: () -> Unit) {
         "About this policy" to "LearnVault is an Android app that helps you count what you watch and learn from videos, reels and shorts, and turns it into notes, quizzes and revision. This explains what the app uses, where it goes and your choices.",
         "The short version" to "• Almost everything stays on your phone: goal, notes, counts, folders, tags, settings and quiz progress.\n• The sound your phone plays is turned into text on your phone. The sound is not saved or uploaded.\n• We never sell your data and never show ads based on what you watch.",
         "What stays on your phone" to "Your profile, goal, language and notes format, settings, the list of counted videos, your notes, quiz answers, speech model files and a random install ID.",
-        "Permissions the app asks for, and why" to "Internet, notifications, microphone for Ask LearnVault, screen and audio capture consent for tracking, display over other apps for the floating panel, foreground service and start after restart. Accessibility is optional and off until you turn it on.",
+        "Permissions the app asks for, and why" to "Internet, notifications, microphone for Ask LearnVault, screen and audio capture consent for tracking and for Share screen, display over other apps for the floating panel, foreground service and start after restart. Accessibility is optional and off until you turn it on.",
         "The sound from your videos" to "Tracking listens to media playback in short pieces, converts speech to text on your phone and discards the sound. Some apps block capture; the app will say so instead of pretending.",
-        "What leaves your phone" to "AI requests go through LearnVault's server to Google Gemini. The server does not save what you send; it keeps a random install ID, date and daily usage. Sign-in and Community posts are kept on the server while you are signed in.",
+        "What leaves your phone" to "AI requests go through LearnVault's server to Google Gemini. The server does not save what you send; it keeps a random install ID, date and daily usage. Sign-in and Community posts are kept on the server while you are signed in. " + app.learnvault.LvPolicy.WHAT + "",
         "How long data is kept" to "Your data stays on your phone until you delete it. Exported files stay in Downloads/LearnVault until you delete them. Data sent to Google follows Google's rules.",
         "Your choices and rights" to "Edit or delete any note, turn tracking off, use Wi-Fi only, turn off reminders or withdraw permissions in Android Settings. You can ask for access, correction or deletion under applicable law.",
         "Children" to "LearnVault is for people 18 and over, or younger users with a parent or guardian's permission.",
@@ -1000,7 +1000,7 @@ fun LegalScreen(kind: String, onBack: () -> Unit) {
     )
     LvScreen {
         LvTopBar(title = title, onBack = onBack, serif = true, titleSize = 28)
-        BasicText("Last updated: 27 November 2026", style = LvType.small.copy(fontSize = 12.sp, color = c.grey), modifier = Modifier.padding(bottom = 14.dp))
+        BasicText("Last updated: 17 December 2026", style = LvType.small.copy(fontSize = 12.sp, color = c.grey), modifier = Modifier.padding(bottom = 14.dp))
         sections.forEachIndexed { i, (h, body) ->
             BasicText("${i + 1}. $h", style = LvType.strong.copy(fontSize = 15.sp, color = c.ink), modifier = Modifier.padding(top = 12.dp))
             BasicText(body, style = LvType.body.copy(fontSize = 13.5.sp, color = c.grey, lineHeight = 20.sp), modifier = Modifier.padding(top = 4.dp))
@@ -1120,4 +1120,16 @@ fun ExtraScreen(onBack: () -> Unit, onPage: (String) -> Unit) {
         Spacer(Modifier.height(16.dp))
     }
     picker?.let { pk -> SettingPickerSheet(pk) { picker = null } }
+}
+
+/** Shown once to people who agreed to the older policy. "Not now" keeps the app, with the new features off. */
+@Composable
+fun PolicyChangedScreen(onAgree: () -> Unit, onLater: () -> Unit) {
+    val c = LvTheme.colors
+    LvScreen {
+        BasicText("Privacy Policy updated", style = LvType.strong.copy(fontSize = 24.sp, color = c.ink), modifier = Modifier.padding(top = 24.dp))
+        BasicText(app.learnvault.LvPolicy.WHAT, style = LvType.body.copy(fontSize = 14.sp, color = c.grey, lineHeight = 21.sp), modifier = Modifier.padding(top = 14.dp))
+        BasicText("I agree", style = LvType.strong.copy(fontSize = 17.sp, color = c.orange), modifier = Modifier.lvClick(onClick = onAgree).padding(vertical = 18.dp))
+        BasicText("Not now", style = LvType.body.copy(fontSize = 14.sp, color = c.grey), modifier = Modifier.lvClick(onClick = onLater).padding(vertical = 10.dp))
+    }
 }
