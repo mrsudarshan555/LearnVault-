@@ -436,6 +436,7 @@ class LiveSession(
         if (now - lastLevelAt < 90) return
         lastLevelAt = now
         ev.onLevel(v, sp)
+        try { if (speaking) ScreenExplain.voiceTick((track?.playbackHeadPosition ?: 0).toLong() / 24000.0, true) } catch (_: Throwable) { }
     }
 
     @SuppressLint("MissingPermission")

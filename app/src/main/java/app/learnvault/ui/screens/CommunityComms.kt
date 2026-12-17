@@ -217,14 +217,17 @@ fun CommunityDrawer(inCommunities: Boolean, extraTab: String, onExtra: (String) 
             else if (on) BasicText("✓", style = LvType.small.copy(color = c.orange))
         }
     }
+    val hostView = LocalView.current.rootView
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
-        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        val inner = LocalView.current
+        val window = (inner.parent as? DialogWindowProvider)?.window
         SideEffect {
             window?.let {
                 it.setDimAmount(0f)
+                app.learnvault.ui.components.lvFullWindow(it, inner, hostView)
                 it.statusBarColor = android.graphics.Color.TRANSPARENT
                 it.navigationBarColor = android.graphics.Color.TRANSPARENT
                 if (android.os.Build.VERSION.SDK_INT >= 29) {

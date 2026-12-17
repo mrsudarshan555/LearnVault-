@@ -248,6 +248,17 @@ class LvWidget : AppWidgetProvider() {
                         Intent(ctx, QuickStartActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION), flags()))
                 }
             }
+            // the card changes its face with the day, like a mascot would
+            val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            if (!on && c[0] >= 3) {
+                rv.setImageViewResource(R.id.w_bg, R.drawable.w_bg_good)
+                rv.setTextViewText(R.id.w_st, "Great day! 🎉\n" + c[0] + " good videos")
+            } else if (!on && c[0] == 0 && hour >= 18) {
+                rv.setImageViewResource(R.id.w_bg, R.drawable.w_bg_wait)
+                rv.setTextViewText(R.id.w_st, "Nothing learnt yet 🥺\nStart now?")
+            } else {
+                rv.setImageViewResource(R.id.w_bg, R.drawable.widget_bg)
+            }
             rv.setOnClickPendingIntent(R.id.w_ask, PendingIntent.getActivity(ctx, 4,
                 Intent(ctx, AskStartActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION), flags()))
             rv.setOnClickPendingIntent(R.id.w_link, openApp(ctx, ACT_LINK, 5))

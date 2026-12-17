@@ -201,6 +201,14 @@ fun CommunityScreen(onPage: (String) -> Unit) {
     var playing by remember { mutableStateOf<JSONObject?>(null) }
     var signingIn by remember { mutableStateOf(false) }
     var profileUid by remember { mutableStateOf<String?>(null) }
+    var myPhoto by remember { mutableStateOf("") }
+    val photoCtx = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(myUid, profileUid) {
+        if (myUid.isNotEmpty() && profileUid == null) {
+            val r = CommunityApi.call(photoCtx, "GET", "/community/user/$myUid")
+            if (r.ok) myPhoto = r.json?.optString("photo").orEmpty()
+        }
+    }
     var chatUid by remember { mutableStateOf<String?>(null) }
     var showNotifs by remember { mutableStateOf(false) }
     var tabComm by remember { mutableStateOf(false) }
@@ -334,7 +342,7 @@ fun CommunityScreen(onPage: (String) -> Unit) {
             Box(
                 modifier = Modifier.lvClick(onClick = { profileUid = myUid }).size(40.dp).clip(CircleShape).background(c.chip).border(1.dp, c.line, CircleShape),
                 contentAlignment = Alignment.Center
-            ) { Avatar(myUid, state.prof.optString("name"), state.prof.optString("photo"), 40) }
+            ) { Avatar(myUid, state.prof.optString("name"), myPhoto.ifEmpty { state.prof.optString("photo") }, 40) }
         }
 
         if (extraView) {
@@ -604,12 +612,8 @@ internal fun GCard(quiz: Boolean = false, content: @Composable () -> Unit) {
             .shadow(5.dp, shape, ambientColor = Color(0x08000000), spotColor = Color(0x08000000))
             .clip(shape).background(c.card)
             .then(if (quiz) Modifier.background(quizBrush) else Modifier)
-            .then(if (c.dark) Modifier else Modifier.drawBehind {
-                // the three soft glows along the top edge (first one in the css is on top, so it is drawn last)
-                cmGlow(0.08f, 0f, 0.60f, 0.30f, Color(0xFFFDF3EA))
-                cmGlow(0.52f, 0f, 0.80f, 0.36f, Color(0xFFF8E5C9))
-                cmGlow(0.98f, 0f, 1.00f, 0.34f, Color(0xFFD6DACB))
-            })
+            .then(if (c.dark || quiz) Modifier else Modifier.background(Brush.verticalGradient(listOf(Color(0xFFFFF6F0), Color(0xFFFFFFFF)))))
+            .border(1.dp, c.line, shape)
             .padding(start = 19.dp, end = 19.dp, top = 18.dp, bottom = 19.dp)
     ) { Column { content() } }
 }

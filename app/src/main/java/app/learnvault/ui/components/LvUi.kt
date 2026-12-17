@@ -1,5 +1,7 @@
 package app.learnvault.ui.components
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.statusBarsPadding
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -345,7 +347,8 @@ fun LvThumb(item: JSONObject, width: Dp? = null, height: Dp? = null) {
     val w = width ?: (if (shot) 58.dp else 44.dp)
     val h = height ?: (if (shot) 78.dp else 44.dp)
     val model: Any? = when {
-        raw.isBlank() -> null
+        raw.isBlank() -> Regex("(?:youtu\\.be/|[?&]v=|/shorts/|/live/)([A-Za-z0-9_-]{11})").find(item.optString("url"))
+            ?.let { "https://i.ytimg.com/vi/" + it.groupValues[1] + "/hqdefault.jpg" }
         shot -> {
             val id = raw.substringAfterLast('/').substringBefore('.')
             File(Shots.dir(ctx), "$id.jpg").takeIf { it.exists() }
@@ -472,11 +475,14 @@ fun LvPlatformIcon(platform: String, size: Dp = 44.dp) {
 fun LvSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val c = LvTheme.colors
     LvBlurWhile(true)
+    val host = LocalView.current.rootView   // the activity's full screen, read outside the dialog
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        val inner = LocalView.current
+        val window = (inner.parent as? DialogWindowProvider)?.window
         SideEffect {
             window?.let {
                 it.setDimAmount(0f)
+                lvFullWindow(it, inner, host)
                 it.statusBarColor = android.graphics.Color.TRANSPARENT
                 it.navigationBarColor = android.graphics.Color.TRANSPARENT
                 if (android.os.Build.VERSION.SDK_INT >= 29) {
@@ -497,13 +503,63 @@ fun LvSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) 
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 430.dp)
-                    .navigationBarsPadding()
                     .background(c.card, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                     .border(1.dp, c.line, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                     .clickable(interactionSource = noInteraction, indication = null) {}
+                    .navigationBarsPadding()
                     .padding(16.dp),
                 content = content
             )
+        }
+    }
+}
+
+/** Stretches a dialog AND the content inside it to the whole screen. Compose otherwise measures the content without the system
+ *  bars and centres it, which leaves an equal strip at the top and at the bottom. */
+fun lvFullWindow(w: android.view.Window, content: android.view.View, host: android.view.View) {
+    if (host.width <= 0 || host.height <= 0) return
+    w.setLayout(host.width, host.height)
+    (content.parent as? android.view.View)?.let { box ->
+        val lp = box.layoutParams ?: return@let
+        if (lp.width != host.width || lp.height != host.height) { lp.width = host.width; lp.height = host.height; box.layoutParams = lp }
+    }
+    if (android.os.Build.VERSION.SDK_INT >= 28) {
+        val at = w.attributes
+        at.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        w.attributes = at
+    }
+}
+
+/** A full page over the app, with a back button. The phone's back button closes it too. */
+@Composable
+fun LvFullPage(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val c = LvTheme.colors
+    val host = LocalView.current.rootView
+    Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val inner = LocalView.current
+        val window = (inner.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            window?.let {
+                it.setDimAmount(0f)
+                lvFullWindow(it, inner, host)
+                it.statusBarColor = android.graphics.Color.TRANSPARENT
+                it.navigationBarColor = android.graphics.Color.TRANSPARENT
+                androidx.core.view.WindowCompat.getInsetsController(it, it.decorView).apply {
+                    isAppearanceLightStatusBars = !c.dark
+                    isAppearanceLightNavigationBars = !c.dark
+                }
+            }
+        }
+        Column(Modifier.fillMaxSize().background(c.card).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
+            Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(c.chip).border(1.dp, c.line, CircleShape).clickable { onBack() },
+                    contentAlignment = Alignment.Center
+                ) { BasicText("\u2190", style = LvType.title.copy(fontSize = 20.sp, color = c.ink)) }
+                Spacer(Modifier.width(12.dp))
+                BasicText(title, style = LvType.title.copy(fontSize = 22.sp, color = c.ink))
+            }
+            content()
         }
     }
 }

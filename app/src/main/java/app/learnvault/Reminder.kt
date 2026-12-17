@@ -59,6 +59,7 @@ object Reminder {
             .setContentTitle("LearnVault")
             .setContentText(if (n == 1) "1 question is ready to revise" else "$n questions are ready to revise")
             .setContentIntent(open).setAutoCancel(true)
+        LvNotif.style(ctx, b, "Don't let it fade! 🧠", if (n == 1) "1 question is ready to revise" else "$n questions are ready to revise", R.drawable.n_bg_red)
         try { nm.notify(1001, b.build()) } catch (e: Exception) { }
     }
 }

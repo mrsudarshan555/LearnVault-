@@ -1,5 +1,6 @@
 package app.learnvault.ui.screens
 
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.interaction.MutableInteractionSource
 
 
@@ -582,13 +583,15 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
     val slideP = animateFloatAsState(if (shown) 1f else 0f, tween(350, easing = AskEase), label = "askSlide")
     val scrimP = animateFloatAsState(if (shown) 1f else 0f, tween(250), label = "askScrim")
     val shadowC = if (c.dark) Color(0x8C000000) else Color(0x38E7772D)
+    val hostView = LocalView.current.rootView
     Dialog(onDismissRequest = { close() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-    val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+    val dialogView = LocalView.current
+    val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
     SideEffect {
         dialogWindow?.let { w ->
             w.setDimAmount(0f)   // the only dim is the html scrim below
             // v4.146: the dialog window itself runs under the status bar and the navigation bar (a light band showed at the top and the bottom)
-            w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+            app.learnvault.ui.components.lvFullWindow(w, dialogView, hostView)
             w.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
             androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, false)
             // no grey band over the status bar / navigation bar: the sheet's scrim runs edge to edge
@@ -610,7 +613,7 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-    Box(modifier = (if (full) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height((cfgW.screenHeightDp * 0.72f).dp))
+    Box(modifier = (if (full) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height((cfgW.screenHeightDp * 0.68f).dp))
         .then(if (full) Modifier else Modifier.shadow(28.dp, sheetShape, clip = false, ambientColor = shadowC, spotColor = shadowC))
         .clip(sheetShape)
         .then(if (full && c.dark) Modifier.background(sheetBrush) else Modifier.askCardGlow(c.dark, full))
@@ -918,6 +921,8 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
             // composer  (.tool: radius 30, bg --tool, 1px line, shadow 0 8 22 .07, padding 6)
             val toolShape = RoundedCornerShape(30.dp)
             val hasText = text.isNotBlank() || attachments.isNotEmpty()
+            var boxFocused by remember { mutableStateOf(false) }
+            val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
             val pulse by animateFloatAsState(targetValue = if (liveOn) 1f + llevel.coerceIn(0f, 1f) * 0.45f else 1f, label = "orb")
             if (liveUi) AskLiveBar(
                 text = text, onText = { text = it }, muted = lmuted,
@@ -926,7 +931,9 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
             ) else Row(
                 modifier = Modifier.fillMaxWidth().lvRise(shown, 0).then(if (full) Modifier.navigationBarsPadding().imePadding().padding(top = 8.dp, bottom = 12.dp) else Modifier.imePadding().padding(top = 28.dp, bottom = 16.dp))
                     .shadow(8.dp, toolShape, ambientColor = Color(0x12000000), spotColor = Color(0x12000000))
-                    .background(c.tool, toolShape).border(1.dp, c.line, toolShape).padding(7.dp),
+                    .background(c.tool, toolShape).border(if (boxFocused) 1.5.dp else 1.dp, if (boxFocused) c.orange else c.line, toolShape)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { if (!dictOn) { composerFocus.requestFocus(); keyboard?.show() } }
+                    .padding(7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
               if (dictOn) {
@@ -953,7 +960,7 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
                 }
                 BasicTextField(
                     value = text, onValueChange = { text = it },
-                    modifier = Modifier.weight(1f).focusRequester(composerFocus).heightIn(min = 44.dp, max = 190.dp).padding(start = 12.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
+                    modifier = Modifier.weight(1f).focusRequester(composerFocus).onFocusChanged { boxFocused = it.isFocused }.heightIn(min = 44.dp, max = 190.dp).padding(start = 12.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
                     textStyle = LvType.body.copy(fontSize = 15.sp, lineHeight = 22.sp, color = c.ink),
                     cursorBrush = SolidColor(c.orange),
                     maxLines = 8
@@ -1071,7 +1078,7 @@ fun AskScreen(onBack: () -> Unit, onPage: (String) -> Unit, onTab: (String) -> U
         if (moreMenu) Box(Modifier.matchParentSize()) {
             Box(Modifier.fillMaxSize().clickable(interactionSource = noRipple, indication = null) { moreMenu = false })
             Column(
-                modifier = Modifier.align(Alignment.TopEnd).then(if (full) Modifier.statusBarsPadding() else Modifier).padding(end = 14.dp, top = 60.dp).widthIn(min = 200.dp)
+                modifier = Modifier.align(Alignment.TopEnd).then(if (full) Modifier.statusBarsPadding() else Modifier).padding(end = 14.dp, top = 60.dp).width(220.dp)
                     .shadow(20.dp, RoundedCornerShape(20.dp), ambientColor = Color(0x38000000), spotColor = Color(0x38000000))
                     .background(c.card, RoundedCornerShape(20.dp)).border(1.dp, c.line, RoundedCornerShape(20.dp)).padding(6.dp)
             ) {
@@ -1200,7 +1207,7 @@ private fun AskMarkdown(
                     Box(Modifier.fillMaxWidth().background(c.bar, RoundedCornerShape(12.dp)).padding(10.dp)) {
                         val snippet = code.toString().trimEnd()
                         val cx = LocalContext.current
-                        Column {
+                        Column(Modifier.fillMaxWidth()) {
                             BasicText("Copy", style = base.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), modifier = Modifier.align(Alignment.End).lvClick {
                                 (cx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
                                     .setPrimaryClip(android.content.ClipData.newPlainText("code", snippet))

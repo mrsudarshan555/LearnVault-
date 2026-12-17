@@ -1,5 +1,9 @@
 package app.learnvault.ui
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.clickable
 import app.learnvault.LvPolicy
 import app.learnvault.ui.screens.PolicyChangedScreen
 import app.learnvault.ui.components.LvBlur
@@ -156,7 +160,16 @@ fun LvApp() {
     }
     var later by remember { mutableStateOf(false) }
     if (booted.acc < LvPolicy.CHANGED_AT && !later) {
-        PolicyChangedScreen(onAgree = { Repo.update { it.copy(acc = System.currentTimeMillis()) } }, onLater = { later = true })
+        val ink = LvTheme.colors
+        androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+            androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { LegalScreen(kind = "privacy", onBack = { later = true }) }
+            androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().background(ink.card).navigationBarsPadding().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                androidx.compose.foundation.text.BasicText("What changed: " + LvPolicy.WHAT, style = app.learnvault.ui.theme.LvType.small.copy(color = ink.grey))
+                // never earlier than the change date, so a phone clock that is behind does not ask again
+                androidx.compose.foundation.text.BasicText("I agree", style = app.learnvault.ui.theme.LvType.strong.copy(fontSize = 17.sp, color = ink.orange),
+                    modifier = Modifier.clickable { Repo.update { it.copy(acc = maxOf(System.currentTimeMillis(), LvPolicy.CHANGED_AT)) } }.padding(14.dp))
+            }
+        }
         return
     }
 

@@ -16,8 +16,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 fun Modifier.lvClick(enabled: Boolean = true, onClick: () -> Unit): Modifier {
     val src: MutableInteractionSource = remember { MutableInteractionSource() }
     val pressed: Boolean by src.collectIsPressedAsState()
-    val s: Float by animateFloatAsState(targetValue = if (pressed) 0.96f else 1f, animationSpec = tween(durationMillis = 90), label = "press")
+    val s: Float by animateFloatAsState(targetValue = if (pressed) 0.7f else 1f, animationSpec = tween(durationMillis = 90), label = "press")
     return this
-        .graphicsLayer { scaleX = s; scaleY = s }
+        .graphicsLayer { alpha = s }
         .clickable(interactionSource = src, indication = null, enabled = enabled, onClick = onClick)
 }

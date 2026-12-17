@@ -34,13 +34,14 @@ class NoteRemindReceiver : BroadcastReceiver() {
             Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val n = NotificationCompat.Builder(ctx, "lv_note_remind")
+        val nb = NotificationCompat.Builder(ctx, "lv_note_remind")
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle("Time to look at this note")
             .setContentText(title)
             .setContentIntent(open)
             .setAutoCancel(true)
-            .build()
+        LvNotif.style(ctx, nb, "Time to look at this note 📝", title.toString())
+        val n = nb.build()
         nm.notify(id.hashCode(), n)
     }
 }

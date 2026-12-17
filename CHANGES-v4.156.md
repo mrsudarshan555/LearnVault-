@@ -1,0 +1,6 @@
+# v4.156
+- AI talks like a friend (same age), not a junior to an elder: tum/tu, no aap/ji/sir, no "Certainly/Of course". One shared rule (Ai.FRIEND_TONE) in the chat, voice and screen-explain prompts and in the quick chat (AskAgent). PDF and video-note prompts are UNCHANGED (as before).
+- ONE board, painted from the AI icon: coral bands, pink edge, cream-peach glow in the middle, dark chalk text. The old black/green styles are gone. The 68% draw-board sheet (draw/board.html) uses the same coral background; its cards stay dark coral.
+- Question-bubble tail was green on a coral bubble; now the same coral.
+- "Shows you how" like the Jarvis GIF: the learner presses the item the AI marked -> the app tells the AI at once -> it marks the next step by itself (no need to say "done"). Marks of a single item now stay 60 s instead of fading. Needs the accessibility click event (res/xml/reel_watcher_config.xml: typeViewClicked); only the bounds of the pressed item are looked at, and only while a mark is waiting. Kotlin part not compiled here: build and check.
+- Checked against jarvis-explains and jarvis-shows-you-how: question bubble, text card, 3D black-hole card, underline + tag, timeline, caption pill, "Clear all", box + tag + caption on the item all render in our engine (our 3D orb stays).

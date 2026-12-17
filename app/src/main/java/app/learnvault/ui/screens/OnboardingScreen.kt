@@ -141,7 +141,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
         if (!agree) { error = "Please tick the box to confirm you have read the Privacy Policy and Terms."; return }
         Repo.update { st ->
             st.copy(
-                ob = true, goal = goal.trim().take(500), acc = System.currentTimeMillis(),
+                ob = true, goal = goal.trim().take(500), acc = maxOf(System.currentTimeMillis(), app.learnvault.LvPolicy.CHANGED_AT),
                 cfg = JSONObject(st.cfg.toString()).put("lang", lang).put("lpk", true).put("fmt", fmt)
             )
         }

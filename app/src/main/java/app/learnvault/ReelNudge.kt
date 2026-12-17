@@ -52,6 +52,7 @@ object ReelNudge {
                 .setContentText(text)
                 .setContentIntent(open)
                 .setAutoCancel(true)
+            LvNotif.style(c, b, if (hi) "थोड़ा रुकें? 👀" else "Take a short break? 👀", text.toString(), R.drawable.n_bg_red)
             nm.notify(4242, b.build())
         } catch (e: Throwable) { }
     }

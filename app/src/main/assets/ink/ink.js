@@ -9,7 +9,7 @@
   const TAU = Math.PI * 2, P = 3; // P: the old LED cell size, still used for a few spacings
   const SANS = 'Inter,Roboto,"Segoe UI",system-ui,-apple-system,"Noto Sans Devanagari","Noto Sans",sans-serif';
   const MONO = SANS; // every font string below goes through this name
-  let ACC = '#F26C58', MINT = '#F7A79B', HOT = '#FBD6D0'; const DIM = '#C9BFB0', TEXT = '#F4F1EB', WARM = '#F2B705';
+  let ACC = '#F26C58', MINT = '#F7A79B', HOT = '#FBD6D0'; const DIM = '#6E655D', TEXT = '#15110E', WARM = '#D9540F'; // v4.157: light widget-style windows, black text
   // v4.148: the ink colour can change at run time (a green wallpaper must not get green marks): {op:'ink', color:'cyan'|'#RRGGBB'}
   const INK = { r: 242, g: 108, b: 88 };
   const ia = (a) => `rgba(${INK.r},${INK.g},${INK.b},${a})`;
@@ -25,7 +25,7 @@
     try { touch(1); } catch (e) {}
     return true;
   }
-  const GLASS = { a: 0.88 }; // how see-through the windows are (lower = more transparent); 0.88 = deep LearnVault black with the page just showing through; change at run time with {op:'glass', a:0.5}
+  const GLASS = { a: 0.95 }; // how see-through the windows are (lower = more transparent); 0.88 = deep LearnVault black with the page just showing through; change at run time with {op:'glass', a:0.5}
   const ORBR = 33, FR = 104; // orb radius on screen (px), size of the orb's iframe (px)
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -83,21 +83,50 @@
     const u = clamp((now() - m.t0) / m.dur, 0, 1); body.k = lerp(m.k0, m.form, ease(u));
     if (u >= 1) { body.form = m.form; body.k = m.form; body.morph = null; m.done?.(); }
   }
+  // v4.157: the Roamies "chaal" (measured frame by frame on jarvis-explains.gif): the globe waits, nudges back about 10% of the way,
+  // then DASHES in a straight line and brakes exponentially (about 450 ms for 400 px: 52% of the way in one frame, then 24%, 9%, 4% ...),
+  // and rests. Long flights use it; the short pen flights (dur < 0.5 s: drawing a mark, writing a row) keep their own fast timing.
+  const dashEase = (u) => (u < 0.13 ? 0.1 * (u / 0.13) : 0.1 + 0.9 * (1 - Math.pow(2, -9 * (u - 0.13) / 0.87)) / (1 - Math.pow(2, -9)));
   async function flyTo(x, y, { dur = 0.9, curve = 40 } = {}) {
-    const x0 = body.x, y0 = body.y, dx = x - x0, dy = y - y0, L = Math.hypot(dx, dy) || 1, cx = (x0 + x) / 2 - (dy / L) * curve, cy = (y0 + y) / 2 + (dx / L) * curve;
-    await tween(dur, (u) => { const e = ease(u), a = (1 - e) ** 2, b = 2 * (1 - e) * e, c = e * e; body.x = a * x0 + b * cx + c * x; body.y = a * y0 + b * cy + c * y; body.trail.push({ x: body.x, y: body.y, t: now() }); });
+    const x0 = body.x, y0 = body.y, dx = x - x0, dy = y - y0, L = Math.hypot(dx, dy) || 1;
+    if (dur >= 0.4 && L > 60) {
+      body.dash = now();
+      await tween(clamp(0.3 + L / 1700, 0.32, 0.65) * (dur > 0.95 ? 1.15 : 1), (u) => { const e = dashEase(u); body.x = x0 + dx * e; body.y = y0 + dy * e; body.trail.push({ x: body.x, y: body.y, t: now() }); });
+      body.x = x; body.y = y; return;
+    }
+    const bend = curve * clamp(L / 260, 0.25, 1.8), cx = (x0 + x) / 2 - (dy / L) * bend, cy = (y0 + y) / 2 + (dx / L) * bend;
+    await tween(dur * clamp(0.55 + L / 520, 0.6, 1.9), (u) => { const e = ease(u), a = (1 - e) ** 2, b = 2 * (1 - e) * e, c = e * e; body.x = a * x0 + b * cx + c * x; body.y = a * y0 + b * cy + c * y; body.trail.push({ x: body.x, y: body.y, t: now() }); });
   }
   // Put the orb's frame where the body is; draw the pointer tip when it is a cursor. Called once per frame.
   function placeOrb(t) {
     if (body.vis <= 0.01) { if (orbOn) { orbOn = false; ofr.style.visibility = 'hidden'; ofr.style.opacity = 0; orbOp = '0'; } return; }
     if (!orbOn) { orbOn = true; ofr.style.visibility = 'visible'; }
-    const bob = body.bob && !body.form && !body.morph ? Math.sin(t * 1.6) * 2.2 : 0;
-    // resting (settled beside the windows, or alone with nothing on screen): the orb eases down to a small size; while it types or speaks it keeps its size
-    const idleAlone = body.form === 0 && !body.morph && (S.settled || (!bub && !live().length));
+    // v4.157: a LIVELY orb (the Roamies globe never sits still): it drifts about while idle, leans and stretches along a flight,
+    // springs when it changes form or arrives, and breathes with the voice.
+    const dtp = clamp(t - (body.pt ?? t), 0.001, 0.1), vx = (body.x - (body.px ?? body.x)) / dtp, vy = (body.y - (body.py ?? body.y)) / dtp;
+    body.px = body.x; body.py = body.y; body.pt = t; body.svx = lerp(body.svx ?? 0, vx, 0.2); body.svy = lerp(body.svy ?? 0, vy, 0.2);
+    const spd = Math.hypot(body.svx, body.svy), stretch = 0, ang = Math.atan2(body.svy, body.svx) * 180 / Math.PI;
+    const free = body.form === 0 && !body.morph;
+    const idleAlone = free && (S.settled || (!bub && !live().length));
+    const talk = body.level > 0.3;
+    const wob = free ? (idleAlone ? 1 : 0.45) : 0;                         // how far it drifts about
+    const dx = wob * (Math.sin(t * 0.7) * 9 + Math.sin(t * 1.9 + 1) * 3), bob = wob * (Math.sin(t * 0.9 + 2) * 7 + Math.sin(t * 1.7) * 3) + (free ? Math.sin(t * 1.6) * 2 : 0);
+    const kd = t - (body.kick ?? -9), spring = kd < 0.9 ? 0.2 * Math.exp(-kd * 6) * Math.sin(kd * 20) : 0, hop = kd < 0.5 && body.kickHop ? -Math.abs(Math.sin(kd * 7)) * 12 * (1 - kd * 2) : 0;
+    // resting (settled beside the windows, or alone with nothing on screen): the orb eases down a little; while it types or speaks it keeps its size
     body.rest = lerp(body.rest ?? 0, idleAlone ? 1 : 0, 0.07);
-    const s = lerp(1, 0.4, body.k) * lerp(1, 0.58, body.rest) * (0.82 + 0.18 * body.vis) * (1 + body.level * 0.05);
-    const tr = `translate3d(${(body.x - FR / 2).toFixed(1)}px,${(body.y + bob - FR / 2).toFixed(1)}px,0) scale(${s.toFixed(3)})`;
+    const s = lerp(1, 0.4, body.k) * lerp(1, 0.8, body.rest) * (0.82 + 0.18 * body.vis) * (1 + body.level * 0.16 + (talk ? 0.03 * Math.sin(t * 9) : 0) + spring);
+    const tr = `translate3d(${(body.x + dx - FR / 2).toFixed(1)}px,${(body.y + bob + hop - FR / 2).toFixed(1)}px,0) rotate(${ang.toFixed(0)}deg) scale(${(s * (1 + stretch)).toFixed(3)},${(s * (1 - stretch * 0.6)).toFixed(3)}) rotate(${(-ang).toFixed(0)}deg)`;
     if (tr !== orbTr) { orbTr = tr; ofr.style.transform = tr; }
+    if (S.settled && body.k < 0.05) {                                      // little '+' glints that blink around the resting globe (as in the GIF)
+      V.save(); V.strokeStyle = MINT; V.lineWidth = 1.3; for (let i = 0; i < 4; i++) { const ph = (t * 0.9 + i * 0.37) % 1.6; if (ph > 0.5) continue; const a = i * 1.9 + Math.floor(t * 0.9 + i * 0.37) * 2.3, r = ORBR * s * 1.25 + (i % 2) * 6, gx = body.x + dx + Math.cos(a) * r, gy = body.y + bob + Math.sin(a) * r * 0.9, z = 3 + 2 * Math.sin(ph / 0.5 * Math.PI); V.globalAlpha = body.vis * Math.sin(ph / 0.5 * Math.PI) * 0.9; V.beginPath(); V.moveTo(gx - z, gy); V.lineTo(gx + z, gy); V.moveTo(gx, gy - z); V.lineTo(gx, gy + z); V.stroke(); } V.restore();
+    }
+    if (body.k < 0.05) {                                                   // the small floor shadow under the globe (it floats; the shadow shrinks when it bobs up)
+      const lift = clamp((-bob + 10) / 20, 0, 1), sw = ORBR * s * (0.62 - 0.12 * lift) * 1.5, sh = sw * 0.16;
+      V.save(); V.globalAlpha = body.vis * (0.26 - 0.1 * lift); V.fillStyle = 'rgba(120,50,35,1)'; V.beginPath(); V.ellipse(body.x + dx, body.y + ORBR * s * 1.45 + 8, sw, sh, 0, 0, TAU); V.fill(); V.restore();
+    }
+    if (talk && body.k < 0.05) {                                           // ripples run out from the globe while it speaks
+      V.save(); V.lineWidth = 1.6; for (let i = 0; i < 2; i++) { const ph = ((t * 1.1 + i * 0.5) % 1); V.globalAlpha = body.vis * (1 - ph) * 0.45; V.strokeStyle = MINT; V.beginPath(); V.arc(body.x + dx, body.y + bob, ORBR * (0.95 + ph * 1.1), 0, TAU); V.stroke(); } V.restore();
+    }
     const op = body.vis.toFixed(2); if (op !== orbOp) { orbOp = op; ofr.style.opacity = op; }
     orbState(body.level > 0.3 ? 'speaking' : body.form === 1 || body.morph ? 'thinking' : 'idle');
     if (body.k > 0.04) {
@@ -162,13 +191,13 @@
       const g = c.getContext('2d'); g.scale(dpr, dpr); g.translate(pad, pad);
       // soft orange/peach glow + shadow outside the edge (like the reference frames), then the original dark LearnVault body
       g.save(); g.shadowColor = hot ? 'rgba(255,217,192,0.65)' : ia(0.38); g.shadowBlur = 14 * dpr; g.shadowOffsetY = 3 * dpr; g.fillStyle = '#000'; rr(g, 0, 0, w, h, r); g.fill(); g.restore();
-      g.save(); g.shadowColor = 'rgba(0,0,0,0.22)'; g.shadowBlur = 18 * dpr; g.shadowOffsetY = 8 * dpr; g.fillStyle = '#000'; rr(g, 0, 0, w, h, r); g.fill(); g.restore();
+      g.save(); g.shadowColor = 'rgba(120,60,40,0.18)'; g.shadowBlur = 18 * dpr; g.shadowOffsetY = 8 * dpr; g.fillStyle = '#000'; rr(g, 0, 0, w, h, r); g.fill(); g.restore();
       g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; rr(g, 0, 0, w, h, r); g.fill(); g.globalCompositeOperation = 'source-over'; // keep only the soft glow outside
       const a = GLASS.a, f = g.createLinearGradient(0, 0, 0, h);
-      f.addColorStop(0, `rgba(128,52,44,${a})`); f.addColorStop(0.5, `rgba(96,38,33,${a})`); f.addColorStop(1, `rgba(72,28,25,${Math.min(1, a + 0.04)})`); // the AI icon's coral, all over the card
+      f.addColorStop(0, `rgba(255,253,250,${a})`); f.addColorStop(0.55, `rgba(254,240,231,${a})`); f.addColorStop(1, `rgba(252,226,213,${Math.min(1, a + 0.04)})`); // v4.157: the home-screen widget's cream-peach, not dark
       g.fillStyle = f; rr(g, 0, 0, w, h, r); g.fill();
       g.save(); rr(g, 0, 0, w, h, r); g.clip();
-      const sh = g.createLinearGradient(0, 0, 0, h * 0.35); sh.addColorStop(0, 'rgba(247,167,155,0.07)'); sh.addColorStop(1, 'rgba(247,167,155,0)');
+      const sh = g.createLinearGradient(0, 0, 0, h * 0.35); sh.addColorStop(0, 'rgba(247,167,155,0.16)'); sh.addColorStop(1, 'rgba(247,167,155,0)');
       g.fillStyle = sh; g.fillRect(0, 0, w, h * 0.35);
       g.restore();
       g.strokeStyle = hot ? 'rgba(255,217,192,0.95)' : ia(0.62); g.lineWidth = 1.2; rr(g, 0.6, 0.6, w - 1.2, h - 1.2, Math.max(0, r - 0.6)); g.stroke(); // LearnVault orange/peach edge all round
@@ -206,7 +235,7 @@
     drawBubbleBody(b, tt); V.restore();
   }
   function drawBubbleBody(b, tt) {
-    const [tx, ty] = b.tail; V.fillStyle = `rgba(22,56,41,${Math.min(1, GLASS.a + 0.04)})`; V.beginPath();
+    const [tx, ty] = b.tail; V.fillStyle = `rgba(96,38,33,${Math.min(1, GLASS.a + 0.04)})`; V.beginPath();
     if (b.onLeft) { V.moveTo(tx - 2, ty - 9); V.quadraticCurveTo(tx + 6, ty - 2, tx + 13, ty); V.quadraticCurveTo(tx + 6, ty + 2, tx - 2, ty + 9); }
     else { V.moveTo(tx - 9, ty - 2); V.quadraticCurveTo(tx - 2, ty + 6, tx, ty + 13); V.quadraticCurveTo(tx + 2, ty + 6, tx + 9, ty - 2); }
     V.closePath(); V.fill();
@@ -375,8 +404,8 @@
   }
   async function card(spec) {
     const quick = !!spec.fast;
-    let kind = spec.kind || (spec.events ? 'timeline' : spec.molecule ? 'molecule' : spec.fn || spec.fns ? 'graph' : spec.places ? 'map' : spec.shape ? 'geometry' : spec.bars ? 'chart' : spec.items ? 'steps' : spec.model || spec.parts ? 'model' : 'text');
-    if (!['text', 'model', 'timeline', 'molecule', 'graph', 'chart', 'steps', 'map', 'geometry', 'image'].includes(kind)) kind = 'text';
+    let kind = spec.kind || (spec.events ? 'timeline' : spec.molecule ? 'molecule' : spec.fn || spec.fns ? 'graph' : spec.places ? 'map' : spec.shape ? 'geometry' : spec.bars ? 'chart' : spec.rows ? 'table' : spec.formulas ? 'math' : spec.checks ? 'checklist' : spec.nodes ? 'flow' : spec.tree ? 'tree' : spec.branches ? 'mindmap' : spec.code ? 'code' : spec.items ? 'steps' : spec.model || spec.parts ? 'model' : 'text');
+    if (!['text', 'model', 'timeline', 'molecule', 'graph', 'chart', 'steps', 'map', 'geometry', 'image', 'table', 'flow', 'math', 'checklist', 'tree', 'code', 'mindmap'].includes(kind)) kind = 'text';
     let pic = null;
     if (kind === 'image') {
       pic = spec.src ? await new Promise((done) => { const im = new Image(); im.onload = () => done(im); im.onerror = () => done(null); setTimeout(() => done(null), 7000); im.src = spec.src; }) : null;
@@ -434,6 +463,46 @@
       const items = (spec.items ?? spec.lines ?? []).slice(0, 6).map(String); let yy = 22 + head + 6, tt = 0.2;
       c.sd = items.map((s) => { const rows = wrap(s, w - 70, f), rh = Math.max(36, 16 + rows.length * 18), o = { rows, y: yy, rh, at: tt, n: s.length }; yy += rh; tt += s.length / 40 + 0.35; return o; });
       c.h = yy + 12; c.total = c.title.length + 1; hold = c.title.length / c.cps + tt + 0.8;
+    } else if (kind === 'table') {
+      const data = [spec.columns ?? [], ...(spec.rows ?? []).slice(0, 6)].filter((r) => Array.isArray(r) && r.length);
+      const cols = Math.max(1, Math.min(4, ...[Math.max(0, ...data.map((r) => r.length))])), cw = bodyW / cols;
+      let yy = 22 + head + 6;
+      c.cw = cw; c.hasHead = (spec.columns ?? []).length > 0;
+      c.tr = data.map((r) => { const cells = Array.from({ length: cols }, (_, i) => wrap(String(r[i] ?? ''), cw - 12, f).slice(0, 3)); const rh = 12 + Math.max(1, ...cells.map((x) => x.length)) * 17, o = { cells, y: yy, rh }; yy += rh; return o; });
+      c.h = yy + 14; c.total = c.title.length + 1; hold = c.title.length / c.cps + 0.5 + c.tr.length * 0.35;
+    } else if (kind === 'math' || kind === 'checklist') {
+      const math = kind === 'math'; let yy = 22 + head + 6;
+      c.fl = (math ? spec.formulas ?? spec.lines ?? [] : spec.checks ?? spec.items ?? []).slice(0, 6).map((s) => { const rows = wrap(String(s?.text ?? s), bodyW - (math ? 12 : 34), math ? `700 17px ${SANS}` : f).slice(0, 3), rh = 14 + rows.length * (math ? 23 : 17), o = { rows, y: yy, rh }; yy += rh; return o; });
+      c.h = yy + 14; c.total = c.title.length + 1; hold = c.title.length / c.cps + 0.3 + c.fl.length * 0.5;
+    } else if (kind === 'mindmap') {
+      // spec.center + spec.branches: ["a","b",...] (up to 6), laid out around the centre
+      const items = (spec.branches ?? spec.items ?? []).slice(0, 6).map(String), n = Math.max(1, items.length);
+      const top = 22 + head + 6, chh = 250, cx = w / 2, cy = top + chh / 2, rx = bodyW / 2 - 44, ry = chh / 2 - 24;
+      const MF = `600 12px ${SANS}`, CF = `700 13px ${SANS}`, crow = wrap(String(spec.center ?? spec.title ?? ''), 100, CF).slice(0, 2);
+      c.mf = MF; c.cfn = CF;
+      c.mc = { x: cx, y: cy, rows: crow, tw: Math.max(40, ...crow.map((r) => textW(r, CF))) + 24, rh: 14 + Math.max(1, crow.length) * 16 };
+      c.mm = items.map((t, i) => { const ang = -Math.PI / 2 + (i * 2 * Math.PI) / n, rows = wrap(t, 84, MF).slice(0, 2), tw = Math.max(30, ...rows.map((r) => textW(r, MF))) + 18, rh = 10 + rows.length * 15, px = cx + Math.cos(ang) * rx, py = cy + Math.sin(ang) * ry; return { rows, tw, rh, px, py, y: py - rh / 2 }; });
+      c.h = top + chh + 12; c.total = c.title.length + 1; hold = c.title.length / c.cps + 0.3 + c.mm.length * 0.4;
+    } else if (kind === 'tree') {
+      // spec.tree: ["Root", {text:"Branch", children:["Leaf", ...]}, ...]  (up to 3 levels, 10 nodes)
+      const flatT = []; const walk = (list, d, par) => { for (const it of Array.isArray(list) ? list : []) { if (flatT.length >= 10) return; const me = flatT.length; flatT.push({ text: String(it?.text ?? it), d: Math.min(d, 2), par }); if (it && it.children) walk(it.children, d + 1, me); } };
+      if (Array.isArray(spec.tree) && spec.tree.some((x) => typeof x === 'string' && /^\s*-/.test(x))) {
+        const lastAt = [];
+        for (const raw of spec.tree.slice(0, 10)) { const m = /^\s*(-{0,2})\s*(.*)$/.exec(String(raw)), d = m[1].length; flatT.push({ text: m[2] || String(raw), d, par: d ? (lastAt[d - 1] ?? -1) : -1 }); lastAt[d] = flatT.length - 1; }
+      } else walk(spec.tree, 0, -1);
+      let yy = 22 + head + 6;
+      c.tn = flatT.map((n) => { const rows = wrap(n.text, bodyW - 22 - n.d * 18, f).slice(0, 2), rh = 8 + rows.length * 17, o = { rows, d: n.d, par: n.par, y: yy, rh }; yy += rh; return o; });
+      c.h = yy + 12; c.total = c.title.length + 1; hold = c.title.length / c.cps + 0.3 + c.tn.length * 0.3;
+    } else if (kind === 'code') {
+      const CF = '500 12px ui-monospace, Menlo, Consolas, monospace';
+      const src = Array.isArray(spec.code) ? spec.code.map(String) : String(spec.code).split('\n');
+      c.cf = CF; c.cl = src.slice(0, 10).map((ln) => { let t = ln.replace(/\t/g, '  '); while (t.length > 1 && textW(t, CF) > bodyW - 20) t = t.slice(0, -2); return t.length < ln.replace(/\t/g, '  ').length ? t.slice(0, -1) + '…' : t; });
+      const ch = 12 + c.cl.length * 17;
+      c.cy = 22 + head + 6; c.ch = ch; c.h = c.cy + ch + 14; c.total = c.title.length + 1; hold = c.title.length / c.cps + 0.3 + c.cl.length * 0.25;
+    } else if (kind === 'flow') {
+      let yy = 22 + head + 6;
+      c.fl = (spec.nodes ?? spec.items ?? []).slice(0, 6).map((s) => { const rows = wrap(String(s?.text ?? s), bodyW - 24, f).slice(0, 2), rh = 16 + rows.length * 17, o = { rows, y: yy, rh }; yy += rh + 18; return o; });
+      c.h = yy - 4; c.total = c.title.length + 1; hold = c.title.length / c.cps + 0.3 + c.fl.length * 0.5;
     } else if (kind === 'map') {
       const mh = 150, note = wrap(mp.rows.concat(spec.note ? [String(spec.note)] : []).join('\n'), bodyW, f);
       Object.assign(c, { mp, mv: [16, 22 + head + 4, bodyW, mh], note });
@@ -460,6 +529,17 @@
     if (spec.follow !== false) { await startMorph(1, quick ? 0.35 : 0.7); flyTo(Math.max(20, x - 4), y + 44, { dur: quick ? 0.45 : 0.9, curve: 50 }); }
     await sleep(quick ? 120 : 600);
     c.typeAt = now(); c.contentAt = c.typeAt + c.title.length / c.cps + 0.15; c.follow = rides;
+    // the cursor draws tables and flows: it goes to each row or box just as that one appears
+    const parts = c.tr ?? c.fl ?? c.tn ?? c.mm;
+    if (parts && spec.follow !== false) {
+      const gap = c.tr ? 0.35 : c.tn ? 0.3 : c.mm ? 0.4 : 0.5;
+      (async () => {
+        for (let i = 0; i < parts.length && c.closing == null; i++) {
+          const due = c.contentAt + i * gap - 0.15; if (now() < due) await sleep((due - now()) * 1000);
+          flyTo(c.x + 16 + (i % 2 ? 24 : 8), c.y + parts[i].y + parts[i].rh, { dur: 0.22, curve: 12 });
+        }
+      })();
+    }
     await sleep(hold * 1000 + 250); c.follow = false;
     return c.id;
   }
@@ -467,9 +547,9 @@
     V.fillStyle = ACC; V.beginPath(); V.arc(x + 16, y + 13, 3.2, 0, TAU); V.fill();
     V.fillStyle = ia(0.22); V.beginPath(); V.arc(x + 16, y + 13, 6.5, 0, TAU); V.fill();
     V.font = `700 10px ${SANS}`; V.fillStyle = DIM; V.textAlign = 'left'; V.textBaseline = 'alphabetic'; V.fillText(String(c.label).toUpperCase(), x + 28, y + 17);
-    V.fillStyle = 'rgba(255,255,255,0.4)'; for (let i = -1; i <= 1; i++) { V.beginPath(); V.arc(x + w / 2 + i * 7, y + 12, 1.5, 0, TAU); V.fill(); } // the grip: drag here
-    V.strokeStyle = 'rgba(255,255,255,0.7)'; V.lineWidth = 1.6; V.lineCap = 'round'; V.beginPath(); V.moveTo(x + w - 20, y + 8); V.lineTo(x + w - 13, y + 15); V.moveTo(x + w - 13, y + 8); V.lineTo(x + w - 20, y + 15); V.stroke();
-    V.fillStyle = 'rgba(255,255,255,0.10)'; V.fillRect(x + 12, y + 25, w - 24, 1);
+    V.fillStyle = 'rgba(0,0,0,0.28)'; for (let i = -1; i <= 1; i++) { V.beginPath(); V.arc(x + w / 2 + i * 7, y + 12, 1.5, 0, TAU); V.fill(); } // the grip: drag here
+    V.strokeStyle = 'rgba(0,0,0,0.55)'; V.lineWidth = 1.6; V.lineCap = 'round'; V.beginPath(); V.moveTo(x + w - 20, y + 8); V.lineTo(x + w - 13, y + 15); V.moveTo(x + w - 13, y + 8); V.lineTo(x + w - 20, y + 15); V.stroke();
+    V.fillStyle = 'rgba(0,0,0,0.10)'; V.fillRect(x + 12, y + 25, w - 24, 1);
   }
   function drawCard(c, t) {
     const { x, y, w, h } = c; let a = 1, sc = 1;
@@ -481,14 +561,14 @@
     if (c.typeAt != null) {
       const n = Math.floor((t - c.typeAt) * c.cps), tn = Math.min(n, c.title.length);
       let cx = x + 16, cy = y + 52;
-      if (c.title) { V.font = `700 19px ${SANS}`; V.textBaseline = 'alphabetic'; V.textAlign = 'left'; V.fillStyle = '#ffffff'; V.fillText(c.title.slice(0, snap(c.title, tn)), x + 16, y + 52); cx = x + 16 + V.measureText(c.title.slice(0, snap(c.title, tn))).width; }
+      if (c.title) { V.font = `700 19px ${SANS}`; V.textBaseline = 'alphabetic'; V.textAlign = 'left'; V.fillStyle = TEXT; V.fillText(c.title.slice(0, snap(c.title, tn)), x + 16, y + 52); cx = x + 16 + V.measureText(c.title.slice(0, snap(c.title, tn))).width; }
       if (c.kind === 'text') {
         const bodyY = y + 22 + (c.title ? 54 : 24);
         if (n > c.title.length) [cx, cy] = typeRows(c.flat, n - c.title.length - 1, x + 16, bodyY, c.lh, c.f, TEXT);
         c.caret = [Math.max(20, x - 4), cy - 4];
       } else {
         const k = t - c.contentAt;
-        if (k > 0) { const D = { image: drawImageBody, model: drawModelBody, graph: drawGraphBody, chart: drawChartBody, steps: drawStepsBody, map: drawMapBody, geometry: drawGeoBody }[c.kind] || drawTimelineBody; D(c, t, k); }
+        if (k > 0) { const D = { image: drawImageBody, model: drawModelBody, graph: drawGraphBody, chart: drawChartBody, steps: drawStepsBody, map: drawMapBody, geometry: drawGeoBody, table: drawTableBody, flow: drawFlowBody, tree: drawTreeBody, code: drawCodeBody, mindmap: drawMindBody, math: drawListBody, checklist: drawListBody }[c.kind] || drawTimelineBody; D(c, t, k); }
         c.caret = [Math.max(20, x - 4), y + 40];
       }
     }
@@ -509,7 +589,8 @@
   function drawModelBody(c, t, k) {
     const [mx, my, mw, mh] = c.mv, X = c.x + mx, Y = c.y + my, reveal = easeOut(clamp(k / 0.6, 0, 1));
     V.save(); V.globalAlpha *= reveal;
-    V.fillStyle = 'rgba(0,0,0,0.16)'; rr(V, X - 2, Y - 2, mw + 4, mh + 4, 14); V.fill();
+    { const bg = V.createLinearGradient(0, Y, 0, Y + mh); bg.addColorStop(0, '#2B1716'); bg.addColorStop(1, '#150C0E'); V.fillStyle = bg; rr(V, X - 2, Y - 2, mw + 4, mh + 4, 14); V.fill(); // v4.157: a dark "space" panel so the 3D model pops on the light window, like the GIF's model window
+      V.strokeStyle = ia(0.55); V.lineWidth = 1; rr(V, X - 1.5, Y - 1.5, mw + 3, mh + 3, 14); V.stroke(); }
     const an = c.obj ? T3.draw(c.obj, t, X, Y) : T3.fallback(X, Y);
     V.restore();
     // labels beside the model, each tied to its part by a thin leader
@@ -647,7 +728,7 @@
     V.save(); V.globalAlpha *= reveal;
     V.fillStyle = 'rgba(0,0,0,0.20)'; rr(V, X - 2, Y - 2, gw + 4, gh + 4, 14); V.fill();
     V.save(); rr(V, X, Y, gw, gh, 12); V.clip();
-    V.strokeStyle = 'rgba(255,255,255,0.06)'; V.lineWidth = 1; V.beginPath(); for (let x = 20; x < gw; x += 20) { V.moveTo(X + x, Y); V.lineTo(X + x, Y + gh); } for (let y = 20; y < gh; y += 20) { V.moveTo(X, Y + y); V.lineTo(X + gw, Y + y); } V.stroke();
+    V.strokeStyle = 'rgba(0,0,0,0.07)'; V.lineWidth = 1; V.beginPath(); for (let x = 20; x < gw; x += 20) { V.moveTo(X + x, Y); V.lineTo(X + x, Y + gh); } for (let y = 20; y < gh; y += 20) { V.moveTo(X, Y + y); V.lineTo(X + gw, Y + y); } V.stroke();
     // fit into the box, leaving room for labels
     let pts, cx0, cy0, R = 0;
     const padX = 54, padY = 34;
@@ -662,7 +743,7 @@
       V.strokeStyle = ia(0.28); V.lineWidth = 7; V.beginPath(); V.arc(cx, cy, rr0, -Math.PI / 2, end); V.stroke();
       V.strokeStyle = MINT; V.lineWidth = 2.6; V.beginPath(); V.arc(cx, cy, rr0, -Math.PI / 2, end); V.stroke();
       V.globalAlpha *= lab; const an = -0.6; V.strokeStyle = WARM; V.lineWidth = 2; V.beginPath(); V.moveTo(cx, cy); V.lineTo(cx + Math.cos(an) * rr0, cy + Math.sin(an) * rr0); V.stroke();
-      V.fillStyle = '#fff'; V.beginPath(); V.arc(cx, cy, 3, 0, TAU); V.fill(); V.font = `700 11.5px ${SANS}`; V.textAlign = 'center'; V.textBaseline = 'alphabetic'; V.fillStyle = WARM; V.fillText(G.rLabel, cx + Math.cos(an) * rr0 * 0.5, cy + Math.sin(an) * rr0 * 0.5 - 6);
+      V.fillStyle = TEXT; V.beginPath(); V.arc(cx, cy, 3, 0, TAU); V.fill(); V.font = `700 11.5px ${SANS}`; V.textAlign = 'center'; V.textBaseline = 'alphabetic'; V.fillStyle = WARM; V.fillText(G.rLabel, cx + Math.cos(an) * rr0 * 0.5, cy + Math.sin(an) * rr0 * 0.5 - 6);
     } else {
       const P = G.pts.map(T), n = P.length; let tot = 0; const L = []; for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n]; L.push(Math.hypot(b[0] - a[0], b[1] - a[1])); tot += L[i]; }
       if (u >= 1) { V.fillStyle = ia(0.16); V.beginPath(); P.forEach((p, i) => (i ? V.lineTo(p[0], p[1]) : V.moveTo(p[0], p[1]))); V.closePath(); V.fill(); }
@@ -672,7 +753,7 @@
       V.globalAlpha *= lab;
       const cen = [P.reduce((q, p) => q + p[0], 0) / n, P.reduce((q, p) => q + p[1], 0) / n];
       // vertex dots + angle arcs
-      P.forEach((p, i) => { V.fillStyle = '#fff'; V.beginPath(); V.arc(p[0], p[1], 3, 0, TAU); V.fill(); });
+      P.forEach((p, i) => { V.fillStyle = TEXT; V.beginPath(); V.arc(p[0], p[1], 3, 0, TAU); V.fill(); });
       if (!G.reg) P.forEach((p, i) => {
         const prev = P[(i + n - 1) % n], next = P[(i + 1) % n], a1 = Math.atan2(prev[1] - p[1], prev[0] - p[0]), a2 = Math.atan2(next[1] - p[1], next[0] - p[0]); let d = a2 - a1; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU;
         const deg = G.angles[i]; V.strokeStyle = WARM; V.lineWidth = 1.5;
@@ -680,7 +761,7 @@
         else { V.beginPath(); V.arc(p[0], p[1], 14, a1, a1 + d, d < 0); V.stroke(); const mid = a1 + d / 2; V.font = `600 9.5px ${SANS}`; V.textAlign = 'center'; V.textBaseline = 'middle'; V.fillStyle = WARM; V.fillText(Math.round(deg) + '°', p[0] + Math.cos(mid) * 26, p[1] + Math.sin(mid) * 26); }
       });
       // side labels, pushed away from the middle of the shape
-      V.font = `700 11.5px ${SANS}`; V.textAlign = 'center'; V.textBaseline = 'middle'; V.fillStyle = '#fff';
+      V.font = `700 11.5px ${SANS}`; V.textAlign = 'center'; V.textBaseline = 'middle'; V.fillStyle = TEXT;
       if (G.reg) { const a = P[0], b = P[1], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, dx = mx - cen[0], dy = my - cen[1], dl = Math.hypot(dx, dy) || 1; V.fillText(G.sides[0], mx + dx / dl * 22, my + dy / dl * 14); }
       else G.sides.forEach((tx, i) => { if (!tx) return; const a = P[i], b = P[(i + 1) % n], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, dx = mx - cen[0], dy = my - cen[1], dl = Math.hypot(dx, dy) || 1; V.fillText(tx, mx + dx / dl * 22, my + dy / dl * 13); });
     }
@@ -702,7 +783,7 @@
       if (i === n - 1 || ka < 0.6) { const pr = (ka * 1.6) % 1; V.globalAlpha = (1 - pr) * 0.6; V.strokeStyle = ACC; V.lineWidth = 1.2; V.beginPath(); V.arc(x0, ey, 7 + pr * 8, 0, TAU); V.stroke(); V.globalAlpha = 1; }
       V.textBaseline = 'alphabetic'; V.textAlign = 'left';
       const cps = 44, nn = Math.floor(Math.max(0, ka - 0.1) * cps);
-      if (e.when) { V.font = `700 15px ${SANS}`; V.fillStyle = '#fff'; V.fillText(e.when.slice(0, snap(e.when, nn)), c.x + 44, ey + 4); }
+      if (e.when) { V.font = `700 15px ${SANS}`; V.fillStyle = TEXT; V.fillText(e.when.slice(0, snap(e.when, nn)), c.x + 44, ey + 4); }
       typeRows(e.rows, Math.max(0, nn - e.when.length), c.x + 44, ey + (e.when ? 22 : 5), 18, c.f, TEXT);
     });
   }
@@ -794,7 +875,7 @@
     const [gx, gy, gw, gh] = c.gv, X = c.x + gx, Y = c.y + gy, g = c.g, u = clamp((k - 0.25) / 1.5, 0, 1), axK = clamp(k / 0.4, 0, 1);
     V.fillStyle = 'rgba(0,0,0,0.16)'; rr(V, X, Y, gw, gh, 12); V.fill();
     V.save(); rr(V, X, Y, gw, gh, 12); V.clip(); V.globalAlpha *= axK;
-    V.strokeStyle = 'rgba(255,255,255,0.07)'; V.lineWidth = 1; V.beginPath();
+    V.strokeStyle = 'rgba(0,0,0,0.07)'; V.lineWidth = 1; V.beginPath();
     for (let i = 1; i < 8; i++) { V.moveTo(X + (gw * i) / 8, Y); V.lineTo(X + (gw * i) / 8, Y + gh); } for (let j = 1; j < 4; j++) { V.moveTo(X, Y + (gh * j) / 4); V.lineTo(X + gw, Y + (gh * j) / 4); } V.stroke();
     V.strokeStyle = 'rgba(247,167,155,0.5)'; V.lineWidth = 1.2; V.beginPath();
     if (g.ay != null) { V.moveTo(X, Y + g.ay * gh); V.lineTo(X + gw, Y + g.ay * gh); } if (g.ax != null) { V.moveTo(X + g.ax * gw, Y); V.lineTo(X + g.ax * gw, Y + gh); } V.stroke();
@@ -805,7 +886,7 @@
       for (const seg of segs) { let started = false; for (const [px, py] of seg) { if (px > lim) { head = [px, py]; break; } const X1 = X + px * gw, Y1 = Y + py * gh; if (!started) { path.moveTo(X1, Y1); started = true; } else path.lineTo(X1, Y1); head = [px, py]; } if (head && head[0] >= lim) break; }
       V.strokeStyle = ci ? 'rgba(255,224,138,0.22)' : ia(0.28); V.lineWidth = 7; V.stroke(path);
       V.strokeStyle = col; V.lineWidth = 2.6; V.stroke(path);
-      if (head && u < 1) { V.fillStyle = '#fff'; V.beginPath(); V.arc(X + head[0] * gw, Y + head[1] * gh, 3.4, 0, TAU); V.fill(); }
+      if (head && u < 1) { V.fillStyle = TEXT; V.beginPath(); V.arc(X + head[0] * gw, Y + head[1] * gh, 3.4, 0, TAU); V.fill(); }
     });
     V.restore();
     V.textBaseline = 'alphabetic'; V.textAlign = 'left'; V.font = `600 10.5px ${SANS}`; V.fillStyle = DIM;
@@ -817,7 +898,7 @@
   function drawChartBody(c, t, k) {
     const [cx0, cy0, cw, ch] = c.cv, X = c.x + cx0, Y = c.y + cy0, n = c.items.length; if (!n) return;
     const slot = cw / n, bw = Math.max(14, Math.min(46, slot * 0.58)), base = Y + ch - 6;
-    V.strokeStyle = 'rgba(255,255,255,0.18)'; V.lineWidth = 1; V.beginPath(); V.moveTo(X, base + 0.5); V.lineTo(X + cw, base + 0.5); V.stroke();
+    V.strokeStyle = 'rgba(0,0,0,0.22)'; V.lineWidth = 1; V.beginPath(); V.moveTo(X, base + 0.5); V.lineTo(X + cw, base + 0.5); V.stroke();
     V.textBaseline = 'alphabetic';
     c.items.forEach((e, i) => {
       const ka = k - (0.2 + i * 0.18); if (ka < 0) return;
@@ -825,14 +906,95 @@
       const gr = V.createLinearGradient(0, by, 0, base); gr.addColorStop(0, MINT); gr.addColorStop(1, '#1fa85e');
       V.fillStyle = ia(0.18); rr(V, bx - 3, by - 3, bw + 6, bh + 3, 9); V.fill();
       V.fillStyle = gr; rr(V, bx, by, bw, bh, Math.min(7, bw / 2)); V.fill();
-      V.fillStyle = 'rgba(255,255,255,0.28)'; rr(V, bx + 2, by + 2, Math.max(2, bw * 0.28), Math.max(0, bh - 4), 3); V.fill();
-      V.textAlign = 'center'; V.font = `700 11px ${SANS}`; V.fillStyle = '#fff'; if (grow > 0.5) V.fillText(fmtNum(e.value), bx + bw / 2, by - 6);
+      V.fillStyle = 'rgba(255,255,255,0.5)'; rr(V, bx + 2, by + 2, Math.max(2, bw * 0.28), Math.max(0, bh - 4), 3); V.fill();
+      V.textAlign = 'center'; V.font = `700 11px ${SANS}`; V.fillStyle = TEXT; if (grow > 0.5) V.fillText(fmtNum(e.value), bx + bw / 2, by - 6);
       V.font = `500 10.5px ${SANS}`; V.fillStyle = DIM; let lb = e.label; while (lb.length > 2 && V.measureText(lb).width > slot - 4) lb = lb.slice(0, -2) + '…'; V.fillText(lb, X + i * slot + slot / 2, base + 16);
     });
     V.textAlign = 'left';
     if (c.note.length) typeRows(c.note, Math.floor(Math.max(0, k - 1.2) * c.cps), c.x + 16, base + 40, c.lh, c.f, TEXT);
   }
 
+  function drawTableBody(c, t, k) {
+    V.save(); V.textAlign = 'left'; V.textBaseline = 'alphabetic';
+    c.tr.forEach((r, ri) => {
+      const ka = k - ri * 0.35; if (ka < 0) return;
+      const y = c.y + r.y, head = c.hasHead && ri === 0, u = clamp(ka / 0.3, 0, 1);
+      if (head) { V.fillStyle = ia(0.22); V.fillRect(c.x + 16, y, (c.w - 32) * u, r.rh); }
+      V.strokeStyle = ia(0.35); V.lineWidth = 1; V.beginPath(); V.moveTo(c.x + 16, y + r.rh); V.lineTo(c.x + 16 + (c.w - 32) * u, y + r.rh); V.stroke();
+      r.cells.forEach((rows, i) => { V.save(); V.fillStyle = TEXT; typeRows(rows, Math.floor(ka * 60), c.x + 22 + i * c.cw, y + 18, 17, head ? `700 13px ${SANS}` : c.f, TEXT); V.restore(); });
+    });
+    V.restore();
+  }
+  function drawListBody(c, t, k) {
+    const math = c.kind === 'math';
+    V.save(); V.textAlign = 'left'; V.textBaseline = 'alphabetic';
+    c.fl.forEach((n, i) => {
+      const ka = k - i * 0.5; if (ka < 0) return;
+      const x = c.x + 16, y = c.y + n.y;
+      if (!math) {
+        V.strokeStyle = ACC; V.lineWidth = 1.5; V.strokeRect(x, y + 6, 14, 14);
+        const u = clamp((ka - 0.35) / 0.25, 0, 1);
+        if (u > 0) { V.lineWidth = 2.5; V.beginPath(); V.moveTo(x + 3, y + 13); V.lineTo(x + 6, y + 17); V.lineTo(x + 6 + 11 * u, y + 17 - 14 * u); V.stroke(); }
+      }
+      typeRows(n.rows, Math.floor(ka * 60), x + (math ? 6 : 24), y + (math ? 22 : 18), math ? 23 : 17, math ? `700 17px ${SANS}` : c.f, TEXT);
+    });
+    V.restore();
+  }
+  function drawFlowBody(c, t, k) {
+    V.save(); V.textAlign = 'left'; V.textBaseline = 'alphabetic';
+    c.fl.forEach((n, i) => {
+      const ka = k - i * 0.5; if (ka < 0) return;
+      const x = c.x + 16, y = c.y + n.y, w = c.w - 32, u = clamp(ka / 0.3, 0, 1);
+      if (i) { const mx = c.x + c.w / 2; V.strokeStyle = ACC; V.lineWidth = 2; V.lineCap = 'round'; V.beginPath(); V.moveTo(mx, y - 16); V.lineTo(mx, y - 16 + 13 * u); V.moveTo(mx - 5, y - 8); V.lineTo(mx, y - 3); V.lineTo(mx + 5, y - 8); V.stroke(); }
+      const a0 = V.globalAlpha; V.globalAlpha = a0 * u; V.fillStyle = ia(0.16); V.fillRect(x, y, w, n.rh); V.strokeStyle = ACC; V.lineWidth = 1.5; V.strokeRect(x, y, w, n.rh); V.globalAlpha = a0;
+      typeRows(n.rows, Math.floor(ka * 60), x + 12, y + 20, 17, c.f, TEXT);
+    });
+    V.restore();
+  }
+  function drawMindBody(c, t, k) {
+    V.save(); V.textAlign = 'center'; V.textBaseline = 'alphabetic';
+    const X = c.x, Y = c.y, m = c.mc, cx = X + m.x, cy = Y + m.y, a0 = V.globalAlpha;
+    c.mm.forEach((n, i) => {
+      const ka = k - 0.3 - i * 0.4; if (ka < 0) return;
+      const u = easeOut(clamp(ka / 0.35, 0, 1)), px = X + n.px, py = Y + n.py;
+      V.strokeStyle = ia(0.6); V.lineWidth = 1.6; V.lineCap = 'round'; V.beginPath(); V.moveTo(cx, cy); V.lineTo(cx + (px - cx) * u, cy + (py - cy) * u); V.stroke();
+    });
+    c.mm.forEach((n, i) => {
+      const ka = k - 0.3 - i * 0.4 - 0.2; if (ka < 0) return;
+      const u = clamp(ka / 0.25, 0, 1), px = X + n.px, py = Y + n.py;
+      V.globalAlpha = a0 * u; V.fillStyle = 'rgba(30,12,10,0.92)'; rr(V, px - n.tw / 2, py - n.rh / 2, n.tw, n.rh, 9); V.fill();
+      V.fillStyle = ia(0.16); rr(V, px - n.tw / 2, py - n.rh / 2, n.tw, n.rh, 9); V.fill(); V.strokeStyle = ACC; V.lineWidth = 1.3; V.stroke();
+      V.font = c.mf; V.fillStyle = TEXT; n.rows.forEach((r, j) => V.fillText(r, px, py - n.rh / 2 + 18 + j * 15 - 4));
+      V.globalAlpha = a0;
+    });
+    const u0 = clamp(k / 0.3, 0, 1); V.globalAlpha = a0 * u0;
+    V.fillStyle = 'rgba(30,12,10,0.95)'; rr(V, cx - m.tw / 2, cy - m.rh / 2, m.tw, m.rh, m.rh / 2); V.fill();
+    V.fillStyle = ia(0.3); rr(V, cx - m.tw / 2, cy - m.rh / 2, m.tw, m.rh, m.rh / 2); V.fill(); V.strokeStyle = ACC; V.lineWidth = 2; V.stroke();
+    V.font = c.cfn; V.fillStyle = '#ffffff'; m.rows.forEach((r, j) => V.fillText(r, cx, cy - m.rh / 2 + 19 + j * 16 - 2));
+    V.restore();
+  }
+  function drawTreeBody(c, t, k) {
+    V.save(); V.textAlign = 'left'; V.textBaseline = 'alphabetic';
+    c.tn.forEach((n, i) => {
+      const ka = k - i * 0.3; if (ka < 0) return;
+      const u = clamp(ka / 0.25, 0, 1), x0 = c.x + 16 + n.d * 18, my = c.y + n.y + 13, a0 = V.globalAlpha;
+      V.globalAlpha = a0 * u;
+      if (n.par >= 0) { const p = c.tn[n.par], px = c.x + 16 + p.d * 18 + 5; V.strokeStyle = ia(0.5); V.lineWidth = 1.5; V.lineCap = 'round'; V.beginPath(); V.moveTo(px, c.y + p.y + 13 + 6); V.lineTo(px, my); V.lineTo(x0 - 2, my); V.stroke(); }
+      V.fillStyle = ACC; V.beginPath(); V.arc(x0 + 5, my, n.d === 0 ? 4 : 3, 0, TAU); V.fill();
+      V.globalAlpha = a0;
+      typeRows(n.rows, Math.floor(ka * 60), x0 + 16, c.y + n.y + 17, 17, c.f, TEXT);
+    });
+    V.restore();
+  }
+  function drawCodeBody(c, t, k) {
+    V.save(); V.textAlign = 'left'; V.textBaseline = 'alphabetic';
+    const u = clamp(k / 0.25, 0, 1), a0 = V.globalAlpha; V.globalAlpha = a0 * u;
+    V.fillStyle = 'rgba(0,0,0,0.38)'; rr(V, c.x + 14, c.y + c.cy, c.w - 28, c.ch, 10); V.fill();
+    V.strokeStyle = ia(0.35); V.lineWidth = 1; rr(V, c.x + 14, c.y + c.cy, c.w - 28, c.ch, 10); V.stroke();
+    V.globalAlpha = a0;
+    typeRows(c.cl, Math.floor(k * 70), c.x + 24, c.y + c.cy + 22, 17, c.cf, TEXT);
+    V.restore();
+  }
   function drawStepsBody(c, t, k) {
     c.sd.forEach((e, i) => {
       const ka = k - e.at; if (ka < 0) return;
@@ -878,9 +1040,12 @@
       if (cost < bc) { bc = cost; best = [x, y]; }
     }
     body.R = ORBR;
-    await Promise.all([startMorph(0, 0.85), flyTo(best[0], best[1], { dur: 1.0, curve: 26 })]);
+    // v4.157, as in jarvis-explains.gif (f282-f300): the cursor dashes to a free spot, shrinks to a dot, and the globe BLOOMS right there in a burst of dust.
+    await flyTo(best[0], best[1], { dur: 0.9, curve: 0 });
     if (!alive()) return;
-    puff(body.x, body.y, 10, { speed: 40, life: 0.7 }); S.settled = true; touch(1);
+    body.R = ORBR; puff(body.x, body.y, 16, { speed: 60, life: 0.9 }); await startMorph(0, 0.4);
+    if (!alive()) return;
+    puff(body.x, body.y, 10, { speed: 40, life: 0.7 }); body.kick = now(); body.kickHop = true; setTimeout(() => { body.kickHop = false; }, 700); S.settled = true; touch(1);
   }
   function closeCardsAll() { for (const c of S.cards) c.closing = c.closing ?? now(); touch(0.7); }
 
@@ -924,6 +1089,23 @@
   const highlightPts = ([x, y, w, h]) => handLine([x, y + h / 2], [x + w, y + h / 2], { amp: 0.8, bow: 0.004 });
   const tipOf = (m) => { const n = m.pts.length - 1, f = clamp(m.p, 0, 1) * n, i = Math.min(n - 1, Math.floor(f)), u = f - i; return [lerp(m.pts[i][0], m.pts[i + 1][0], u), lerp(m.pts[i][1], m.pts[i + 1][1], u)]; };
   const PEN = [10.2 * P * 0.7071, 10.2 * P * 0.7071]; // the reticle's hotspot tick sits up-left of its centre
+  // Pen stroke: drawn as short tapered segments (thin at both ends, full in the middle), three passes: dark halo, soft glow, accent core.
+  function penStroke(m, p, w) {
+    const pts = m.pts, n = pts.length - 1; if (n < 1) return;
+    const f = clamp(p, 0, 1) * n, k = Math.min(n - 1, Math.floor(f)), u = f - k;
+    const path = pts.slice(0, k + 1); path.push([lerp(pts[k][0], pts[k + 1][0], u), lerp(pts[k][1], pts[k + 1][1], u)]);
+    const taper = (i) => { const t = i / n; return 0.5 + 0.5 * clamp(Math.min(t / 0.07, (1 - t) / 0.09), 0, 1); };
+    const pass = (style, extra, scale) => {
+      V.strokeStyle = style; V.lineCap = 'round'; V.lineJoin = 'round';
+      for (let i = 1; i < path.length; i++) {
+        V.lineWidth = Math.max(1, (w * taper(i) + extra) * scale);
+        V.beginPath(); V.moveTo(path[i - 1][0], path[i - 1][1]); V.lineTo(path[i][0], path[i][1]); V.stroke();
+      }
+    };
+    pass('rgba(0,0,0,0.6)', 2.6, 1);
+    pass(ia(0.28), 1.2, 1);
+    pass(ACC, 0, 1);
+  }
   function drawMark(m, t) {
     let a = 1;
     if (m.closing != null) { a = 1 - clamp((t - m.closing) / 0.45, 0, 1); if (a <= 0) { m.dead = true; return; } }
@@ -934,10 +1116,8 @@
     for (let i = 1; i <= Math.floor(f); i++) path[i === gap ? 'moveTo' : 'lineTo'](m.pts[i][0], m.pts[i][1]);
     if (f < n && Math.floor(f) + 1 !== gap) { const i = Math.floor(f), u = f - i; path.lineTo(lerp(m.pts[i][0], m.pts[i + 1][0], u), lerp(m.pts[i][1], m.pts[i + 1][1], u)); }
     if (m.kind === 'highlight') { V.globalAlpha = a * 0.38; V.strokeStyle = ACC; V.lineWidth = clamp(m.box[3] * 0.8, 14, 34); V.stroke(path); V.restore(); if (m.tag) drawTag(m.tag, t, a); return; }
-    V.strokeStyle = 'rgba(0,0,0,0.6)'; V.lineWidth = 7; V.stroke(path); // outline, so the mark shows on any background
-    V.strokeStyle = ia(0.28); V.lineWidth = 8; V.stroke(path); // soft glow: a wide faint stroke (no blur filter, cheap)
-    V.strokeStyle = ACC; V.lineWidth = 3.2; V.stroke(path);
-    V.strokeStyle = HOT; V.lineWidth = 1.1; V.stroke(path);
+    if (m.kind !== 'cross') penStroke(m, m.p, 4.6);
+    else { V.strokeStyle = 'rgba(0,0,0,0.6)'; V.lineWidth = 7; V.stroke(path); V.strokeStyle = ACC; V.lineWidth = 3.6; V.stroke(path); }
     V.restore();
     if (m.tag) drawTag(m.tag, t, a);
   }
@@ -975,6 +1155,7 @@
       rects = [[x - w / 2, y - h / 2, w, h]];
     }
     if (!rects.length) { emit('mark_missing', { text: String(spec.text ?? '') }); return false; }
+    makeRoomForMarks(rects.slice(0, 6));
     await ensureBody(rects[0][0], rects[0][1]);
     const kind = ['underline', 'circle', 'box', 'tick', 'arrow', 'cross', 'highlight'].includes(spec.kind) ? spec.kind : (['box', 'underline', 'tick', 'arrow', 'cross', 'highlight'].includes(spec.shape) ? spec.shape : 'circle'), me = run;
     let first = true, last = null;
@@ -993,6 +1174,25 @@
       setTimeout(() => { if (last && last.closing == null) { last.closing = now(); touch(0.6); } }, duration);
     }
     return true;
+  }
+  // v4.157: a mark has no timer. It stays until (a) a newer mark lands on it, (b) the screen is "full" (too many marks, or they
+  // cover too much of the screen) - then the OLDEST goes first, or (c) the learner touches the spot where it is (marksAt).
+  const MAX_MARKS = 6, MAX_MARK_AREA = 0.3;
+  const liveMarks = () => S.marks.filter((q) => !q.closing && !q.dead);
+  const rectsHit = (a, b, pad = 0) => Math.min(a[0] + a[2] + pad, b[0] + b[2]) > Math.max(a[0] - pad, b[0]) && Math.min(a[1] + a[3] + pad, b[1] + b[3]) > Math.max(a[1] - pad, b[1]);
+  function makeRoomForMarks(newRects) {
+    for (const q of liveMarks()) if (newRects.some((r) => rectsHit(q.box, r))) q.closing = now();
+    const area = () => liveMarks().reduce((a, q) => a + q.box[2] * q.box[3], 0) + newRects.reduce((a, r) => a + r[2] * r[3], 0);
+    const full = () => liveMarks().length + newRects.length > MAX_MARKS || area() > MAX_MARK_AREA * S.W * S.H;
+    while (full()) { const o = liveMarks().sort((a, b) => a.id - b.id)[0]; if (!o) break; o.closing = now(); }
+    touch(0.6);
+  }
+  // The learner touched (x, y) in CSS px: a mark under the finger goes away. Nothing left on the screen -> the scene ends.
+  function marksAt(x, y) {
+    const pt = [(+x || 0) - 1, (+y || 0) - 1, 2, 2]; let any = false;
+    for (const q of liveMarks()) if (rectsHit(q.box, pt, 10)) { q.closing = now(); any = true; }
+    if (any) { touch(0.6); setTimeout(() => { if (!live().length && !liveMarks().length) clearAll(); }, 700); }
+    return any;
   }
   const marksOff = () => { for (const m of S.marks) m.closing = m.closing ?? now(); touch(0.6); };
 
@@ -1038,15 +1238,19 @@
   // when marks go on the real screen). {op:'write', lines:[…], size, color, x, y} writes with the cursor, left to right, like chalk.
   const CHALK_FONT = (size) => `500 ${size}px "Coming Soon","Caveat","Segoe Print","Bradley Hand",casual,cursive,${SANS}`;
   const DOTS = Array.from({ length: 260 }, () => [Math.random(), Math.random(), Math.random() * 1.4 + 0.3, Math.random() * 0.06 + 0.02]);
-  function setBoard(on, style) { S.board.on = !!on; if (style) S.board.style = String(style) === 'green' ? 'green' : 'black'; if (!on) S.wr = null; touch(2); }
+  function setBoard(on, style) { S.board.on = !!on; if (style) if (!on) S.wr = null; touch(2); }
   function drawBoard(dt) {
     const B = S.board; B.a += ((B.on ? 1 : 0) - B.a) * Math.min(1, dt * 7); if (B.a < 0.01 && !B.on) { B.a = 0; return; }
-    const green = B.style === 'green', g = V.createLinearGradient(0, 0, S.W * 0.3, S.H);
-    g.addColorStop(0, green ? '#1B4535' : '#161C1A'); g.addColorStop(1, green ? '#12332A' : '#0D1210');
-    V.save(); V.globalAlpha = B.a * 0.97; V.fillStyle = g; V.fillRect(0, 0, S.W, S.H);
-    V.fillStyle = '#EDE8DC'; for (const d of DOTS) { V.globalAlpha = B.a * d[3]; V.fillRect(d[0] * S.W, d[1] * S.H, d[2], d[2]); }
-    V.globalAlpha = B.a * 0.5; const vg = V.createRadialGradient(S.W / 2, S.H / 2, Math.min(S.W, S.H) * 0.35, S.W / 2, S.H / 2, Math.max(S.W, S.H) * 0.8);
-    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.55)'); V.fillStyle = vg; V.fillRect(0, 0, S.W, S.H);
+    // v4.157: ONE board in the home-screen widget's colours (cream, peach bottom-left, soft blue top-right, soft green bottom-right)
+    // with the AI icon's coral glow in the middle. No dark vignette (it looked brown). Text on it is black.
+    const W = S.W, H = S.H, R = Math.max(W, H);
+    V.save(); V.globalAlpha = B.a * 0.98; V.fillStyle = '#FBF4EC'; V.fillRect(0, 0, W, H);
+    const blob = (x, y, r, c0) => { const q = V.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, c0); q.addColorStop(1, c0.replace(/[\d.]+\)$/, '0)')); V.fillStyle = q; V.fillRect(0, 0, W, H); };
+    blob(0, H, R * 0.9, 'rgba(255,190,150,0.85)');     // peach, bottom-left
+    blob(W, 0, R * 0.8, 'rgba(196,218,246,0.85)');     // soft blue, top-right
+    blob(W, H, R * 0.7, 'rgba(206,234,214,0.75)');     // soft green, bottom-right
+    blob(W / 2, H / 2, R * 0.5, 'rgba(246,112,90,0.16)'); // the AI icon's coral
+    V.fillStyle = '#F26C58'; for (const d of DOTS) { V.globalAlpha = B.a * d[3] * 0.9; V.fillRect(d[0] * W, d[1] * H, d[2], d[2]); }
     V.restore();
   }
   function chalkSprite(rows, size, color, widest) {
@@ -1071,6 +1275,7 @@
         const f = clamp(left / Math.max(1, r.n), 0, 1); left -= r.n; if (f <= 0) return;
         const sw = Math.max(1, Math.round(sp.w * f * dpr)); V.drawImage(sp.c, 0, Math.round((i * sp.lh) * dpr), sw, Math.round(sp.lh * dpr), k.x, k.y + i * sp.lh, sp.w * f, sp.lh);
       });
+      if (k.nib) { V.shadowColor = ACC; V.shadowBlur = 16; V.fillStyle = '#fff'; V.beginPath(); V.arc(k.nib[0], k.nib[1], 3, 0, Math.PI * 2); V.fill(); }
       V.restore();
     }
     S.writes = S.writes.filter((k) => !k.dead);
@@ -1081,12 +1286,22 @@
     await fontsReady;
     const src = Array.isArray(spec.lines) && spec.lines.length ? spec.lines : spec.text ? String(spec.text).split('\n') : [];
     const lines = src.map((x) => String(x)).filter((x) => x.trim()).slice(0, 12); if (!lines.length) return false;
-    const size = clamp(+spec.size || 30, 16, 76), color = spec.color ? (NAMED[String(spec.color).toLowerCase()] || String(spec.color)) : (S.board.on ? '#F4F1EB' : ACC);
-    const x0 = unit(spec.x, S.W) ?? S.W * 0.07, f = CHALK_FONT(size), maxW = Math.max(160, S.W - x0 - S.W * 0.06);
-    const rowsT = []; for (const l of lines) for (const r of wrap(l, maxW, f)) rowsT.push(r);
-    const rows = rowsT.slice(0, 14); let widest = 10; meas.font = f; for (const r of rows) widest = Math.max(widest, meas.measureText(r).width);
-    const sp = chalkSprite(rows, size, color, widest), me = run;
-    const y0 = unit(spec.y, S.H) ?? (S.wr ? S.wr.y : S.ins.top + S.H * (S.board.on ? 0.12 : 0.2));
+    let size = clamp(+spec.size || 30, 16, 76), color = spec.color ? (NAMED[String(spec.color).toLowerCase()] || String(spec.color)) : (S.board.on ? '#111111' : ACC);
+    const x0 = unit(spec.x, S.W) ?? S.W * 0.07, maxW = Math.max(160, S.W - x0 - S.W * 0.06);
+    const topY = S.ins.top + S.H * (S.board.on ? 0.1 : 0.08), botY = S.H - S.ins.bottom - 64;
+    // shrink the chalk until the whole block fits one page
+    let f2, rows, widest, sp;
+    for (;;) {
+      f2 = CHALK_FONT(size); const all = []; for (const l of lines) for (const r of wrap(l, maxW, f2)) all.push(r);
+      rows = all.slice(0, 14); widest = 10; meas.font = f2; for (const r of rows) widest = Math.max(widest, meas.measureText(r).width);
+      sp = chalkSprite(rows, size, color, widest);
+      if (rows.length * sp.lh <= botY - topY || size <= 16) break;
+      size -= 2;
+    }
+    const me = run, h = rows.length * sp.lh;
+    let y0 = unit(spec.y, S.H) ?? (S.wr ? S.wr.y : S.ins.top + S.H * (S.board.on ? 0.12 : 0.2));
+    // page full: wipe the earlier lines and start again from the top, like turning a board
+    if (y0 + h > botY) { for (const q of S.writes) q.closing = q.closing ?? now(); y0 = Math.max(topY, Math.min(y0, botY - h)); if (S.wr) y0 = topY; }
     const k = { id: ++markId, sp, rows: rows.map((r) => ({ n: Math.max(1, r.length) })), total: rows.reduce((a, r) => a + Math.max(1, r.length), 0), x: x0, y: y0, p: 0, closing: null, dead: false };
     S.writes.push(k); S.wr = { y: y0 + rows.length * sp.lh + size * 0.5 }; S.gen++;
     // a card already standing where the chalk is going makes way for it
@@ -1094,12 +1309,20 @@
     const rowTipY = (i) => k.y + i * sp.lh + sp.lh * 0.62;
     await ensureBody(k.x, k.y); if (me !== run) return false;
     await flyTo(k.x + PEN[0], rowTipY(0) + PEN[1], { dur: S.fast ? 0.16 : 0.26, curve: 18 }); if (me !== run) return false;
-    const secs = clamp(k.total * (S.fast ? 0.028 : 0.048), 0.5, 9);
-    await tween(secs, (u) => {
-      k.p = u; let left = u * k.total, ri = 0; for (; ri < k.rows.length - 1 && left > k.rows[ri].n; ri++) left -= k.rows[ri].n;
-      const fr = clamp(left / k.rows[ri].n, 0, 1), tx = k.x + sp.w * fr, ty = rowTipY(ri) + Math.sin(u * 90) * 2.2;
-      body.x = tx + PEN[0]; body.y = ty + PEN[1];
-    });
+    const per = clamp(k.total * (S.fast ? 0.014 : 0.024), 0.3, 6) / k.total;
+    let done = 0;
+    for (let ri = 0; ri < k.rows.length; ri++) {
+      const n = k.rows[ri].n;
+      if (ri) { await flyTo(k.x + PEN[0], rowTipY(ri) + PEN[1], { dur: 0.12, curve: 26 }); if (me !== run) return false; }
+      await tween(Math.max(0.12, n * per), (u) => {
+        k.p = (done + u * n) / k.total;
+        body.x = k.x + sp.w * u + PEN[0]; body.y = rowTipY(ri) + Math.sin(u * n * 1.7) * 1.4 + PEN[1];
+        k.nib = [k.x + sp.w * u, rowTipY(ri)];
+      });
+      if (me !== run) return false;
+      done += n;
+    }
+    k.nib = null;
     k.p = 1;
     if (spec.underline) { const yy = rowTipY(rows.length - 1) + size * 0.62; S.marks.push({ id: ++markId, kind: 'underline', pts: handLine([k.x, yy], [k.x + Math.min(widest, maxW), yy + rnd(-2, 2)], { bow: 0.01 }), p: 1, box: [k.x, yy - 4, widest, 8], closing: null, tag: null }); S.gen++; }
     touch(1); return true;
@@ -1155,8 +1378,30 @@
   // One command plays the scene from the GIF: globe, the question in a bubble, the caption, then the HUD window typing
   // the answer, or a list of steps (cards, marks on the screen). {op:'explain', question?, caption?, title, lines:[…] | steps:[…], hold?}
   let run = 0;
+  // Voice clock: Kotlin pushes {op:'voice', played: seconds of audio played so far, speaking} about 10 times a second while the AI talks.
+  // A step with a spoken line then waits until the voice has said about that many characters; with no fresh voice data it falls back to the old estimate.
+  const VCPS = 15; // characters the voice says per second (about)
+  function voiceTick(c) {
+    S.vc = { p: +c.played || 0, sp: !!c.speaking, at: now() };
+    if (S.vx && S.vx.vbase == null && S.vc.sp) S.vx.vbase = S.vc.p;
+    return true;
+  }
+  // true = waited by the voice; false = there is no voice data (caller uses the estimate)
+  async function untilSaid(chars, capMs, alive) {
+    const t0 = now(); let used = false;
+    while (alive() && (now() - t0) * 1000 < capMs) {
+      const v = S.vc, x = S.vx;
+      if (!v || !x || now() - v.at > 1.2) return used;
+      if (x.vbase == null) return used;
+      used = true;
+      if ((v.p - x.vbase) * VCPS >= chars || !v.sp) return true;
+      await sleep(50);
+    }
+    return used;
+  }
   async function explain(c) {
     const me = ++run, alive = () => me === run;
+    S.vx = { vbase: null, said: 0 };
     S.fast = c.fast === true;
     if (c.color) setInk(c.color);
     if (c.board === false || c.board === 'off') setBoard(false); else if (c.board) setBoard(true, c.board);
@@ -1177,7 +1422,7 @@
     const steps = Array.isArray(c.steps) && c.steps.length ? c.steps : [{ card: { label: c.label ?? 'answer', title: c.title ?? '', lines: c.lines ?? [], x: c.cardX, y: c.cardY } }];
     for (const st of steps) {
       if (!alive()) return;
-      // v4.147 (the Roamies idea): a step carries the line that is spoken WITH it. The line shows as the caption while the mark / card
+      // v4.147 : a step carries the line that is spoken WITH it. The line shows as the caption while the mark / card
       // is drawn, and the next step waits about as long as the line takes to say, so the drawing and the voice stay together.
       const sayT = String(st.say ?? st.mark?.say ?? st.card?.say ?? '').trim().slice(0, 140), t0 = performance.now();
       if (sayT) caption(sayT, { cps: 120, noWait: true });
@@ -1187,7 +1432,12 @@
       else if (st.caption) caption(String(st.caption));
       else if (st.wait) await sleep(Math.min(8, +st.wait || 0) * 1000);
       if (!alive()) return;
-      if (sayT) { const left = Math.min(7000, 600 + sayT.split(/\s+/).length * 330) - (performance.now() - t0); if (left > 0) await sleep(left); }
+      if (sayT) {
+        const est = Math.min(7000, 600 + sayT.split(/\s+/).length * 330), left = est - (performance.now() - t0);
+        S.vx.said += sayT.length + 1;
+        const byVoice = await untilSaid(S.vx.said, est * 2 + 1500, alive);
+        if (!byVoice && left > 0) await sleep(left);
+      }
       await sleep(S.fast ? 35 : 60);
     }
     if (!alive()) return;
@@ -1210,6 +1460,7 @@
       if (typeof c === 'string') c = JSON.parse(c);
       switch (c.op) {
         case 'explain': return explain(c);
+        case 'voice': return voiceTick(c);
         case 'orb': return orb(c.x, c.y, c);
         case 'ask': return ask(String(c.text ?? ''), c);
         case 'end_ask': return endAsk();
@@ -1219,6 +1470,7 @@
         case 'card': return card(c);
         case 'mark': return mark(c);
         case 'marks_off': return marksOff();
+        case 'marks_at': return marksAt(c.x, c.y);
         case 'tap': return tap(c.id);
         case 'dragstart': return dragStart(c.id);
         case 'drag': return dragMove(c.dx, c.dy);

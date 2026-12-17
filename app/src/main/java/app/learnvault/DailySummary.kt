@@ -288,6 +288,7 @@ object DailySummary {
             val b = NotificationCompat.Builder(ctx, CH).setSmallIcon(android.R.drawable.ic_popup_reminder)
                 .setContentTitle(title).setContentText(ls.first()).setStyle(NotificationCompat.BigTextStyle().bigText(big))
                 .setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(true)
+            LvNotif.style(ctx, b, title.toString(), ls.first().toString(), R.drawable.n_bg_green)
             nm.notify(NID, b.build())
         } catch (e: Throwable) { }
     }

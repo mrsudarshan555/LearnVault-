@@ -315,8 +315,8 @@ fun ProfileSheet(uid: String, myUid: String, onDismiss: () -> Unit, onOpenUser: 
     }
 
     val u = user
-    LvSheet(onDismiss = onDismiss) {
-        Column(modifier = Modifier.heightIn(max = 600.dp).verticalScroll(rememberScrollState())) {
+    app.learnvault.ui.components.LvFullPage("Profile", onDismiss) {
+        Column(modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
             if (u == null) {
                 if (userFailed) BasicText("Could not load this profile.", style = LvType.small.copy(color = c.grey))
                 if (userFailed) { Spacer(Modifier.height(8.dp)); LvChip("Retry", onClick = { retry++ }) }

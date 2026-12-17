@@ -996,6 +996,18 @@ class ReelWatcher : AccessibilityService() {
 
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
         e ?: return
+        if (e.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            // v4.156: only the bounds of what was pressed are looked at, and only while an item the AI marked is waiting
+            try {
+                val src = e.source
+                if (src != null) {
+                    val rc = Rect()
+                    src.getBoundsInScreen(rc)
+                    ScreenExplain.clickedAt(this, rc.left.toFloat(), rc.top.toFloat(), rc.right.toFloat(), rc.bottom.toFloat())
+                }
+            } catch (_: Throwable) { }
+            return
+        }
         if (e.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) { try { windowsProtect() } catch (x: Throwable) { }; return }
         val p = e.packageName?.toString() ?: return
         if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && p != "com.android.systemui") { lastPkg = p; lastPkgAt = System.currentTimeMillis() }

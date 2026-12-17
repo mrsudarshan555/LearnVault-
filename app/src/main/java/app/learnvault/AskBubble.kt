@@ -301,6 +301,12 @@ class AskBubbleService : Service() {
         live = s
         liveRef = s
         greeted = false
+        // v4.156: the learner pressed the item the AI marked -> tell the AI so it shows the next step by itself
+        ScreenExplain.onPressed = { label ->
+            main.post {
+                try { live?.sendText("The learner pressed \"" + label + "\", the item you marked. Read the screen again with read_screen_elements and mark the NEXT step with mark_screen (clearFirst true), with one short spoken sentence. If the task is finished, say so in one short sentence.") } catch (_: Exception) { }
+            }
+        }
         state = "connecting"
         paint("#FFB020")
         s.start()
@@ -965,27 +971,50 @@ class AskBubbleService : Service() {
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
-        row.setPadding(dp(18), dp(6), dp(8), dp(6))
-        row.background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(40).toFloat(); setStroke(dp(1), Color.parseColor("#1F000000")) }
+        row.setPadding(dp(4), dp(4), dp(4), dp(4))
+        val field = LinearLayout(this)
+        field.gravity = Gravity.CENTER_VERTICAL
+        field.background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(40).toFloat(); setStroke(dp(1), Color.parseColor("#1F000000")) }
+        field.elevation = dp(6).toFloat()
+        val plus = TextView(this)
+        plus.text = "+"; plus.textSize = 30f; plus.setTextColor(INK); plus.gravity = Gravity.CENTER
+        plus.setOnClickListener { hideType(); showPlus() }
         val et = EditText(this)
-        et.hint = "Type to ${Ai.NAME}…"
+        et.hint = "Ask ${Ai.NAME}"
         et.setHintTextColor(Color.parseColor("#8A8580"))
         et.setTextColor(INK)
         et.textSize = 16f
         et.background = null
+        et.setPadding(0, 0, dp(12), 0)
         et.setSingleLine(true)
         et.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         et.imeOptions = EditorInfo.IME_ACTION_SEND
         val go = { sendTyped() }
         et.setOnEditorActionListener { _, a, _ -> if (a == EditorInfo.IME_ACTION_SEND) { go(); true } else false }
-        row.addView(et, LinearLayout.LayoutParams(0, dp(48), 1f))
-        row.addView(iconBtn(R.drawable.ov_send, 44, ORANGE) { go() }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(4) })
-        row.addView(iconBtn(R.drawable.ov_close, 44, Color.parseColor("#0A0A0A")) { hideType() }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        field.addView(plus, LinearLayout.LayoutParams(dp(52), dp(52)))
+        field.addView(et, LinearLayout.LayoutParams(0, dp(52), 1f))
+        val mic = iconBtn(R.drawable.ov_mic, 52, LIGHTBTN) { toggleMute() }
+        val x = iconBtn(R.drawable.ov_close, 52, Color.parseColor("#0A0A0A")) { hideType() }
+        val send = iconBtn(R.drawable.ov_send, 52, ORANGE) { go() }
+        send.visibility = View.GONE
+        et.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                val has = !s.isNullOrBlank()
+                send.visibility = if (has) View.VISIBLE else View.GONE
+                x.visibility = if (has) View.GONE else View.VISIBLE
+            }
+        })
+        row.addView(field, LinearLayout.LayoutParams(0, dp(52), 1f))
+        row.addView(mic, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginStart = dp(10) })
+        row.addView(x, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginStart = dp(10) })
+        row.addView(send, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginStart = dp(10) })
         val lp = WindowManager.LayoutParams(screenW - dp(24), -2, type(),
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
             PixelFormat.TRANSLUCENT)
         lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        lp.y = dp(36)
+        lp.y = dp(20)
         lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
         row.setOnTouchListener { _, e -> if (e.action == MotionEvent.ACTION_OUTSIDE) hideType(); false }
         if (!addWin(row, lp)) return
@@ -1159,6 +1188,7 @@ class AskBubbleService : Service() {
         try { live?.stop() } catch (_: Exception) { }
         live = null
         liveRef = null
+        ScreenExplain.onPressed = null
         try { frames?.cancel() } catch (_: Exception) { }
         dropWeb()
         running = false
