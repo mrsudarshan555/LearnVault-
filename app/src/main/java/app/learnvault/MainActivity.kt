@@ -472,6 +472,11 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     @Suppress("DEPRECATION")
+    // every Android permission page this app opens gets the direct page and an on-page guide (PermGuide)
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        super.startActivityForResult(PermGuide.prepare(this, intent), requestCode, options)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (plainOpen(intent)) { redirected = true; openNative(intent); finish(); return }

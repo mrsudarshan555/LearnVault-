@@ -389,6 +389,7 @@ object ScreenExplain {
                     .put(Math.round(w.coerceAtLeast(36f)))
                     .put(Math.round(h.coerceAtLeast(36f))))
                 .put("kind", shapeKind(it.optString("shape", "ring")))
+            if (target.isNotEmpty()) mark.put("hug", true)
             if (label.isNotEmpty()) mark.put("tag", label)
             if (cap.isNotEmpty()) mark.put("caption", cap.take(100))
             val step = JSONObject().put("mark", mark)
@@ -528,6 +529,20 @@ object ScreenExplain {
                 }
                 if (card != null) {
                     val c = withPicture(ctx, JSONObject(card.toString()))
+                    // tie: the screen item this card explains (its words), or {x,y} 0..1 of the screen; the cursor draws an arrow from it to the card first
+                    val tieRaw = c.opt("tie")
+                    val tieStep = step.opt("tie")
+                    val tie = tieRaw ?: tieStep
+                    if (tie is String && tie != "write" && tie.isNotBlank()) {
+                        val r = findBoundsDp(ctx, tie)
+                        if (r != null) c.put("tieRect", JSONArray().put(Math.round(r[0] - r[2] / 2f)).put(Math.round(r[1] - r[3] / 2f)).put(Math.round(r[2])).put(Math.round(r[3])))
+                    } else if (tie is String && tie == "write") c.put("tie", "write")
+                    else if (tie is JSONObject) {
+                        val dm = ctx.resources.displayMetrics
+                        var tx = tie.optDouble("x", -1.0).toFloat(); var ty = tie.optDouble("y", -1.0).toFloat()
+                        if (tx in 0f..1f && ty in 0f..1f) { tx *= dm.widthPixels / dm.density; ty *= dm.heightPixels / dm.density }
+                        if (tx >= 0f && ty >= 0f) c.put("tieRect", JSONArray().put(Math.round(tx - 28)).put(Math.round(ty - 20)).put(56).put(40))
+                    }
                     if (!c.has("kind")) c.put("kind", "text")
                     val o = JSONObject().put("card", c)
                     if (say.isNotEmpty()) o.put("say", say)
@@ -546,6 +561,7 @@ object ScreenExplain {
                             .put(Math.round(rect[1] - rect[3] / 2f))
                             .put(Math.round(rect[2]))
                             .put(Math.round(rect[3])))
+                        m.put("hug", true)
                     } else {
                         var x = m.optDouble("x", -1.0).toFloat()
                         var y = m.optDouble("y", -1.0).toFloat()
@@ -569,7 +585,7 @@ object ScreenExplain {
                     m.put("kind", shapeKind(shape))
                     if (m.optString("tag").isBlank() && m.optString("label").isNotBlank()) m.put("tag", m.optString("label").take(28))
                     val placed = m.optJSONArray("rect")
-                    if (placed == null) missed.put(target.ifEmpty { m.optString("tag") })
+                    if (placed == null && m.optString("on") != "write" && !m.has("row")) missed.put(target.ifEmpty { m.optString("tag") })
                     val o = JSONObject().put("mark", m)
                     if (say.isNotEmpty()) o.put("say", say)
                     normalized.put(o)
@@ -582,7 +598,7 @@ object ScreenExplain {
                 else if (say.isNotEmpty()) { normalized.put(JSONObject().put("caption", say)); narr.put(say) }
             }
             cmd.put("steps", normalized)
-            cmd.put("fast", !hasWrite && !cmd.has("board"))
+            cmd.put("fast", true)   // speed first: a whole board opens in about a second
             cmd.put("settle", false)
             if (!cmd.has("hold")) cmd.put("hold", 90)
         } else if (kind.isNotEmpty()) {

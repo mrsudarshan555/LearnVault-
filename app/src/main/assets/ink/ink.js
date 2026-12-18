@@ -25,7 +25,7 @@
     try { touch(1); } catch (e) {}
     return true;
   }
-  const GLASS = { a: 0.95 }; // how see-through the windows are (lower = more transparent); 0.88 = deep LearnVault black with the page just showing through; change at run time with {op:'glass', a:0.5}
+  const GLASS = { a: 1 }; // how see-through the windows are (lower = more transparent); 0.88 = deep LearnVault black with the page just showing through; change at run time with {op:'glass', a:0.5}
   const ORBR = 33, FR = 104; // orb radius on screen (px), size of the orb's iframe (px)
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -91,7 +91,7 @@
     const x0 = body.x, y0 = body.y, dx = x - x0, dy = y - y0, L = Math.hypot(dx, dy) || 1;
     if (dur >= 0.4 && L > 60) {
       body.dash = now();
-      await tween(clamp(0.3 + L / 1700, 0.32, 0.65) * (dur > 0.95 ? 1.15 : 1), (u) => { const e = dashEase(u); body.x = x0 + dx * e; body.y = y0 + dy * e; body.trail.push({ x: body.x, y: body.y, t: now() }); });
+      await tween(clamp(0.1 + L / 3600, 0.14, 0.3), (u) => { const e = dashEase(u); body.x = x0 + dx * e; body.y = y0 + dy * e; body.trail.push({ x: body.x, y: body.y, t: now() }); });
       body.x = x; body.y = y; return;
     }
     const bend = curve * clamp(L / 260, 0.25, 1.8), cx = (x0 + x) / 2 - (dy / L) * bend, cy = (y0 + y) / 2 + (dx / L) * bend;
@@ -132,10 +132,11 @@
     if (body.k > 0.04) {
       // the cursor, like the reference frames: the small orb inside a ring of four arcs with four ticks, and a white pen pin
       // (a stick with a round head) pointing up-left at the real spot it touches
-      const k = body.k, tx = body.x - PEN[0] * k, ty = body.y - PEN[1] * k, a = body.vis * clamp(k * 1.5, 0, 1), RR = 21 * (0.6 + 0.4 * k), rot = t * 0.9;
+      const k = body.k, tx = body.x - PEN[0] * k, ty = body.y - PEN[1] * k, a = body.vis * clamp(k * 1.5, 0, 1), RR = 21 * (0.6 + 0.4 * k) * (1 + 0.14 * Math.sin(t * 9) + clamp(spd / 2200, 0, 0.3)), rot = t * (0.9 + clamp(spd / 260, 0, 9)), open = 1.0 + 0.4 * Math.sin(t * 6.5);   // alive: it breathes big and small, spins faster the faster it goes
       V.save(); V.globalAlpha = a; V.lineCap = 'round';
-      V.strokeStyle = ia(0.28); V.lineWidth = 5; for (let i = 0; i < 4; i++) { const a0 = rot + i * TAU / 4 + 0.35; V.beginPath(); V.arc(body.x, body.y, RR, a0, a0 + 1.0); V.stroke(); } // soft glow under the arcs
-      V.strokeStyle = MINT; V.lineWidth = 2; for (let i = 0; i < 4; i++) { const a0 = rot + i * TAU / 4 + 0.35; V.beginPath(); V.arc(body.x, body.y, RR, a0, a0 + 1.0); V.stroke(); }
+      { const sw = clamp(spd / 400, 0, 1) * Math.sin(t * 14) * 3; V.translate(sw, -sw * 0.6); }   // a little dance while it travels
+      V.strokeStyle = ia(0.28); V.lineWidth = 5; for (let i = 0; i < 4; i++) { const a0 = rot + i * TAU / 4 + 0.35; V.beginPath(); V.arc(body.x, body.y, RR, a0, a0 + open); V.stroke(); } // soft glow under the arcs
+      V.strokeStyle = MINT; V.lineWidth = 2; for (let i = 0; i < 4; i++) { const a0 = rot + i * TAU / 4 + 0.35; V.beginPath(); V.arc(body.x, body.y, RR, a0, a0 + open); V.stroke(); }
       V.strokeStyle = MINT; V.lineWidth = 1.6; for (let i = 0; i < 4; i++) { if (i === 2) continue; const an = i * TAU / 4 + Math.PI / 4, c = Math.cos(an), sn = Math.sin(an); V.beginPath(); V.moveTo(body.x + c * (RR + 4), body.y + sn * (RR + 4)); V.lineTo(body.x + c * (RR + 10), body.y + sn * (RR + 10)); V.stroke(); } // three ticks (the pen takes the fourth direction)
       const ux = (tx - body.x), uy = (ty - body.y), L = Math.hypot(ux, uy) || 1, sx = body.x + ux / L * (RR - 2), sy = body.y + uy / L * (RR - 2);
       V.strokeStyle = '#ffffff'; V.lineWidth = 2.4; V.beginPath(); V.moveTo(sx, sy); V.lineTo(tx, ty); V.stroke(); // pen stick
@@ -194,7 +195,7 @@
       g.save(); g.shadowColor = 'rgba(120,60,40,0.18)'; g.shadowBlur = 18 * dpr; g.shadowOffsetY = 8 * dpr; g.fillStyle = '#000'; rr(g, 0, 0, w, h, r); g.fill(); g.restore();
       g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; rr(g, 0, 0, w, h, r); g.fill(); g.globalCompositeOperation = 'source-over'; // keep only the soft glow outside
       const a = GLASS.a, f = g.createLinearGradient(0, 0, 0, h);
-      f.addColorStop(0, `rgba(255,253,250,${a})`); f.addColorStop(0.55, `rgba(254,240,231,${a})`); f.addColorStop(1, `rgba(252,226,213,${Math.min(1, a + 0.04)})`); // v4.157: the home-screen widget's cream-peach, not dark
+      f.addColorStop(0, `rgba(255,246,238,${a})`); f.addColorStop(0.55, `rgba(253,228,212,${a})`); f.addColorStop(1, `rgba(250,208,188,${Math.min(1, a + 0.04)})`); // v4.157: the home-screen widget's cream-peach, not dark
       g.fillStyle = f; rr(g, 0, 0, w, h, r); g.fill();
       g.save(); rr(g, 0, 0, w, h, r); g.clip();
       const sh = g.createLinearGradient(0, 0, 0, h * 0.35); sh.addColorStop(0, 'rgba(247,167,155,0.16)'); sh.addColorStop(1, 'rgba(247,167,155,0)');
@@ -309,17 +310,34 @@
       return o;
     })(), anchors: [[-0.7, 0.5, 0.2], [0, 0.75, 0.2], [0.7, 0.3, 0.2]], labels: ['input', 'hidden layer', 'output'] };
     PRESETS.neuralnetwork = PRESETS.neuralnet; PRESETS.gpt = PRESETS.transformer; PRESETS.llm = PRESETS.transformer; PRESETS.attention = PRESETS.transformer; PRESETS.ai = PRESETS.transformer;
+    PRESETS.rocket = { fit: 1.0, parts: [
+      { s: 'cylinder', name: 'body', sc: [0.34, 1.0, 0.34], p: [0, 0, 0], col: 0xe8eef2 }, { s: 'cone', name: 'nose', sc: [0.34, 0.42, 0.34], p: [0, 0.71, 0], col: 0xff6a4a },
+      { s: 'cylinder', name: 'engine', sc: [0.26, 0.16, 0.26], p: [0, -0.58, 0], col: 0x6b7780 }, { s: 'cone', name: 'flame', sc: [0.2, 0.42, 0.2], p: [0, -0.86, 0], rot: [PI, 0, 0], emit: 1, col: 0xffa24a },
+      { s: 'box', name: 'fin', sc: [0.5, 0.26, 0.04], p: [0, -0.42, 0], col: 0xff6a4a }, { s: 'box', name: 'fin', sc: [0.04, 0.26, 0.5], p: [0, -0.42, 0], col: 0xff6a4a },
+      { s: 'sphere', lo: true, sc: 0.1, p: [0, 0.2, 0.17], emit: 0.8, col: 0x7fe9ff },
+    ], anchors: [[0, 0.75, 0.1], [0, 0.1, 0.2], [0, -0.58, 0.2], [0, -0.9, 0.1]], labels: ['nose cone', 'fuel tank', 'engine', 'exhaust'] };
     PRESETS.water = null; // water is a molecule (see MOL)
     PRESETS.dna = PRESETS.helix;
     for (const [name, part] of [['sphere', { s: 'sphere', sc: 0.95 }], ['cylinder', { s: 'cylinder', sc: [0.7, 1.0, 0.7] }], ['torus', { s: 'torus', sc: 1.3 }], ['cone', { s: 'cone', sc: [0.8, 1.0, 0.8] }], ['pyramid', { s: 'pyramid', sc: [0.9, 0.9, 0.9] }], ['prism', { s: 'prism', sc: [0.85, 0.95, 0.85] }]])
       PRESETS[name] = { fit: 0.8, parts: [{ col: 0x4fdc8c, spin: { y: 0.6 }, rot: [0.35, 0, 0], ...part }], anchors: [[0, 0.4, 0.3]], labels: [name] };
+    // zoom (1..4), focus (a part name or label) and flow (air / liquid streaming past) work on ready-made and built models
     function resolve(spec) {
+      const m = shape(spec), z = clamp(+spec.zoom || 1, 1, 4), f = String(spec.focus ?? '').toLowerCase().trim();
+      const way = spec.flow ? (['up', 'down', 'left', 'right'].includes(String(spec.flow)) ? String(spec.flow) : 'down') : '';
+      let at = null;
+      if (f) {
+        const part = m.parts.find((q) => q.name && q.name.includes(f)), i = (m.labels ?? []).findIndex((l) => String(l).toLowerCase().includes(f));
+        at = part ? part.p : i >= 0 ? m.anchors[i] : null;
+      }
+      return { ...m, zoom: z, focus: at, flow: way };
+    }
+    function shape(spec) {
       const name = String(spec.model ?? '').toLowerCase().replace(/[^a-z]/g, ''), p = PRESETS[name]; // a name we cannot build never turns into some other object (card() writes it as text instead)
       if (p) return { ...p, labels: p.labels };
       const n = (v, d) => (Number.isFinite(+v) && v !== '' && v != null ? +v : d);
       const raw = spec.parts.filter((q) => q && typeof q === 'object').slice(0, 60).map((q) => {
         const s = String(q.s ?? q.shape ?? 'box').toLowerCase();
-        return { s: ['sphere', 'box', 'cylinder', 'cone', 'torus', 'pyramid', 'prism'].includes(s) ? s : 'box',
+        return { name: String(q.name ?? q.label ?? '').toLowerCase(), s: ['sphere', 'box', 'cylinder', 'cone', 'torus', 'pyramid', 'prism'].includes(s) ? s : 'box',
           p: Array.isArray(q.p) ? q.p.map((v) => n(v, 0)) : [n(q.x, 0), n(q.y, 0), n(q.z, 0)],
           sc: q.sc ?? [n(q.w, 0.3), n(q.h, 0.3), n(q.d, n(q.w, 0.3))],
           rot: q.rot ?? [n(q.rx, 0) * Math.PI / 180, n(q.ry, 0) * Math.PI / 180, n(q.rz, 0) * Math.PI / 180],
@@ -363,11 +381,30 @@
       });
       const cam = new TH.PerspectiveCamera(30, VW / VH, 0.1, 40); cam.position.z = ((m.fit || 0.9) * 1.12) / Math.tan((15 * PI) / 180);
       const qa = new TH.Quaternion(), qb = new TH.Quaternion(), qc = new TH.Quaternion(), v = new TH.Vector3(), eu = new TH.Euler(), AX = new TH.Vector3(1, 0, 0), AY = new TH.Vector3(0, 1, 0), AZ = new TH.Vector3(0, 0, 1);
+      const drops = [];
+      if (m.flow) {
+        const geo = geos.drop || (geos.drop = new TH.SphereGeometry(0.5, 8, 6)), dm = new TH.MeshBasicMaterial({ color: 0x9fe8ff }), stream = new TH.Group();
+        mats.push(dm);
+        stream.rotation.z = { down: 0, up: PI, left: -PI / 2, right: PI / 2 }[m.flow]; tilt.add(stream);
+        for (let i = 0; i < 90; i++) { const d = new TH.Mesh(geo, dm); d.scale.set(0.025, 0.1, 0.025); stream.add(d); drops.push({ d, a: i * 2.4, u: (i * 0.618) % 1, r: 0.42 + (i % 3) * 0.09 }); }
+      }
+      const z0 = cam.position.z, look = new TH.Vector3(), goal = new TH.Vector3();
+      let born = null;
       const update = (t) => {
-        spin.rotation.y = t * 0.55; sub.rotation.y = m.spinAll ? t * m.spinAll : 0;
+        if (born === null) born = t;
+        const k = clamp((t - born) / 1.6, 0, 1), e = k * k * (3 - 2 * k), close = m.zoom > 1;
+        // streams open out as they pass the body, like air going round it
+        for (const q of drops) { const u = (q.u + t * 0.6) % 1, y = 1.2 - u * 2.4, r = q.r * (1 + 0.45 * Math.exp(-y * y * 4)); q.d.position.set(Math.cos(q.a) * r, y, Math.sin(q.a) * r); }
+        spin.rotation.y = close ? Math.sin(t * 0.4) * 0.5 : t * 0.55; sub.rotation.y = m.spinAll ? t * m.spinAll : 0;
         for (const { p, mesh, q0 } of items) {
           if (p.spin) { qa.setFromAxisAngle(AY, (p.spin.y || 0) * t); qb.setFromAxisAngle(AX, (p.spin.x || 0) * t); qc.setFromAxisAngle(AZ, (p.spin.z || 0) * t); mesh.quaternion.copy(qa).multiply(qb).multiply(qc).multiply(q0); }
           if (p.orbit) { const o = p.orbit, a = (o.ph || 0) + t * o.speed; v.set(Math.cos(a) * o.r, 0, Math.sin(a) * o.r).applyEuler(eu.set(o.tilt?.[0] ?? 0, o.tilt?.[1] ?? 0, o.tilt?.[2] ?? 0, 'YZX')); mesh.position.copy(v); }
+        }
+        if (close) {
+          goal.set(0, 0, 0);
+          if (m.focus) { spin.updateWorldMatrix(true, false); goal.set(m.focus[0], m.focus[1], m.focus[2]).applyMatrix4(spin.matrixWorld); }
+          look.copy(goal).multiplyScalar(e);
+          cam.position.set(look.x, look.y, z0 / (1 + (m.zoom - 1) * e)); cam.lookAt(look);
         }
       };
       const anchors = () => (m.anchors || []).map((a) => { v.set(a[0], a[1], a[2]).applyMatrix4(spin.matrixWorld); const z = v.z; v.project(cam); return { x: (v.x * 0.5 + 0.5) * VW, y: (-v.y * 0.5 + 0.5) * VH, z }; });
@@ -375,10 +412,10 @@
       return { scene, cam, update, anchors, dispose };
     }
     // Render the scene and copy it to the overlay at (x, y); returns where each anchor fell, in px inside the picture.
-    function draw(obj, t, x, y) {
+    function draw(obj, t, x, y, w = VW, h = VH) {
       obj.update(t); R.render(obj.scene, obj.cam);
-      V.drawImage(R.domElement, x, y, VW, VH);
-      return obj.anchors();
+      V.drawImage(R.domElement, x, y, w, h);
+      return obj.anchors().map((a) => ({ x: a.x * w / VW, y: a.y * h / VH, z: a.z }));
     }
     function fallback(x, y) { const g = V.createRadialGradient(x + VW / 2 - 14, y + VH / 2 - 16, 4, x + VW / 2, y + VH / 2, 48); g.addColorStop(0, '#ffd9c0'); g.addColorStop(0.5, '#3ddc84'); g.addColorStop(1, '#3a1d0a'); V.fillStyle = g; V.beginPath(); V.arc(x + VW / 2, y + VH / 2, 46, 0, TAU); V.fill(); return []; }
     const has = (name) => !!PRESETS[String(name ?? '').toLowerCase().replace(/[^a-z]/g, '')];
@@ -425,7 +462,7 @@
     if (kind === 'geometry') { gm = GEO.build(spec); if (!gm) { kind = 'text'; spec = { ...spec, lines: ["I can't draw that shape: " + String(spec.shape ?? '')] }; } }
     const w = Math.min(S.W - 20, spec.w ?? 320), bodyW = w - 32, f = `500 13.5px ${SANS}`, lh = 19;
     const head = spec.title ? 36 : 12;
-    const c = { id: ++cardId, kind, w, f, lh, head, title: String(spec.title ?? ''), label: spec.label ?? (mol ? 'molecule' : kind === 'text' ? 'answer' : kind), t0: now(), cps: Math.max(spec.cps ?? 34, quick ? 68 : 34), typeAt: null, flat: [], follow: false, moved: false };
+    const c = { id: ++cardId, kind, w, f, lh, head, title: String(spec.title ?? ''), label: spec.label ?? (mol ? 'molecule' : kind === 'text' ? 'answer' : kind), t0: now(), cps: Math.max(spec.cps ?? 34, quick ? 300 : 34), typeAt: null, flat: [], follow: false, moved: false };
     let hold = 0;
     if (kind === 'text') {
       const lines = (spec.lines ?? []).map((s) => wrap('• ' + s, bodyW, f));
@@ -441,9 +478,11 @@
     } else if (kind === 'model') {
       const m = mol || T3.resolve(spec), labels = (spec.labels ?? m.labels ?? []).slice(0, 4).map(String);
       const note = spec.note ? wrap(String(spec.note), bodyW, f) : [];
-      const mx = labels.length ? 12 : Math.round((w - T3.VW) / 2);
-      Object.assign(c, { model: m, labels, mv: [mx, 22 + head + 2, T3.VW, T3.VH], note });
-      c.h = 22 + head + 2 + T3.VH + (note.length ? 8 + note.length * lh : 0) + 14;
+      const big = m.zoom > 1 || !!m.flow;   // a close-up or a flow gets a large view; the note carries the words
+      const vw = big ? w - 24 : T3.VW, vh = Math.round(vw * T3.VH / T3.VW);
+      const mx = big || !labels.length ? Math.round((w - vw) / 2) : 12;
+      Object.assign(c, { model: m, labels, mv: [mx, 22 + head + 2, vw, vh], note });
+      c.h = 22 + head + 2 + vh + (note.length ? 8 + note.length * lh : 0) + 14;
       c.total = c.title.length + 1 + note.reduce((s, r) => s + r.length + 1, 0); hold = c.title.length / c.cps + 2.4 + (note.length ? note.join('').length / c.cps : 0);
       await T3.load(); c.obj = T3.build(m);
     } else if (kind === 'graph') {
@@ -504,7 +543,7 @@
       c.fl = (spec.nodes ?? spec.items ?? []).slice(0, 6).map((s) => { const rows = wrap(String(s?.text ?? s), bodyW - 24, f).slice(0, 2), rh = 16 + rows.length * 17, o = { rows, y: yy, rh }; yy += rh + 18; return o; });
       c.h = yy - 4; c.total = c.title.length + 1; hold = c.title.length / c.cps + 0.3 + c.fl.length * 0.5;
     } else if (kind === 'map') {
-      const mh = 150, note = wrap(mp.rows.concat(spec.note ? [String(spec.note)] : []).join('\n'), bodyW, f);
+      const mh = mp.india ? 290 : 150, note = wrap(mp.rows.concat(spec.note ? [String(spec.note)] : []).join('\n'), bodyW, f);
       Object.assign(c, { mp, mv: [16, 22 + head + 4, bodyW, mh], note });
       c.h = 22 + head + 4 + mh + 8 + note.length * lh + 12;
       c.total = c.title.length + 1; hold = c.title.length / c.cps + 1.2 + mp.pins.length * 0.6 + (mp.pins.length > 1 ? 1.6 : 0.6) + note.join('').length / c.cps;
@@ -524,10 +563,13 @@
     while (spec.x == null && (pos[2] > 0.1 * w * c.h || pos[4] > 0) && guard++ < 4) { const old = live().sort((a, b) => a.t0 - b.t0)[0]; if (!old) break; old.closing = now(); pos = place(w, c.h, spec.prefY); }
     const [x, y] = spec.x != null ? [spec.x, spec.y] : pos;
     Object.assign(c, { x, y, caret: [Math.max(20, x - 4), y + 40] });
+    // before the window opens, the cursor draws an arrow from what it explains (a spot on the screen, or its own handwriting) to the window, like the Roamies GIF
+    if (!S.tied) { const T0 = Array.isArray(spec.tieRect) && spec.tieRect.length === 4 ? spec.tieRect : spec.tie === 'write' ? lastWriteRect() : null, me0 = run, T = T0;
+      if (T && T[2] > 2 && T[3] > 2) { S.tied = true; if (c.x < 48 && 48 + c.w <= S.W - 4) c.x = 48; try { await tieArrow(T, [c.x, y, c.w, c.h]); } catch (e) {} if (me0 !== run) return false; } }
     c.t0 = now(); S.cards.push(c); S.gen++; touch(2);
     const rides = spec.follow !== false && kind === 'text';
-    if (spec.follow !== false) { await startMorph(1, quick ? 0.35 : 0.7); flyTo(Math.max(20, x - 4), y + 44, { dur: quick ? 0.45 : 0.9, curve: 50 }); }
-    await sleep(quick ? 120 : 600);
+    if (spec.follow !== false) { await startMorph(1, quick ? 0.12 : 0.7); flyTo(Math.max(20, x - 4), y + 44, { dur: quick ? 0.25 : 0.9, curve: 50 }); }
+    await sleep(quick ? 30 : 600);
     c.typeAt = now(); c.contentAt = c.typeAt + c.title.length / c.cps + 0.15; c.follow = rides;
     // the cursor draws tables and flows: it goes to each row or box just as that one appears
     const parts = c.tr ?? c.fl ?? c.tn ?? c.mm;
@@ -589,9 +631,9 @@
   function drawModelBody(c, t, k) {
     const [mx, my, mw, mh] = c.mv, X = c.x + mx, Y = c.y + my, reveal = easeOut(clamp(k / 0.6, 0, 1));
     V.save(); V.globalAlpha *= reveal;
-    { const bg = V.createLinearGradient(0, Y, 0, Y + mh); bg.addColorStop(0, '#2B1716'); bg.addColorStop(1, '#150C0E'); V.fillStyle = bg; rr(V, X - 2, Y - 2, mw + 4, mh + 4, 14); V.fill(); // v4.157: a dark "space" panel so the 3D model pops on the light window, like the GIF's model window
+    { const bg = V.createLinearGradient(0, Y, 0, Y + mh); bg.addColorStop(0, '#12304a'); bg.addColorStop(1, '#060f1c'); V.fillStyle = bg; rr(V, X - 2, Y - 2, mw + 4, mh + 4, 14); V.fill(); // v4.157: a dark "space" panel so the 3D model pops on the light window, like the GIF's model window
       V.strokeStyle = ia(0.55); V.lineWidth = 1; rr(V, X - 1.5, Y - 1.5, mw + 3, mh + 3, 14); V.stroke(); }
-    const an = c.obj ? T3.draw(c.obj, t, X, Y) : T3.fallback(X, Y);
+    const an = c.obj ? T3.draw(c.obj, t, X, Y, mw, mh) : T3.fallback(X, Y);
     V.restore();
     // labels beside the model, each tied to its part by a thin leader
     const lx = X + mw + 12, colW = c.x + c.w - 12 - lx;
@@ -618,7 +660,7 @@
     km(a, b) { const R = 6371, rad = Math.PI / 180, dl = (b[0] - a[0]) * rad, dn = (b[1] - a[1]) * rad, h = Math.sin(dl / 2) ** 2 + Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin(dn / 2) ** 2; return 2 * R * Math.asin(Math.min(1, Math.sqrt(h))); },
     build(spec) {
       const list = Array.isArray(spec.places) ? spec.places : [spec.places];
-      const pins = list.slice(0, 5).map((p) => {
+      const pins = list.slice(0, 12).map((p) => {
         if (typeof p === 'string') { const k = p.toLowerCase().replace(/[^a-z ]/g, '').trim(); return CITIES[k] ? { name: p.slice(0, 22), ll: CITIES[k] } : null; }
         if (!p || typeof p !== 'object') return null;
         const lat = parseFloat(p.lat), lon = parseFloat(p.lon ?? p.lng), nm = String(p.name ?? '').slice(0, 22), k = nm.toLowerCase().replace(/[^a-z ]/g, '').trim();
@@ -630,7 +672,7 @@
       let total = 0;
       if (route) { for (let i = 1; i < pins.length; i++) { const d = MAPS.km(pins[i - 1].ll, pins[i].ll); total += d; pins[i].leg = d; rows.push(`${pins[i - 1].name || 'A'} → ${pins[i].name || 'B'}: ${Math.round(d).toLocaleString('en-US')} km`); } if (pins.length > 2) rows.push(`Total: ${Math.round(total).toLocaleString('en-US')} km`); }
       else if (pins.length === 1) rows.push(`${pins[0].name || 'Here'}: ${Math.abs(pins[0].ll[0]).toFixed(2)}°${pins[0].ll[0] >= 0 ? 'N' : 'S'}, ${Math.abs(pins[0].ll[1]).toFixed(2)}°${pins[0].ll[1] >= 0 ? 'E' : 'W'}`);
-      return { pins, route, rows, total };
+      return { pins, route, rows, total, india: String(spec.region ?? '').toLowerCase().includes('india') || String(spec.title ?? '').toLowerCase().includes('india') || pins.every((q) => q.ll[0] > 6 && q.ll[0] < 37 && q.ll[1] > 68 && q.ll[1] < 98) };
     },
   };
   function drawMapBody(c, t, k) {
@@ -640,14 +682,19 @@
     V.save(); rr(V, X, Y, mw, mh, 12); V.clip();
     // fit the pins: equirectangular, uniform scale, at least 6 degrees wide so one city is not a blur
     const lats = pins.map((p) => p.ll[0]), lons = pins.map((p) => p.ll[1]), la0 = Math.min(...lats), la1 = Math.max(...lats), lo0 = Math.min(...lons), lo1 = Math.max(...lons);
-    const mid = [(la0 + la1) / 2, (lo0 + lo1) / 2], cs = Math.max(0.2, Math.cos(mid[0] * Math.PI / 180));
-    const spanLa = Math.max(6, (la1 - la0) * 1.5), spanLo = Math.max(6, (lo1 - lo0) * 1.5), sc = Math.min(mw / (spanLo * cs), mh / spanLa);
+    const mid = c.mp.india ? [22, 82.5] : [(la0 + la1) / 2, (lo0 + lo1) / 2], cs = Math.max(0.2, Math.cos(mid[0] * Math.PI / 180));
+    const ind = c.mp.india, spanLa = Math.max(ind ? 29 : 6, (la1 - la0) * 1.5), spanLo = Math.max(ind ? 29 : 6, (lo1 - lo0) * 1.5), sc = Math.min(mw / (spanLo * cs), mh / spanLa);
     const P = (ll) => [X + mw / 2 + (ll[1] - mid[1]) * cs * sc, Y + mh / 2 - (ll[0] - mid[0]) * sc];
     // graticule
     const span = Math.max(mw / (cs * sc), mh / sc), step = [1, 2, 5, 10, 20, 30].find((q) => span / q <= 8) ?? 30;
     V.lineWidth = 1; V.font = `600 8.5px ${SANS}`; V.fillStyle = 'rgba(159,207,181,0.55)'; V.textAlign = 'left'; V.textBaseline = 'alphabetic';
     for (let lo = Math.ceil((mid[1] - mw / (2 * cs * sc)) / step) * step; lo <= mid[1] + mw / (2 * cs * sc); lo += step) { const x = P([mid[0], lo])[0]; V.strokeStyle = 'rgba(247,167,155,0.10)'; V.beginPath(); V.moveTo(x, Y); V.lineTo(x, Y + mh); V.stroke(); V.fillText(Math.abs(lo) + '°' + (lo >= 0 ? 'E' : 'W'), x + 2, Y + mh - 3); }
     for (let la = Math.ceil((mid[0] - mh / (2 * sc)) / step) * step; la <= mid[0] + mh / (2 * sc); la += step) { const y = P([la, mid[1]])[1]; V.strokeStyle = 'rgba(247,167,155,0.10)'; V.beginPath(); V.moveTo(X, y); V.lineTo(X + mw, y); V.stroke(); V.fillText(Math.abs(la) + '°' + (la >= 0 ? 'N' : 'S'), X + 3, y - 2); }
+    if (c.mp.india) { // India's outline (coarse), drawn before the pins
+      const IN = [[34.5,74],[35.5,77],[35.7,78.5],[34.5,78.8],[32.5,79.5],[30.8,79.2],[30.2,81],[28.7,80.5],[28,84],[27.3,88],[28,88.8],[27.2,89],[26.8,92],[28,93],[29.3,95],[28,97.2],[26.7,96.2],[25.5,95],[24,94.2],[23,93.4],[22,92.7],[23.2,91.5],[24.5,91.5],[25.2,90],[26.2,89.8],[26.5,89],[25.5,88.2],[24.8,88.5],[23.5,89],[22,89],[21.7,88.5],[20.3,86.8],[19,84.8],[17,82.3],[15.8,80.5],[13.5,80.3],[11.5,79.8],[10,79.8],[8.1,77.5],[8.4,76.9],[10.5,75.9],[12.9,74.8],[15.4,73.8],[17.5,73.2],[20,72.8],[21,72.6],[22.3,72.5],[21.5,70],[20.8,70.8],[22.5,69.2],[23.3,68.3],[24.4,68.8],[24.7,71.2],[26,70.2],[27.8,70],[29.5,71.8],[30.9,74.6],[32,74.5],[33,74.2]];
+      V.beginPath(); IN.forEach((q, i) => { const [x, y] = P(q); i ? V.lineTo(x, y) : V.moveTo(x, y); }); V.closePath();
+      V.fillStyle = 'rgba(80,200,150,0.16)'; V.fill(); V.strokeStyle = 'rgba(140,235,200,0.85)'; V.lineWidth = 1.6; V.lineJoin = 'round'; V.stroke();
+    }
     // route, drawn from pin to pin
     const xy = pins.map((p) => P(p.ll));
     if (c.mp.route) {
@@ -1066,6 +1113,16 @@
     for (let i = 0; i <= n; i++) { const u = i / n, a = a0 + sweep * u, k = 1 + u * 0.07 + Math.sin(u * 9) * 0.015; out.push([cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k]); }
     return out;
   }
+  function ringPts([x, y, w, h]) {
+    const p = 5, X = x - p, Y = y - p, W = w + 2 * p, H = h + 2 * p, r = Math.min(15, H / 2, W / 2), out = [];
+    const arc = (cx, cy, a0, a1) => { for (let i = 0; i <= 5; i++) { const a = a0 + (a1 - a0) * i / 5; out.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); } };
+    const line = (x1, y1, x2, y2) => { const n = Math.max(2, Math.round(Math.hypot(x2 - x1, y2 - y1) / 14)); for (let i = 1; i < n; i++) out.push([x1 + (x2 - x1) * i / n + rnd(-0.4, 0.4), y1 + (y2 - y1) * i / n + rnd(-0.4, 0.4)]); };
+    out.push([X + W / 2, Y + H]);                        // start at the bottom middle, go round clockwise (as the cursor does in the GIF)
+    line(X + W / 2, Y + H, X + r, Y + H); arc(X + r, Y + H - r, Math.PI / 2, Math.PI); line(X, Y + H - r, X, Y + r);
+    arc(X + r, Y + r, Math.PI, Math.PI * 1.5); line(X + r, Y, X + W - r, Y); arc(X + W - r, Y + r, Math.PI * 1.5, Math.PI * 2);
+    line(X + W, Y + r, X + W, Y + H - r); arc(X + W - r, Y + H - r, 0, Math.PI / 2); line(X + W - r, Y + H, X + W / 2 - 10, Y + H);
+    return out;
+  }
   function boxPts([x, y, w, h]) {
     const p = 5, q = [[x - p, y - p], [x + w + p, y - p + rnd(-1, 1)], [x + w + p, y + h + p], [x - p, y + h + p + rnd(-1, 1)], [x - p + rnd(-0.5, 2), y - p + 2]], out = [];
     for (let i = 0; i < 4; i++) { const seg = handLine(q[i], q[i + 1], { amp: 0.8, bow: rnd(-0.012, 0.012) }); out.push(...(i ? seg.slice(1) : seg)); }
@@ -1076,6 +1133,23 @@
     const cx = x + w / 2, cy = y + h / 2, s = clamp(Math.min(w, h), 28, 64);
     const a = [cx - s * 0.42, cy + s * 0.02], b = [cx - s * 0.12, cy + s * 0.34], c = [cx + s * 0.46, cy - s * 0.36];
     return [...handLine(a, b, { amp: 0.6, bow: 0.01 }), ...handLine(b, c, { amp: 0.6, bow: -0.01 }).slice(1)];
+  }
+  function lastWriteRect() { const wr = S.writes.filter((q) => !q.closing && !q.dead), k = wr[wr.length - 1]; return k ? [k.x, k.y, k.sp.w, k.rows.length * k.lh] : null; }
+  // A curved hand-drawn arrow from rect T to rect C: the cursor flies to T's edge, draws the line, then the head.
+  async function tieArrow(T, C) {
+    // the GIF's arrow: small, always on the LEFT of the card, outside it, pointing at its left edge
+    const b = [C[0] - 6, C[1] + 38], a = [b[0] - 38, b[1] + 12];
+    if (a[0] < 4) return;   // no room on the left: no arrow, never one inside the card
+    const bend = -0.35, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, c = [mx - (b[1] - a[1]) * bend, my + (b[0] - a[0]) * bend];
+    const pts = Array.from({ length: 34 }, (_, i) => { const t = i / 33, j = (i % 5 ? 0 : (Math.random() - 0.5) * 1.2); return [(1 - t) ** 2 * a[0] + 2 * (1 - t) * t * c[0] + t * t * b[0] + j, (1 - t) ** 2 * a[1] + 2 * (1 - t) * t * c[1] + t * t * b[1] + j]; });
+    const end = pts[33], prev = pts[27], ang = Math.atan2(end[1] - prev[1], end[0] - prev[0]), hl = 10, sp = 2.6;
+    const h1 = [end[0] + Math.cos(ang + sp) * hl, end[1] + Math.sin(ang + sp) * hl], h2 = [end[0] + Math.cos(ang - sp) * hl, end[1] + Math.sin(ang - sp) * hl];
+    const all = [...pts, h1, end, h2], xs = all.map((q) => q[0]), ys = all.map((q) => q[1]), x0 = Math.min(...xs), y0 = Math.min(...ys);
+    const m = { id: ++markId, kind: 'arrow', pts: all, p: 0, box: [x0, y0, Math.max(...xs) - x0, Math.max(...ys) - y0], closing: null, tag: null };
+    await ensureBody(a[0], a[1]);
+    S.marks.push(m); S.gen++;
+    await flyTo(a[0] + PEN[0], a[1] + PEN[1], { dur: 0.12, curve: 18 });
+    await tween(0.18, (u) => { m.p = ease(u); const tp = tipOf(m); body.x = tp[0] + PEN[0]; body.y = tp[1] + PEN[1]; });
   }
   function arrowPts([x, y, w, h]) {
     const tip = [x + w + 4, y + h * 0.5 + 4], L = 74, tail = [tip[0] + L * 0.62, tip[1] + L * 0.78], ang = Math.atan2(tip[1] - tail[1], tip[0] - tail[0]), hl = 15;
@@ -1154,13 +1228,19 @@
       const w = Math.max(36, +spec.w || 56), h = Math.max(36, +spec.h || 56);
       rects = [[x - w / 2, y - h / 2, w, h]];
     }
+    if (!rects.length && (spec.on === 'write' || spec.row != null)) { // a mark on the handwriting the cursor just wrote: row 0 is its first line, -1 or no row is the last one
+      const wr = S.writes.filter((q) => !q.closing && !q.dead), k = wr[wr.length - 1];
+      if (k) { // row counts the lines the AI wrote (a long line that wrapped is still one row)
+        const li = clamp(spec.row == null || +spec.row < 0 ? k.lmap.length - 1 : Math.floor(+spec.row), 0, k.lmap.length - 1), [r0, r1] = k.lmap[li] || [0, 0], pad = 6;
+        rects = [[k.x - pad, k.y + r0 * k.lh + k.lh * 0.08, Math.max(...k.rw.slice(r0, r1 + 1)) + pad * 2, (r1 - r0 + 1) * k.lh * 0.9]]; }
+    }
     if (!rects.length) { emit('mark_missing', { text: String(spec.text ?? '') }); return false; }
     makeRoomForMarks(rects.slice(0, 6));
     await ensureBody(rects[0][0], rects[0][1]);
     const kind = ['underline', 'circle', 'box', 'tick', 'arrow', 'cross', 'highlight'].includes(spec.kind) ? spec.kind : (['box', 'underline', 'tick', 'arrow', 'cross', 'highlight'].includes(spec.shape) ? spec.shape : 'circle'), me = run;
     let first = true, last = null;
     for (const r of rects.slice(0, 6)) {
-      const pts = kind === 'circle' ? loopPts(r) : kind === 'box' ? boxPts(r) : kind === 'tick' ? tickPts(r) : kind === 'arrow' ? arrowPts(r) : kind === 'cross' ? crossPts(r) : kind === 'highlight' ? highlightPts(r) : underlinePts(r);
+      const pts = spec.hug && (kind === 'circle' || kind === 'box') ? ringPts(r) : kind === 'circle' ? loopPts(r) : kind === 'box' ? boxPts(r) : kind === 'tick' ? tickPts(r) : kind === 'arrow' ? arrowPts(r) : kind === 'cross' ? crossPts(r) : kind === 'highlight' ? highlightPts(r) : underlinePts(r);
       const m = { id: ++markId, kind, pts, p: 0, box: r, closing: null, tag: null };
       S.marks.push(m); last = m; S.gen++;
       await flyTo(pts[0][0] + PEN[0], pts[0][1] + PEN[1], { dur: S.fast ? (first ? 0.18 : 0.09) : (first ? 0.26 : 0.14), curve: 18 });
@@ -1290,9 +1370,9 @@
     const x0 = unit(spec.x, S.W) ?? S.W * 0.07, maxW = Math.max(160, S.W - x0 - S.W * 0.06);
     const topY = S.ins.top + S.H * (S.board.on ? 0.1 : 0.08), botY = S.H - S.ins.bottom - 64;
     // shrink the chalk until the whole block fits one page
-    let f2, rows, widest, sp;
+    let f2, rows, widest, sp, lmap = [];
     for (;;) {
-      f2 = CHALK_FONT(size); const all = []; for (const l of lines) for (const r of wrap(l, maxW, f2)) all.push(r);
+      f2 = CHALK_FONT(size); const all = []; lmap = []; for (const l of lines) { const s0 = all.length; for (const r of wrap(l, maxW, f2)) all.push(r); lmap.push([s0, all.length - 1]); }
       rows = all.slice(0, 14); widest = 10; meas.font = f2; for (const r of rows) widest = Math.max(widest, meas.measureText(r).width);
       sp = chalkSprite(rows, size, color, widest);
       if (rows.length * sp.lh <= botY - topY || size <= 16) break;
@@ -1302,14 +1382,14 @@
     let y0 = unit(spec.y, S.H) ?? (S.wr ? S.wr.y : S.ins.top + S.H * (S.board.on ? 0.12 : 0.2));
     // page full: wipe the earlier lines and start again from the top, like turning a board
     if (y0 + h > botY) { for (const q of S.writes) q.closing = q.closing ?? now(); y0 = Math.max(topY, Math.min(y0, botY - h)); if (S.wr) y0 = topY; }
-    const k = { id: ++markId, sp, rows: rows.map((r) => ({ n: Math.max(1, r.length) })), total: rows.reduce((a, r) => a + Math.max(1, r.length), 0), x: x0, y: y0, p: 0, closing: null, dead: false };
+    const rw = rows.map((r) => { meas.font = f2; return meas.measureText(r).width; }), k = { id: ++markId, sp, rw, lmap, lh: sp.lh, rows: rows.map((r) => ({ n: Math.max(1, r.length) })), total: rows.reduce((a, r) => a + Math.max(1, r.length), 0), x: x0, y: y0, p: 0, closing: null, dead: false };
     S.writes.push(k); S.wr = { y: y0 + rows.length * sp.lh + size * 0.5 }; S.gen++;
     // a card already standing where the chalk is going makes way for it
     for (const c of live()) if (c.x < x0 + sp.w && c.x + c.w > x0 && c.y < y0 + rows.length * sp.lh && c.y + c.h > y0) c.closing = now();
     const rowTipY = (i) => k.y + i * sp.lh + sp.lh * 0.62;
     await ensureBody(k.x, k.y); if (me !== run) return false;
-    await flyTo(k.x + PEN[0], rowTipY(0) + PEN[1], { dur: S.fast ? 0.16 : 0.26, curve: 18 }); if (me !== run) return false;
-    const per = clamp(k.total * (S.fast ? 0.014 : 0.024), 0.3, 6) / k.total;
+    await flyTo(k.x + PEN[0], rowTipY(0) + PEN[1], { dur: 0.12, curve: 18 }); if (me !== run) return false;
+    const per = clamp(k.total * (S.fast ? 0.006 : 0.012), 0.2, S.fast ? 1.5 : 2.5) / k.total;
     let done = 0;
     for (let ri = 0; ri < k.rows.length; ri++) {
       const n = k.rows[ri].n;
@@ -1402,7 +1482,7 @@
   async function explain(c) {
     const me = ++run, alive = () => me === run;
     S.vx = { vbase: null, said: 0 };
-    S.fast = c.fast === true;
+    S.fast = c.fast === true; S.tied = false;   // one arrow per answer: on the most important card only
     if (c.color) setInk(c.color);
     if (c.board === false || c.board === 'off') setBoard(false); else if (c.board) setBoard(true, c.board);
     const keep = c.append === true && body.vis > 0.5;     // v4.148: go on writing on the same board, under what is already there
@@ -1415,7 +1495,7 @@
     }
     if (c.question) { await sleep(S.fast ? 80 : 150); if (!alive()) return; await ask(String(c.question)); if (!alive()) return; await sleep(S.fast ? 60 : 120); await endAsk(); }
     if (!alive()) return;
-    startMorph(1);
+    startMorph(1, 0.15);
     if (c.caption) caption(String(c.caption));
     await sleep(c.question ? (S.fast ? 140 : 260) : (S.fast ? 50 : 100)); if (!alive()) return;
     // steps play in order: {card:{kind:'text'|'model'|'timeline',…}} · {mark:{rect|rects,kind,tag}} · {caption} · {wait}
@@ -1435,8 +1515,7 @@
       if (sayT) {
         const est = Math.min(7000, 600 + sayT.split(/\s+/).length * 330), left = est - (performance.now() - t0);
         S.vx.said += sayT.length + 1;
-        const byVoice = await untilSaid(S.vx.said, est * 2 + 1500, alive);
-        if (!byVoice && left > 0) await sleep(left);
+        if (left > 0) await sleep(Math.min(left * 0.2, 300));   // speed first: the drawing never waits for the voice to finish
       }
       await sleep(S.fast ? 35 : 60);
     }

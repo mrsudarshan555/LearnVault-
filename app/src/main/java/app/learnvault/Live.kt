@@ -198,7 +198,8 @@ class LiveSession(
         //   1 = the flat layout from the gemini-3.8-live guide (responseModalities straight under setup)
         //   2 = the smallest possible setup (no transcription, no tools): proves the connection itself works
         // Phase 2: start with the layout that worked last time (it was always layout 0 before), then try the others.
-        val layout = (sp.getInt(PREF_LAYOUT, 0) + silentTries) % 3
+        // layout 2 has no tools (no drawing, no alarms): it is only a connection test, so never start from it
+        val layout = (sp.getInt(PREF_LAYOUT, 0).let { if (it == 2) 0 else it } + silentTries) % 3
         usedLayout = layout
         val modal = JSONArray().put("AUDIO")
         val setup = JSONObject()
@@ -298,7 +299,7 @@ class LiveSession(
                     val ms = System.currentTimeMillis() - tStart
                     try {
                         val old = (sp.getString(PREF_TIMES, "") ?: "").split(",").filter { it.isNotBlank() }
-                        sp.edit().putInt(PREF_LAYOUT, usedLayout)
+                        sp.edit().putInt(PREF_LAYOUT, if (usedLayout == 2) 0 else usedLayout)
                             .putString(PREF_TIMES, (old + ms.toString()).takeLast(10).joinToString(","))
                             .apply()
                     } catch (e: Exception) { }

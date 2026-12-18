@@ -64,6 +64,19 @@ class AskBubbleService : Service() {
         @Volatile var liveRef: LiveSession? = null
         /** The running service, so the app page can type to it or switch the camera / screen share on. */
         @Volatile var inst: AskBubbleService? = null
+        /** True once this talk has opened the screen-share popup (the gate in P8Tools asks once, then lets drawing through). */
+        @Volatile var shareAsked = false
+        /** True once the AI was told to ask the learner for permission to see the screen (it asks once per talk). */
+        @Volatile var consentAsked = false
+        fun isSharing(): Boolean = inst?.screenFeed != null
+        /** For the start_screen_share tool: opens Android's own permission popup. Nothing is seen until the learner allows it. */
+        fun askScreenShare(): org.json.JSONObject {
+            val s = inst ?: return org.json.JSONObject().put("ok", false).put("error", "Screen share works from the floating orb. Ask the learner to tap plus, then Share screen.")
+            if (s.screenFeed != null) return org.json.JSONObject().put("ok", true).put("state", "already sharing")
+            shareAsked = true
+            s.feature("screen")
+            return org.json.JSONObject().put("ok", true).put("state", "popup opened, not sharing yet").put("next", "Say one short line: tap Start now. Then wait for the message that sharing has started.")
+        }
         /** A feature the learner asked for before the talk was connected: "cam" or "screen". Started as soon as it is live. */
         @Volatile var pending = ""
         /** v4.118: true while the learner is inside the LearnVault app. The floating circle and its bars stay hidden then and appear by themselves the moment the app is left. */
@@ -172,6 +185,8 @@ class AskBubbleService : Service() {
         }
         if (store.key.isBlank() || (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this))) { shutdown(); return START_NOT_STICKY }
         running = true
+        shareAsked = false
+        consentAsked = false
         inst = this
         chatId = BubbleChats.newId(); chatMsgs.clear(); userBuf.setLength(0); modelBuf.setLength(0)
         density = resources.displayMetrics.density
@@ -456,7 +471,7 @@ class AskBubbleService : Service() {
     private fun greet() {
         if (greeted) return
         greeted = true
-        main.postDelayed({ try { live?.sendText("The learner just tapped you. Say hello in one short, warm, casual sentence, in the language the learner chose (or the language of their phone if none is chosen), and ask what they want to know or revise.") } catch (_: Exception) { } }, 500)
+        main.postDelayed({ try { live?.sendText("The learner just tapped you. Greet in at most 6 words, in the language the learner chose (or the phone language). Style for this time: " + listOf("a cheerful two-word hello", "a playful one-liner", "just a calm hi and their goal if known", "a quick energetic hello", "a friendly question about what to explore today").random() + ". Never use the same opening twice and never recite a fixed line. Do not ask what they want to revise. Do not mention the screen yet.") } catch (_: Exception) { } }, 500)
     }
 
     /** After an error: close the old connection and open a new one. */
