@@ -1,10 +1,13 @@
-# v4.161 (not compiled, not run on a phone)
+# v4.162 (not compiled, not run on a phone)
 Roamies-style "act at once", now complete in design (SceneDirector.kt, new):
 - Streaming: the text model's answer is streamed (Ai.rawGeminiStream). Each beat (say line + card) is taken out of the growing JSON the moment it is complete, checked, and drawn at once with ScreenExplain.explainShow (append for beat 2 onward), so beat 1 is on screen while the rest is still being written. If the stream gives nothing usable, one whole call is made and checked, with ONE retry that carries the problems in plain words.
 - The APP speaks: every beat's line is turned into sound by Ai.tts (made in parallel the moment the beat arrives) and played through the voice model's own speaker (LiveSession.playPcm). The next beat starts when the line before has been said. While the app speaks, the voice model's audio is muted (muteModelFor / clearMute). If the app cannot make a voice for a line, the voice model reads just that line.
 - One turn id: a new question, a stop word, hiding visuals, clearAll, AI closing, or the learner speaking over it (AskBubble.onUser while isPlaying) ends drawing, queue and voice together.
 - One board at a time: explainShow closes the sheet board unless append; drawBoard closes the cards unless keep. If the voice model calls explain_show first the app scene is skipped; a duplicate explain_show while the app is playing is turned away (deflect), follow-ups with zoom/focus/flow/append are allowed.
 Placement chain for marks in explain_show (ScreenExplain.explainShow): exact words -> id (new: read_screen_elements gives every item an id; the list is refused when older than 20 s or when another app is in front) -> x,y snapped onto the real control it overlaps best (only if about the same size), else the guessed box.
-- versionName and APPV 4.161.
+- versionName and APPV 4.162.
 v4.161 on top: mark_screen now uses the same chain (words -> id -> x,y snapped); a raw x,y guess is refused when the picture is stale (screen share off, or another app came to the front after the last frame: ScreenExplain.frameSeen / pictureStale); tapping the orb while the app scene plays stops it (drawing, queue, voice). The app's voice is Gemini TTS (Ai.tts, same Gemini voice setting as the Live voice), never the phone's or a browser's voice.
 Not done: speaking over the scene on the phone speaker (the mic is gated while the speaker plays, so only headphones or the orb tap stop it); wait-for-tap beats (wait:'click') are not used by the app scene.
+
+v4.162 build fixes: Ai.kt line 962 had unescaped quotes ("sure", "let me show you") inside the prompt string, which broke Kotlin compile (it came from v4.158); now single quotes. assets/secure/*.bin re-packed with tools/pack_assets.py after the APPV change (the 'index.html.bin source se match nahi karta' check). Run locally and passing: tools_check, secure_assets_check, worker_ssrf_check, srs_check, tools_behaviour.
+RULE for next time: after any edit of index.html, community2.js, logo.webp or ai_assistant_icon.webp run python3 tools/pack_assets.py.
