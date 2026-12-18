@@ -153,6 +153,12 @@ class AskBubbleService : Service() {
     private var opts: LinearLayout? = null
     private var muteBtn: TextView? = null
     private var live: LiveSession? = null
+    // v4.159: what the learner said while asking, and the timer that hands it to SceneDirector once they pause
+    private val sceneBuf = StringBuilder()
+    private val sceneRun = Runnable {
+        val q = sceneBuf.toString().trim(); sceneBuf.setLength(0)
+        if (q.isNotBlank() && !closing) { val st = Store(applicationContext); SceneDirector.start(applicationContext, st.key, st.lang, st.voice, q, live) }
+    }
     private var closing = false
     private var state = "connecting"
     private var greeted = false
@@ -279,11 +285,23 @@ class AskBubbleService : Service() {
                     t.contains("stop showing") || t.contains("remove the overlay")
                 val wantsVisual = !hideVisual && listOf("dikha", "dikhao", "samjha", "समझा", "दिखा", "explain", "show me", "mark", "draw", "board", "likho", "लिखो", "screen dekho", "स्क्रीन देख", "kya dikh", "क्या दिख", "padhao", "पढ़ा", "what is", "what are", "kya hota", "क्या होता", "क्या है").any { t.contains(it) }
                 if (wantsVisual) ScreenExplain.silent = false
+                // v4.158: act first. A show/explain/question request: hold the model's first words until its drawing call arrives.
+                val asksSomething = listOf("what is", "what are", "how does", "how do", "why ", "who is", "kya hai", "kya hota", "kaise", "kyun", "क्या है", "क्या होता", "कैसे", "क्यों", "कौन").any { t.contains(it) }
+                if (!hideVisual && (wantsVisual || asksSomething) && !ScreenExplain.silent) { try { live?.holdSpeechUntilTool() } catch (_: Throwable) { } }
+                // v4.159: the learner speaks over the app's scene: it stops at once (drawing, queue and voice), like Esc in Roamies.
+                if (SceneDirector.isPlaying()) { ScreenExplain.clearAll(); try { live?.interruptSpeech() } catch (_: Throwable) { } }
+                // v4.159: the APP plans the whole lesson with the text model once the learner pauses (about 1.2 s), Roamies style. Not for the learner's own screen.
+                val aboutScreen = listOf("screen", "स्क्रीन", "mark", "tap", "click", "दबा").any { t.contains(it) }
+                if (hideVisual) { sceneBuf.setLength(0); main.removeCallbacks(sceneRun) }
+                else if (!aboutScreen && !ScreenExplain.silent && (wantsVisual || asksSomething || sceneBuf.isNotEmpty())) {
+                    if (sceneBuf.length < 400) sceneBuf.append(' ').append(text)
+                    main.removeCallbacks(sceneRun); main.postDelayed(sceneRun, 1200)
+                }
                 // the task keeps running until the learner says stop; a tap on the screen never stops or pauses it
                 val said = t.trim().trimEnd('.', '!', '।', '?')
                 val stopWord = said in setOf("बस", "रुको", "बस करो", "बंद करो", "bas", "ruko", "stop") ||
                     (said.split(" ").size <= 4 && listOf("रुको", "रुक जा", "ruk ja", "ruk jao", "stop", "मत करो", "mat karo").any { said.contains(it) })
-                if (stopWord) ScreenExplain.actStopped = true
+                if (stopWord) { ScreenExplain.actStopped = true; SceneDirector.cancel(); sceneBuf.setLength(0); main.removeCallbacks(sceneRun) }
                 else if (said.split(" ").size >= 3 || listOf("बदलो", "लगाओ", "जाओ", "दबाओ", "करो", "कर दो", "खोलो", "चालू", "आगे", "karo", "kar do", "kholo", "open", "continue", "start").any { said.contains(it) }) ScreenExplain.actStopped = false
                 if (hideVisual) {
                     ScreenExplain.silent = true
@@ -563,7 +581,7 @@ class AskBubbleService : Service() {
                         try { wm?.updateViewLayout(box, lp) } catch (_: Exception) { }
                     }
                 }
-                MotionEvent.ACTION_UP -> { orbDown = false; if (!moved) toggleOpts() else snapSide(box, lp) }
+                MotionEvent.ACTION_UP -> { orbDown = false; if (!moved) { if (SceneDirector.isPlaying()) ScreenExplain.clearAll() else toggleOpts() } else snapSide(box, lp) }
                 MotionEvent.ACTION_CANCEL -> { orbDown = false; if (moved) snapSide(box, lp) }
             }
             true
@@ -1145,7 +1163,7 @@ class AskBubbleService : Service() {
         try {
             startFg()   // the screen-capture type must be on the notification before the projection is used
             val proj = getSystemService(Context.MEDIA_PROJECTION_SERVICE).let { (it as MediaProjectionManager).getMediaProjection(code, data) } ?: throw IllegalStateException()
-            val f = ScreenFeed(applicationContext, proj, { j -> try { live?.sendImage(j) } catch (_: Exception) { } }, { main.post { stopScreen() } })
+            val f = ScreenFeed(applicationContext, proj, { j -> try { ScreenExplain.frameSeen(); live?.sendImage(j) } catch (_: Exception) { } }, { main.post { stopScreen() } })
             f.start()
             screenFeed = f
         } catch (e: Throwable) {
@@ -1197,6 +1215,8 @@ class AskBubbleService : Service() {
         removeWin(explainBtn)
         explainBtn = null
         ScreenExplain.onVisuals = null
+        // v4.158: the marks, cards and board belong to ScreenExplain, not to this service, so they stayed up after the AI ended. They go with it now.
+        try { ScreenExplain.actStopped = true; ScreenExplain.clearAll() } catch (_: Throwable) { }
         val b = bubble
         bubble = null
         try { if (b != null && b.isAttachedToWindow) wm?.removeViewImmediate(b) } catch (_: Exception) { }
@@ -1214,6 +1234,7 @@ class AskBubbleService : Service() {
     }
 
     override fun onDestroy() {
+        try { ScreenExplain.clearAll() } catch (_: Throwable) { }
         if (!closing) { closing = true; chatClose(); hideOpts(); hideDock(); hideCaps(); try { camFeed?.stop() } catch (_: Throwable) { }; try { screenFeed?.stop() } catch (_: Throwable) { }; removeWin(explainBtn); explainBtn = null; try { bubble?.let { if (it.isAttachedToWindow) wm?.removeViewImmediate(it) } } catch (_: Exception) { }; try { live?.stop() } catch (_: Exception) { } }
         dropWeb()
         running = false

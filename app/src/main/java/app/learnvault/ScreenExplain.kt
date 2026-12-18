@@ -213,6 +213,7 @@ object ScreenExplain {
     }
 
     fun clearAll() {
+        SceneDirector.cancel()   // v4.159: a scene still being prepared is dropped too
         pendingMarks = emptyList()
         setActive(false)
         main.post {
@@ -289,12 +290,16 @@ object ScreenExplain {
         val dm = ctx.resources.displayMetrics
         val wDp = (dm.widthPixels / dm.density).coerceAtLeast(1f)
         val hDp = (dm.heightPixels / dm.density).coerceAtLeast(1f)
-        for ((label, rect) in nodes) {
+        snapNodes = nodes; snapAt = System.currentTimeMillis(); snapPkg = try { ReelWatcher.frontPkg() } catch (_: Throwable) { "" }
+        for ((idx, node) in nodes.withIndex()) {
+            val label = node.first
+            val rect = node.second
             val xDp = rect.exactCenterX() / dm.density
             val yDp = rect.exactCenterY() / dm.density
             val rwDp = rect.width() / dm.density
             val rhDp = rect.height() / dm.density
             out.put(JSONObject()
+                .put("id", idx)
                 .put("label", label)
                 .put("x", Math.round(xDp))
                 .put("y", Math.round(yDp))
@@ -304,6 +309,56 @@ object ScreenExplain {
                 .put("ny", Math.round(yDp / hDp * 1000.0) / 1000.0))
         }
         return out
+    }
+
+    // v4.159: the list the model last read (each item has an id). An id from an old list or from another app is refused, never guessed.
+    @Volatile private var snapNodes: List<Pair<String, Rect>> = emptyList()
+    @Volatile private var snapAt = 0L
+    @Volatile private var snapPkg = ""
+
+    // v4.159: Roamies refuses a stale screenshot. The picture the model saw is stale when the screen share is off, or another app came to the front after the last frame.
+    @Volatile private var framePkg = ""
+    fun frameSeen() { framePkg = try { ReelWatcher.frontPkg() } catch (_: Throwable) { "" } }
+    private fun pictureStale(): Boolean {
+        if (!AskBubbleService.isSharing()) return true
+        val now = try { ReelWatcher.frontPkg() } catch (_: Throwable) { "" }
+        return framePkg.isNotEmpty() && now.isNotEmpty() && now != framePkg
+    }
+
+    private fun dpRect(ctx: Context, r: Rect): FloatArray {
+        val dm = ctx.resources.displayMetrics
+        return floatArrayOf(r.exactCenterX() / dm.density, r.exactCenterY() / dm.density, (r.width() / dm.density).coerceAtLeast(36f), (r.height() / dm.density).coerceAtLeast(36f))
+    }
+
+    /** Place by id from read_screen_elements. null when the id is unknown or the list is stale (older than 20 s, or another app is in front). */
+    private fun boundsById(ctx: Context, id: Int): FloatArray? {
+        if (id < 0 || id >= snapNodes.size) return null
+        if (System.currentTimeMillis() - snapAt > 20000L) return null
+        val now = try { ReelWatcher.frontPkg() } catch (_: Throwable) { "" }
+        if (snapPkg.isNotEmpty() && now.isNotEmpty() && now != snapPkg) return null
+        return dpRect(ctx, snapNodes[id].second)
+    }
+
+    /** Roamies' snapRect: a guessed x,y,w,h (dp) is moved onto the real control it overlaps best, only if that control is about the same size. */
+    private fun snapDp(ctx: Context, x: Float, y: Float, w: Float, h: Float): FloatArray? {
+        val dm = ctx.resources.displayMetrics
+        val gl = (x - w / 2f) * dm.density; val gt = (y - h / 2f) * dm.density
+        val gr = (x + w / 2f) * dm.density; val gb = (y + h / 2f) * dm.density
+        val gArea = ((gr - gl) * (gb - gt)).coerceAtLeast(1f)
+        var best: Rect? = null
+        var bestIou = 0.25f
+        for ((_, r) in ReelWatcher.screenElements()) {
+            val il = maxOf(gl, r.left.toFloat()); val itp = maxOf(gt, r.top.toFloat())
+            val ir = minOf(gr, r.right.toFloat()); val ib = minOf(gb, r.bottom.toFloat())
+            val inter = (ir - il).coerceAtLeast(0f) * (ib - itp).coerceAtLeast(0f)
+            if (inter <= 0f) continue
+            val rArea = (r.width().toFloat() * r.height()).coerceAtLeast(1f)
+            val ratio = rArea / gArea
+            if (ratio < 0.35f || ratio > 3f) continue          // not about the same size: it is a row or a screen, not the thing meant
+            val iou = inter / (gArea + rArea - inter)
+            if (iou > bestIou) { bestIou = iou; best = r }
+        }
+        return best?.let { dpRect(ctx, it) }
     }
 
     private fun findBoundsDp(ctx: Context, query: String): FloatArray? {
@@ -368,19 +423,30 @@ object ScreenExplain {
             var w = it.optDouble("w", 56.0).toFloat()
             var h = it.optDouble("h", 56.0).toFloat()
 
+            // placement chain, best first: exact words -> id from read_screen_elements -> x,y snapped to the real control (refused when the picture is stale)
+            var placed = false
             if ((x < 0f || y < 0f) && target.isNotEmpty()) {
                 val found = findBoundsDp(ctx, target)
                 if (found != null) {
-                    x = found[0]; y = found[1]; w = found[2]; h = found[3]
+                    x = found[0]; y = found[1]; w = found[2]; h = found[3]; placed = true
                 }
             }
-            if (x < 0f || y < 0f) continue
+            if (!placed && it.has("id")) {
+                val byId = boundsById(ctx, it.optInt("id", -1))
+                if (byId != null) { x = byId[0]; y = byId[1]; w = byId[2]; h = byId[3]; placed = true }
+            }
+            if (!placed && (x < 0f || y < 0f)) continue
+            if (!placed && pictureStale()) continue
             if (x in 0f..1f && y in 0f..1f) {
                 x *= wDp
                 y *= hDp
             }
             if (w in 0f..1f) w *= wDp
             if (h in 0f..1f) h *= hDp
+            if (!placed) {
+                val sn = snapDp(ctx, x, y, w.coerceAtLeast(36f), h.coerceAtLeast(36f))
+                if (sn != null) { x = sn[0]; y = sn[1]; w = sn[2]; h = sn[3]; placed = true }
+            }
 
             val mark = JSONObject()
                 .put("rect", JSONArray()
@@ -389,7 +455,7 @@ object ScreenExplain {
                     .put(Math.round(w.coerceAtLeast(36f)))
                     .put(Math.round(h.coerceAtLeast(36f))))
                 .put("kind", shapeKind(it.optString("shape", "ring")))
-            if (target.isNotEmpty()) mark.put("hug", true)
+            if (placed) mark.put("hug", true)
             if (label.isNotEmpty()) mark.put("tag", label)
             if (cap.isNotEmpty()) mark.put("caption", cap.take(100))
             val step = JSONObject().put("mark", mark)
@@ -405,7 +471,7 @@ object ScreenExplain {
         }
 
         if (steps.length() == 0) {
-            return JSONObject().put("ok", false).put("error", "Could not locate any target on screen. Ask for screen elements or pass normalized x,y (0..1).")
+            return JSONObject().put("ok", false).put("error", "Could not locate any target on screen. Call read_screen_elements again and use the exact words or the id. x,y from a screen picture work only while the screen share is on and the same app is still in front.")
         }
 
         val topCaption = args.optString("caption").trim()
@@ -502,6 +568,8 @@ object ScreenExplain {
 
     fun explainShow(ctx: Context, args: JSONObject): JSONObject {
         if (silent) return JSONObject().put("ok", false).put("error", SILENT_MSG)
+        // v4.159: one board at a time. A new lesson closes the bottom-sheet board unless it is meant to be added (append).
+        if (!args.optBoolean("append", false)) main.post { try { board?.hide() } catch (_: Throwable) {}; board = null }
         val kind = args.optString("kind", "").trim()
         val cmd = withPicture(ctx, JSONObject(args.toString()))
         cmd.put("op", "explain")
@@ -554,7 +622,9 @@ object ScreenExplain {
                 if (mark != null) {
                     val m = JSONObject(mark.toString())
                     val target = m.optString("target", m.optString("text")).trim()
-                    val rect = if (target.isNotBlank()) findBoundsDp(ctx, target) else null
+                    // placement chain, best first: exact words -> id from read_screen_elements -> x,y snapped to the real control
+                    var rect = if (target.isNotBlank()) findBoundsDp(ctx, target) else null
+                    if (rect == null && m.has("id")) rect = boundsById(ctx, m.optInt("id", -1))
                     if (rect != null) {
                         m.put("rect", JSONArray()
                             .put(Math.round(rect[0] - rect[2] / 2f))
@@ -570,15 +640,21 @@ object ScreenExplain {
                         val dm = ctx.resources.displayMetrics
                         val wDp = dm.widthPixels / dm.density
                         val hDp = dm.heightPixels / dm.density
-                        if (x >= 0f && y >= 0f) {
+                        if (x >= 0f && y >= 0f && !pictureStale()) {
                             if (x in 0f..1f && y in 0f..1f) { x *= wDp; y *= hDp }
                             if (w in 0f..1f) w *= wDp
                             if (h in 0f..1f) h *= hDp
-                            m.put("rect", JSONArray()
-                                .put(Math.round(x - w / 2f))
-                                .put(Math.round(y - h / 2f))
-                                .put(Math.round(w.coerceAtLeast(36f)))
-                                .put(Math.round(h.coerceAtLeast(36f))))
+                            val sn = snapDp(ctx, x, y, w.coerceAtLeast(36f), h.coerceAtLeast(36f))
+                            if (sn != null) {
+                                m.put("rect", JSONArray().put(Math.round(sn[0] - sn[2] / 2f)).put(Math.round(sn[1] - sn[3] / 2f)).put(Math.round(sn[2])).put(Math.round(sn[3])))
+                                m.put("hug", true)
+                            } else {
+                                m.put("rect", JSONArray()
+                                    .put(Math.round(x - w / 2f))
+                                    .put(Math.round(y - h / 2f))
+                                    .put(Math.round(w.coerceAtLeast(36f)))
+                                    .put(Math.round(h.coerceAtLeast(36f))))
+                            }
                         }
                     }
                     val shape = m.optString("shape", m.optString("kind", "circle"))
@@ -617,7 +693,7 @@ object ScreenExplain {
         }
         var instruction = "The drawing is playing on the screen NOW. Speak the narrate lines in this order, one short sentence each, in the learner's language, while it draws. Do not stay silent and do not read out tool details."
         val out = JSONObject().put("ok", true).put("kind", kind.ifEmpty { "text" }).put("narrate", narr).put("instruction", instruction)
-        if (missed.length() > 0) out.put("not_marked", missed).put("hint", "These could not be placed, so do not claim you marked them. Call read_screen_elements again or pass x,y (0..1) from the screen image.")
+        if (missed.length() > 0) out.put("not_marked", missed).put("hint", "These could not be placed, so do not claim you marked them. Call read_screen_elements again and use the exact words or the id. x,y from a screen picture are only used while the screen share is on and the same app is still in front.")
         return out
     }
 
@@ -677,6 +753,8 @@ object ScreenExplain {
             payload.put("beats", JSONArray().put(JSONObject().put("marks", marks)))
         }
         if (kind == "photo" || kind == "quiz") payload.put("keep", true)
+        // v4.159: one board at a time. Cards from explain_show close before the bottom-sheet board opens, unless keep is set.
+        if (!args.optBoolean("keep", false)) main.post { try { ink?.hide() } catch (_: Throwable) {}; ink = null; setActive(false) }
         val wrapped = JSONObject().put("mode", "draw").put("payload", payload).toString()
         main.post {
             ensureBoard(ctx).show(wrapped)

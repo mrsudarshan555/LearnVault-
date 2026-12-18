@@ -60,6 +60,8 @@ class LiveSession(
          * it just stays silent, so the app sat on "Connecting" forever. gemini-3.8-live is the replacement.
          */
         val MODELS = listOf("models/gemini-3.8-live")
+        /** v4.158: the longest the model's first speech is held back while we wait for its drawing tool call. */
+        private const val HOLD_MS = 3500L
         private const val RENEW_MS = 9 * 60 * 1000L
         /**
          * If Google has not said "setupComplete" by then, that try is treated as failed instead of waiting forever.
@@ -311,6 +313,7 @@ class LiveSession(
             }
             val tc = j.optJSONObject("toolCall")
             if (tc != null) {
+                releaseHold()
                 val calls = tc.optJSONArray("functionCalls")
                 if (calls != null) {
                     for (i in 0 until calls.length()) {
@@ -338,7 +341,7 @@ class LiveSession(
                 for (i in 0 until parts.length()) {
                     val p = parts.getJSONObject(i)
                     val data = p.optJSONObject("inlineData")?.optString("data") ?: ""
-                    if (data.length > 8) {
+                    if (data.length > 8 && System.currentTimeMillis() >= modelMuteUntil && !holding()) {
                         val pcm = Base64.decode(data, Base64.DEFAULT)
                         val n = pcm.size and 1.inv()
                         if (n >= 16) queue.offer(if (n == pcm.size) pcm else pcm.copyOf(n))
@@ -352,6 +355,7 @@ class LiveSession(
     }
 
     private fun endTurn(tellPage: Boolean) {
+        releaseHold()
         if (userBuf.isNotBlank()) lines.add("Learner: " + userBuf.toString().trim())
         if (modelBuf.isNotBlank()) lines.add("You: " + modelBuf.toString().trim())
         userBuf.setLength(0)
@@ -515,6 +519,31 @@ class LiveSession(
 
     /** Stop the voice that is playing right now (learner taps the orb or starts talking). */
     fun interruptSpeech() = flushAudio()
+
+    // v4.158: "act first, talk after". For a show/explain request the model tends to chatter before it calls the drawing tool.
+    // While armed, the model's FIRST speech is not played (up to HOLD_MS) so the drawing starts without the chatter; the moment its
+    // tool call arrives the hold is released and it speaks the narrate lines normally. Nothing is held for longer than HOLD_MS.
+    @Volatile private var holdArmed = false
+    @Volatile private var holdStart = 0L
+    fun holdSpeechUntilTool() { holdArmed = true; holdStart = 0L }
+
+    // v4.159: the APP speaks its own scene (SceneDirector). While it does, the voice model's audio is muted so the two voices never mix.
+    @Volatile private var modelMuteUntil = 0L
+    fun muteModelFor(ms: Long) { modelMuteUntil = maxOf(modelMuteUntil, System.currentTimeMillis() + ms) }
+    fun clearMute() { modelMuteUntil = 0L }
+    /** 24 kHz, 16-bit, mono sound made by the app (Ai.tts), played through the same speaker as the voice model. */
+    fun playPcm(pcm: ByteArray) {
+        val n = pcm.size and 1.inv()
+        if (n >= 16) queue.offer(if (n == pcm.size) pcm else pcm.copyOf(n))
+    }
+    private fun releaseHold() { holdArmed = false; holdStart = 0L }
+    private fun holding(): Boolean {
+        if (!holdArmed) return false
+        val now = System.currentTimeMillis()
+        if (holdStart == 0L) holdStart = now
+        if (now - holdStart > HOLD_MS) { releaseHold(); return false }
+        return true
+    }
 
     private fun flushAudio() {
         queue.clear()
