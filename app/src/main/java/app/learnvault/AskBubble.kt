@@ -291,7 +291,7 @@ class AskBubbleService : Service() {
                 // v4.159: the learner speaks over the app's scene: it stops at once (drawing, queue and voice), like Esc in Roamies.
                 if (SceneDirector.isPlaying()) { ScreenExplain.clearAll(); try { live?.interruptSpeech() } catch (_: Throwable) { } }
                 // v4.159: the APP plans the whole lesson with the text model once the learner pauses (about 1.2 s), Roamies style. Not for the learner's own screen.
-                val aboutScreen = listOf("screen", "स्क्रीन", "mark", "tap", "click", "दबा").any { t.contains(it) }
+                val aboutScreen = false   // v4.163: screen questions go to the app scene too (it points at real items with the cursor)
                 if (hideVisual) { sceneBuf.setLength(0); main.removeCallbacks(sceneRun) }
                 else if (!aboutScreen && !ScreenExplain.silent && (wantsVisual || asksSomething || sceneBuf.isNotEmpty())) {
                     if (sceneBuf.length < 400) sceneBuf.append(' ').append(text)
@@ -1163,7 +1163,7 @@ class AskBubbleService : Service() {
         try {
             startFg()   // the screen-capture type must be on the notification before the projection is used
             val proj = getSystemService(Context.MEDIA_PROJECTION_SERVICE).let { (it as MediaProjectionManager).getMediaProjection(code, data) } ?: throw IllegalStateException()
-            val f = ScreenFeed(applicationContext, proj, { j -> try { ScreenExplain.frameSeen(); live?.sendImage(j) } catch (_: Exception) { } }, { main.post { stopScreen() } })
+            val f = ScreenFeed(applicationContext, proj, { j -> try { ScreenExplain.frameSeen(j); live?.sendImage(j) } catch (_: Exception) { } }, { main.post { stopScreen() } })
             f.start()
             screenFeed = f
         } catch (e: Throwable) {

@@ -1,6 +1,10 @@
 package app.learnvault
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.util.Base64
+import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Callable
@@ -29,6 +33,8 @@ object SceneDirector {
     @Volatile private var directorDrewAt = 0L  // last time a beat of the app's own scene was drawn
     @Volatile private var playing = false
     @Volatile private var liveRef: LiveSession? = null
+    @Volatile private var pending = false      // the app is preparing a scene: the voice model's own drawing tools are turned away meanwhile
+    @Volatile private var pendingSince = 0L
 
     private val KINDS = setOf("text", "steps", "flow", "table", "mindmap", "timeline", "checklist", "tree", "model", "math")
     private val pool = Executors.newCachedThreadPool()
@@ -42,6 +48,7 @@ object SceneDirector {
     /** One new request, the learner stopped it or spoke over it: whatever is being prepared, drawn or said is dropped. */
     fun cancel() {
         turn.incrementAndGet()
+        pending = false
         if (playing) {
             playing = false
             try { liveRef?.clearMute(); liveRef?.interruptSpeech() } catch (_: Throwable) { }
@@ -50,6 +57,9 @@ object SceneDirector {
 
     /** The voice model drew something by itself. */
     fun modelDrew(result: JSONObject) { if (result.optBoolean("ok", false)) drewAt = System.currentTimeMillis() }
+
+    /** True while the app is preparing or playing its own scene for this question: the voice model must not draw a second one. */
+    fun holdsTurn(): Boolean = playing || (pending && System.currentTimeMillis() - pendingSince < 25000L)
 
     /** True when the app is drawing this lesson and the voice model now calls explain_show again for the same thing. */
     fun deflect(args: JSONObject): Boolean {
@@ -70,6 +80,7 @@ object SceneDirector {
         val t0 = System.currentTimeMillis()
         val appCtx = ctx.applicationContext
         liveRef = live
+        pending = true; pendingSince = t0
         val beats = LinkedBlockingQueue<Beat>()
         fun alive() = turn.get() == my
 
@@ -84,17 +95,32 @@ object SceneDirector {
                 beats.offer(Beat(step, say, ft))
                 emitted++
             }
+            // what is on the learner's screen right now: the accessibility list (every item has an id) and, when the screen is shared, the latest picture
+            var screenText = ""
+            var maxId = -1
+            try {
+                val arr = ScreenExplain.readScreenElements(appCtx)
+                val n = minOf(arr.length(), 80)
+                val sb = StringBuilder()
+                for (i in 0 until n) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    sb.append("id=").append(o.optInt("id")).append(" \"").append(o.optString("label").replace('"', ' ').take(40)).append("\" at ")
+                        .append(o.optInt("x")).append(',').append(o.optInt("y")).append(" size ").append(o.optInt("w")).append('x').append(o.optInt("h")).append('\n')
+                }
+                if (n > 0) { screenText = sb.toString(); maxId = n - 1 }
+            } catch (_: Throwable) { }
+            val frame: ByteArray? = try { ScreenExplain.freshFrame() } catch (_: Throwable) { null }
             try {
                 // 1) streamed: each finished step object is taken out of the growing text
                 val scan = StepScanner()
                 try {
-                    Ai.rawGeminiStream(Ai.MODEL, key, body(lang, user(question, "")), 60000, { !alive() }) { chunk ->
+                    Ai.rawGeminiStream(Ai.MODEL, key, body(lang, user(question, "", screenText), frame, maxId >= 0), 60000, { !alive() }) { chunk ->
                         val parts = try { JSONObject(chunk).optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts") } catch (_: Throwable) { null }
                         if (parts != null) {
                             val sb = StringBuilder()
                             for (i in 0 until parts.length()) sb.append(parts.optJSONObject(i)?.optString("text").orEmpty())
                             for (st in scan.feed(sb.toString())) {
-                                if (checkStep(1, st).isEmpty()) emit(st)
+                                if (checkStep(1, st, maxId).isEmpty()) emit(st)
                             }
                         }
                     }
@@ -105,7 +131,7 @@ object SceneDirector {
                     var problems = ""
                     for (attempt in 0..1) {
                         if (!alive()) break
-                        val r = Ai.quickJson(key, system(lang), user(question, problems), 3200)
+                        val r = Ai.quickJson(key, system(lang, maxId >= 0), user(question, problems, screenText), 3200)
                         if (!alive()) break
                         val d = r.data
                         if (d == null) {
@@ -113,7 +139,7 @@ object SceneDirector {
                             problems = "Your last reply was not one valid JSON object. Reply with the JSON object only."
                             continue
                         }
-                        val p = check(d)
+                        val p = check(d, maxId)
                         if (p.isEmpty()) {
                             val steps = d.optJSONArray("steps") ?: JSONArray()
                             for (i in 0 until steps.length()) steps.optJSONObject(i)?.let { emit(it) }
@@ -121,6 +147,11 @@ object SceneDirector {
                         }
                         problems = p
                     }
+                }
+                if (emitted == 0 && alive()) {
+                    // the app could not prepare anything: the voice model answers by itself, with its own tools and voice
+                    pending = false
+                    try { live?.sendText("The app could not prepare the drawing. Answer the learner's last question yourself now: use your drawing tools and speak.") } catch (_: Throwable) { }
                 }
             } catch (_: Throwable) {
             } finally {
@@ -132,6 +163,7 @@ object SceneDirector {
         Thread {
             var idx = 0
             var spoke = false
+            var toldVoice = false
             try {
                 while (true) {
                     val b = beats.poll(25, TimeUnit.SECONDS) ?: break
@@ -142,19 +174,28 @@ object SceneDirector {
                     val res = ScreenExplain.explainShow(appCtx, args)
                     if (!res.optBoolean("ok", false)) break
                     drewAt = System.currentTimeMillis(); directorDrewAt = drewAt
+                    pending = false
+                    val unplaced = b.step.has("mark") && (res.optJSONArray("not_marked")?.length() ?: 0) > 0   // never say "tap here" when nothing was drawn
                     if (idx == 0) { playing = true; try { liveRef?.interruptSpeech() } catch (_: Throwable) { } }
                     idx++
                     val pcm: ByteArray? = try { b.voice?.get(12, TimeUnit.SECONDS) } catch (_: Throwable) { null }
                     if (!alive()) break
                     var waitMs: Long
                     val lv = liveRef
-                    if (pcm != null && pcm.size >= 16 && lv != null) {
+                    if (unplaced) {
+                        waitMs = 400L
+                    } else if (pcm != null && pcm.size >= 16 && lv != null) {
                         waitMs = (pcm.size / 48L) - 150L          // 24 kHz, 16-bit, mono = 48 bytes per millisecond
                         lv.muteModelFor(waitMs + 4000L)           // the voice model must not talk over the app's own voice
                         lv.playPcm(pcm)
                         spoke = true
                     } else {
-                        // the app could not make this voice: the voice model reads just this one line
+                        // the app could not make this voice: the voice model reads just this one line (and the learner is told why, once)
+                        if (!toldVoice) {
+                            toldVoice = true
+                            val why = Ai.ttsError
+                            Handler(Looper.getMainLooper()).post { try { Toast.makeText(appCtx, "App voice failed ($why). The Live voice reads the lines instead.", Toast.LENGTH_LONG).show() } catch (_: Throwable) { } }
+                        }
                         lv?.clearMute()
                         try { lv?.sendText("Say exactly this one sentence aloud and nothing else, in the learner's language: " + b.say) } catch (_: Throwable) { }
                         waitMs = 700L + b.say.split(Regex("\\s+")).size * 330L
@@ -165,6 +206,7 @@ object SceneDirector {
                 }
             } catch (_: Throwable) {
             } finally {
+                if (idx == 0 && alive()) pending = false
                 if (alive() && playing) {
                     playing = false
                     // let the last line finish, then give the mouth back to the voice model
@@ -223,17 +265,19 @@ object SceneDirector {
         }
     }
 
-    private fun body(lang: String, userText: String): String {
+    private fun body(lang: String, userText: String, frame: ByteArray?, hasScreen: Boolean): String {
         val gen = JSONObject().put("maxOutputTokens", 3200).put("responseMimeType", "application/json")
         if (Ai.MODEL.startsWith("gemini-3")) gen.put("thinkingConfig", JSONObject().put("thinkingLevel", "low"))
+        val parts = JSONArray().put(JSONObject().put("text", userText))
+        if (frame != null && frame.size > 200) parts.put(JSONObject().put("inlineData", JSONObject().put("mimeType", "image/jpeg").put("data", Base64.encodeToString(frame, Base64.NO_WRAP))))
         return JSONObject()
-            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system(lang)))))
-            .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", userText)))))
+            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system(lang, hasScreen)))))
+            .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
             .put("generationConfig", gen)
             .toString()
     }
 
-    private fun system(lang: String): String =
+    private fun system(lang: String, hasScreen: Boolean): String =
         "You are the planning brain of a teaching overlay on a phone. The learner asked a question. Plan ONE short lesson that is drawn at once.\n" +
             "Reply with ONE JSON object only, no prose, no markdown: {\"title\":\"...\",\"steps\":[{\"say\":\"...\",\"card\":{...}}]}\n" +
             "Rules:\n" +
@@ -245,33 +289,48 @@ object SceneDirector {
             "math {kind,title,formulas[..] in unicode}; model {kind,title,model (atom, planet, dna, blackhole, neuralnet or transformer) OR parts (5 to 20 simple pieces " +
             "{s: box|sphere|cylinder|cone|torus|pyramid|prism, x,y,z (y up), w,h,d, rx,ry,rz, color #RRGGBB}) for any other object, labels[up to 4 part names]}.\n" +
             "- For a thing with a shape (rocket, engine, heart, cell) make the first or second card a model card.\n" +
-            "- Write every say line and every card text in: " + Ai.languageName(lang) + ". Keep card text short."
+            "- Write every say line and every card text in: " + Ai.languageName(lang) + ". Keep card text short." +
+            (if (hasScreen) "\n" +
+                "SCREEN: a list of the items on the learner's phone screen right now is given (and maybe a picture of it). " +
+                "If the question is about DOING something on the phone or in an app (where to tap or type, how to do it, what a button is, what is this), do NOT make cards. " +
+                "Point at the real items instead, like a teacher's finger: each step is {\"say\":\"...\",\"mark\":{\"id\":<id from the list>,\"shape\":\"circle|arrow|tick|underline|box\",\"label\":\"2-3 words\"}}. " +
+                "The cursor flies to each mark, in order, while the line is spoken. Use ONLY ids from the list, only items visible now, 1 to 5 steps, one mark per step. " +
+                "The say line tells the learner what to do there ('यहाँ टैप करो' style, in their language), never describes a card or a board. " +
+                "If the thing they need is not on the screen now, make ONE text card that says where to go first. " +
+                "If the question is a general idea (not about their screen), ignore the list and make cards as above." else "")
 
-    private fun user(question: String, problems: String): String =
+    private fun user(question: String, problems: String, screen: String): String =
         "Learner's question: " + question.take(300) +
+            (if (screen.isNotEmpty()) "\n\nScreen list (id, words, centre x,y in dp, size):\n" + screen else "") +
             (if (problems.isNotEmpty()) "\n\nYour previous plan had these problems. Fix them and send the whole JSON again:\n" + problems else "")
 
     /** Plain-language problems with the whole plan, or "" when it can be drawn. */
-    private fun check(d: JSONObject): String {
+    private fun check(d: JSONObject, maxId: Int): String {
         val steps = d.optJSONArray("steps") ?: return "There is no steps array."
         if (steps.length() < 2 || steps.length() > 8) return "Use 2 to 8 steps, you gave " + steps.length() + "."
         val bad = StringBuilder()
         for (i in 0 until steps.length()) {
             val s = steps.optJSONObject(i)
-            val p = if (s == null) "Step " + (i + 1) + " is not an object." else checkStep(i + 1, s)
+            val p = if (s == null) "Step " + (i + 1) + " is not an object." else checkStep(i + 1, s, maxId)
             if (p.isNotEmpty()) bad.append(p).append(' ')
         }
         return bad.toString().trim()
     }
 
     /** Plain-language problems with ONE beat, or "". */
-    private fun checkStep(n: Int, s: JSONObject): String {
+    private fun checkStep(n: Int, s: JSONObject, maxId: Int): String {
         val bad = StringBuilder()
         val say = s.optString("say").trim()
         if (say.isEmpty()) bad.append("Step ").append(n).append(" has no say line. ")
         else if (say.split(Regex("\\s+")).size > 24) bad.append("Step ").append(n).append(" say line is too long, at most 18 words. ")
+        val mark = s.optJSONObject("mark")
+        if (mark != null) {
+            val idOk = mark.has("id") && mark.optInt("id", -1) in 0..maxId
+            if (!idOk) bad.append("Step ").append(n).append(" mark needs an id from the screen list (0 to ").append(maxId).append("). ")
+            return bad.toString().trim()
+        }
         val card = s.optJSONObject("card")
-        if (card == null) { bad.append("Step ").append(n).append(" needs a card object. "); return bad.toString().trim() }
+        if (card == null) { bad.append("Step ").append(n).append(" needs a card or a mark. "); return bad.toString().trim() }
         val kind = card.optString("kind").trim().lowercase()
         if (kind !in KINDS) { bad.append("Step ").append(n).append(" card kind '").append(kind).append("' is not allowed. "); return bad.toString().trim() }
         fun count(key: String) = card.optJSONArray(key)?.length() ?: 0

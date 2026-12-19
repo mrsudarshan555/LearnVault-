@@ -318,7 +318,10 @@ object ScreenExplain {
 
     // v4.159: Roamies refuses a stale screenshot. The picture the model saw is stale when the screen share is off, or another app came to the front after the last frame.
     @Volatile private var framePkg = ""
-    fun frameSeen() { framePkg = try { ReelWatcher.frontPkg() } catch (_: Throwable) { "" } }
+    @Volatile private var lastFrame: ByteArray? = null
+    fun frameSeen(jpeg: ByteArray) { lastFrame = jpeg; framePkg = try { ReelWatcher.frontPkg() } catch (_: Throwable) { "" } }
+    /** The newest shared-screen picture, or null when it is old (share off, or another app came to the front since). */
+    fun freshFrame(): ByteArray? = if (pictureStale()) null else lastFrame
     private fun pictureStale(): Boolean {
         if (!AskBubbleService.isSharing()) return true
         val now = try { ReelWatcher.frontPkg() } catch (_: Throwable) { "" }

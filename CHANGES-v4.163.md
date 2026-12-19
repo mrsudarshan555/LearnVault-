@@ -1,4 +1,4 @@
-# v4.162 (not compiled, not run on a phone)
+# v4.163 (not compiled, not run on a phone)
 Roamies-style "act at once", now complete in design (SceneDirector.kt, new):
 - Streaming: the text model's answer is streamed (Ai.rawGeminiStream). Each beat (say line + card) is taken out of the growing JSON the moment it is complete, checked, and drawn at once with ScreenExplain.explainShow (append for beat 2 onward), so beat 1 is on screen while the rest is still being written. If the stream gives nothing usable, one whole call is made and checked, with ONE retry that carries the problems in plain words.
 - The APP speaks: every beat's line is turned into sound by Ai.tts (made in parallel the moment the beat arrives) and played through the voice model's own speaker (LiveSession.playPcm). The next beat starts when the line before has been said. While the app speaks, the voice model's audio is muted (muteModelFor / clearMute). If the app cannot make a voice for a line, the voice model reads just that line.
@@ -11,3 +11,11 @@ Not done: speaking over the scene on the phone speaker (the mic is gated while t
 
 v4.162 build fixes: Ai.kt line 962 had unescaped quotes ("sure", "let me show you") inside the prompt string, which broke Kotlin compile (it came from v4.158); now single quotes. assets/secure/*.bin re-packed with tools/pack_assets.py after the APPV change (the 'index.html.bin source se match nahi karta' check). Run locally and passing: tools_check, secure_assets_check, worker_ssrf_check, srs_check, tools_behaviour.
 RULE for next time: after any edit of index.html, community2.js, logo.webp or ai_assistant_icon.webp run python3 tools/pack_assets.py.
+
+v4.163 (first phone test found: asked "where do I type" and got cards about its own board, no cursor, lines not spoken):
+- Cause: the app scene (SceneDirector) only knew cards, so a how-to question on the learner's screen became cards. And the voice model could still draw its own card board first.
+- SceneDirector now gets the real screen: the accessibility list (every item with an id, words, position; ScreenExplain.readScreenElements) and, when the screen is shared, the newest picture (ScreenExplain.freshFrame, sent to the text model as an image). For "where / how do I do X on my phone" the text model must answer with mark steps {say, mark:{id, shape, label}} that point at real items (the cursor flies to each one while the line is spoken), not cards. Marks are checked: the id must exist in the list, else the problem goes back to the model (one retry). A beat whose mark could not be placed is not spoken. General-idea questions still get cards.
+- While the app prepares or plays its scene the voice model's explain_show / mark_screen / draw_board calls are turned away (SceneDirector.holdsTurn), so only one drawing exists and the card board of the voice model cannot appear first. If the app cannot prepare anything, it tells the voice model to answer by itself.
+- AskBubble: screen questions ("screen", "tap", "click", "mark") are no longer sent only to the voice model; they go to the app scene too.
+- Voice diagnosis: if the app's own voice (Ai.tts) fails, a toast shows the reason (Ai.ttsError) once, and the Live voice reads that line.
+- versionName and APPV 4.163; assets/secure re-packed.

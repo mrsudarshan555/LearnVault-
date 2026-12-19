@@ -35,10 +35,10 @@ object P8Tools {
             "translate_text" -> translate(key, a.optString("text"), a.optString("language"))
             "start_screen_share" -> AskBubbleService.askScreenShare()
             "read_screen_elements" -> ScreenExplain.readScreenResult(ctx)
-            "mark_screen" -> ScreenExplain.markScreen(ctx, a)
-            "explain_show" -> if (SceneDirector.deflect(a)) SceneDirector.deflected() else ScreenExplain.explainShow(ctx, a).also { SceneDirector.modelDrew(it) }
+            "mark_screen" -> if (SceneDirector.holdsTurn()) SceneDirector.deflected() else ScreenExplain.markScreen(ctx, a)
+            "explain_show" -> if (SceneDirector.holdsTurn() || SceneDirector.deflect(a)) SceneDirector.deflected() else ScreenExplain.explainShow(ctx, a).also { SceneDirector.modelDrew(it) }
             "tap_screen" -> ScreenExplain.tapScreen(ctx, a)
-            "draw_board" -> ScreenExplain.drawBoard(ctx, a)
+            "draw_board" -> if (SceneDirector.holdsTurn()) SceneDirector.deflected() else ScreenExplain.drawBoard(ctx, a)
             "clear_screen_visuals" -> { ScreenExplain.clearAll(); JSONObject().put("ok", true) }
             else -> err("Unknown tool.")
         }
